@@ -693,6 +693,21 @@ async function syncWallet(env,wallet) {
       .bind(hist.inserted,hist.scanned,hist.complete?1:0,id).run();
     await env.DB.prepare(`INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail) VALUES(?,?,?,?,?,?,'success',?,?)`)
       .bind(runId,id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,duration,`Số dư/token/claimable đã cập nhật. Lịch sử: quét ${hist.scanned}, thêm ${hist.inserted}. Bổ sung lịch sử cũ: ${backfill.updated}/${backfill.processed}; lỗi ${backfill.failed}. ${backfill.errors?.length?JSON.stringify(backfill.errors.slice(0,5)):''} ${hist.note}`).run();
+    if (env.PI_AUTH_ENABLED === 'true' && hist.inserted > 0) {
+      try {
+        await env.DB.prepare(`INSERT OR IGNORE INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+          SELECT a.uid,'wallet.activity','Ví có biến động mới',?,'info',?,?
+          FROM pi_member_wallet_access a
+          WHERE a.wallet_id=? AND NOT EXISTS (
+            SELECT 1 FROM pi_member_notification_preferences p
+            WHERE p.uid=a.uid AND p.channel='in_app' AND p.enabled=0
+          )`).bind(`Ví ${wallet.wallet_name} vừa ghi nhận ${hist.inserted} biến động mới.`,
+            JSON.stringify({wallet_id:id,wallet_name:wallet.wallet_name,effects_inserted:hist.inserted}),
+            'wallet-sync:'+runId,id).run();
+      } catch (notificationError) {
+        console.error('[PiMonitor] Could not enqueue in-app wallet notification',String(notificationError?.message||notificationError));
+      }
+    }
     return {wallet_id:id,wallet_name:wallet.wallet_name,available_pi:available,locked_pi:locked,total_pi_assets:total,token_count:account.balances.length,claimable_count:claimables.length,effects_scanned:hist.scanned,effects_inserted:hist.inserted,history_complete:hist.complete,history_note:hist.note,history_backfill:backfill,duration_ms:duration};
   } catch(e) {
     const msg=String(e?.message||e).slice(0,1800);
