@@ -61,6 +61,94 @@ export default {
           .bind(await sha256Hex(token)).run();
         return json({success:true,message:'Đã đăng xuất phiên hiện tại.'});
       }
+      // Member/Staff wallet APIs: all records are scoped in SQL, never filtered in the browser.
+      if (url.pathname === '/api/center/wallets' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor = await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (actor.role === 'owner') {
+          const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+            FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id ORDER BY w.id DESC`).all();
+          return json({success:true,wallets:all.results||[]});
+        }
+        let rows;
+        if (actor.role === 'member') {
+          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+            FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id
+            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            WHERE x.uid=? ORDER BY w.id DESC`).bind(actor.uid).all();
+        } else if (actor.role === 'staff') {
+          rows = await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+            FROM pi_auth_staff_member_assignments x
+            JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
+            JOIN wallets w ON w.id=ma.wallet_id
+            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            WHERE x.staff_uid=? AND (x.expires_at IS NULL OR x.expires_at>CURRENT_TIMESTAMP)
+              AND EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
+                AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+                AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(w.id AS TEXT)) OR (g.scope_type='member' AND g.scope_id=x.member_uid)))
+              AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=? AND d.permission_code='wallets.view'
+                AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT)) OR (d.scope_type='member' AND d.scope_id=x.member_uid)))
+            ORDER BY w.id DESC`).bind(actor.uid,actor.uid,actor.uid).all();
+        } else {
+          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+            FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            WHERE EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
+              AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+              AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(w.id AS TEXT))))
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=? AND d.permission_code='wallets.view'
+              AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+              AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT))))
+            ORDER BY w.id DESC`).bind(actor.uid,actor.uid).all();
+        }
+        return json({success:true,wallets:rows.results||[]});
+      }
+      const centerWalletMatch = url.pathname.match(/^\/api\/center\/wallets\/(\d+)$/);
+      if (centerWalletMatch && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor = await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const walletId = Number(centerWalletMatch[1]);
+        let allowed = false;
+        if (actor.role === 'owner') allowed = true;
+        else if (actor.role === 'member') {
+          const link = await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
+          allowed = !!link;
+        } else if (actor.role === 'staff') {
+          const link = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_staff_member_assignments x
+            JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
+            WHERE x.staff_uid=? AND ma.wallet_id=? AND (x.expires_at IS NULL OR x.expires_at>CURRENT_TIMESTAMP)
+            AND EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view' AND g.effect='allow'
+              AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+              AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(ma.wallet_id AS TEXT)) OR (g.scope_type='member' AND g.scope_id=x.member_uid)))
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=? AND d.permission_code='wallets.view' AND d.effect='deny'
+              AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+              AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(ma.wallet_id AS TEXT)) OR (d.scope_type='member' AND d.scope_id=x.member_uid)))
+            LIMIT 1`).bind(actor.uid,walletId,actor.uid,actor.uid).first();
+          allowed = !!link;
+        } else {
+          const grant = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
+            AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT)))
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code
+              AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+              AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT))))`).bind(actor.uid,walletId,walletId).first();
+          allowed = !!grant;
+        }
+        if (!allowed) return error('Bạn không có quyền truy cập ví này.',403);
+        const wallet = await env.DB.prepare('SELECT id,wallet_name,address,history_mode,history_limit,enabled,created_at,updated_at FROM wallets WHERE id=?').bind(walletId).first();
+        if (!wallet) return error('Không tìm thấy ví.',404);
+        const limit = Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit')||50))));
+        const [account,tokens,claimables,history,state] = await Promise.all([
+          env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(walletId).first(),
+          env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(walletId).all(),
+          env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 100').bind(walletId).all(),
+          env.DB.prepare('SELECT id,time_vn,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,ledger,memo,tx_hash,asset_type,asset_code FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?').bind(walletId,limit).all(),
+          env.DB.prepare('SELECT last_sync_at,last_success_at,sync_status,history_complete FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
+        ]);
+        return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],history:history.results||[],sync_state:state||null});
+      }
       const auth = authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
       if (url.pathname === '/api/admin/settings' && method === 'GET') {
