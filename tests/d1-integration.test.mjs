@@ -382,8 +382,8 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 400);
 
     for (const permission of ['plans.view','plans.manage','system.view','system.configure']) {
-      await db.prepare(\`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason)
-        VALUES('admin-1',?,'allow','global','*','owner-1','Beta configuration test')\`).bind(permission).run();
+      await db.prepare(`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason)
+        VALUES('admin-1',?,'allow','global','*','owner-1','Beta configuration test')`).bind(permission).run();
     }
     response = await api('/api/center/admin/plans', { token: adminToken });
     assert.equal(response.status, 200);
