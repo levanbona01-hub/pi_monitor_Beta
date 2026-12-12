@@ -136,8 +136,8 @@ export default {
           allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
         }
         if (!allowed) return error('Bạn không có quyền đồng bộ ví này.',403);
-        const state=await env.DB.prepare('SELECT sync_status FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first();
-        if (state?.sync_status==='running') return error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.',409);
+        const state=await env.DB.prepare("SELECT sync_status,CASE WHEN last_sync_at IS NULL OR last_sync_at<=datetime('now','-30 minutes') THEN 1 ELSE 0 END AS stale FROM wallet_sync_state WHERE wallet_id=?").bind(walletId).first();
+        if (state?.sync_status==='running'&&!Number(state.stale)) return error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.',409);
         const result=await syncWallet(env,wallet);
         return json({success:true,message:'Đã hoàn thành lượt đồng bộ.',result});
       }
@@ -162,8 +162,8 @@ export default {
         }
         if (actor.role==='staff' && !allowed) allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
         if (!allowed) return error('Bạn không có quyền bổ sung lịch sử của ví này.',403);
-        const state=await env.DB.prepare('SELECT sync_status FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first();
-        if (state?.sync_status==='running') return error('Ví đang đồng bộ. Hãy bổ sung lịch sử sau khi lượt đồng bộ hoàn tất.',409);
+        const state=await env.DB.prepare("SELECT sync_status,CASE WHEN last_sync_at IS NULL OR last_sync_at<=datetime('now','-30 minutes') THEN 1 ELSE 0 END AS stale FROM wallet_sync_state WHERE wallet_id=?").bind(walletId).first();
+        if (state?.sync_status==='running'&&!Number(state.stale)) return error('Ví đang đồng bộ. Hãy bổ sung lịch sử sau khi lượt đồng bộ hoàn tất.',409);
         const body=await readJson(request);
         const limit=Math.max(1,Math.min(10,Math.floor(Number(body.limit)||5)));
         const afterId=body.after_id===undefined?null:Math.max(0,Math.floor(Number(body.after_id)||0));
