@@ -48,8 +48,8 @@ else if(p==='audit'){$('content').innerHTML=pageHeader('SECURITY & COMPLIANCE','
 else {$('content').innerHTML=pageHeader('COMING SOON',pageTitle(p),'Module theo đặc tả v1.5 đang được phát triển.')+'<div class="card"><b>Chưa triển khai</b><p class="muted">Chưa kết nối API nghiệp vụ cho chức năng này. Không hiển thị số liệu minh họa như dữ liệu thật.</p></div>'}}
 function walletTable(rows){
  const toolbar='<div class="sectionhead"><div><h3>Danh sách Wallet</h3><div class="hint">'+rows.length+' ví trong phạm vi truy cập · Nhấn địa chỉ để sao chép đầy đủ.</div></div><div class="toolbar"><input id="walletSearch" placeholder="Tìm tên hoặc địa chỉ ví…">'+(walletCanManage?'<button class="primary" data-action="create-wallet">+ Thêm ví</button>':'')+'</div></div>';
- const body=rows.map(w=>'<tr><td><b>'+esc(w.wallet_name||'Wallet #'+w.id)+'</b><div>'+addrButton(w.address)+'</div></td><td>'+num(w.available_pi)+' π</td><td>'+num(w.locked_pi)+' π</td><td><span class="pill '+(Number(w.enabled)?'ok':'')+'">'+(Number(w.enabled)?'Đang theo dõi':'Đã tắt')+'</span></td><td><span class="pill '+(w.sync_status==='success'?'ok':w.sync_status==='failed'?'bad':'warn')+'">'+esc(w.sync_status||'Chưa đồng bộ')+'</span><div class="hint">'+esc(w.last_sync_at||'Chưa có')+'</div></td><td><div class="actions"><button data-wallet-open="'+w.id+'">Chi tiết</button><button data-sync="'+w.id+'" '+(!Number(w.enabled)?'disabled':'')+'>↻ Đồng bộ</button>'+(walletCanManage?'<button data-wallet-edit="'+w.id+'">Sửa</button><button data-wallet-toggle="'+w.id+'">'+(Number(w.enabled)?'Tắt':'Bật')+'</button>':'')+'</div></td></tr>').join('');
- return toolbar+table(['Wallet','Khả dụng','Khóa','Trạng thái','Đồng bộ','Thao tác'],body?body.split('</tr>').filter(Boolean).map(x=>x+'</tr>'):[]);
+ const body=rows.map(w=>'<tr><td><b>'+esc(w.wallet_name||'Wallet #'+w.id)+'</b><div>'+addrButton(w.address)+'</div></td><td>'+num(w.available_pi)+' π</td><td>'+num(w.locked_pi)+' π</td><td><span class="pill '+(Number(w.enabled)?'ok':'')+'">'+(Number(w.enabled)?'Đang theo dõi':'Đã tắt')+'</span></td><td><span class="pill '+(w.sync_status==='success'?'ok':w.sync_status==='failed'?'bad':'warn')+'">'+esc(w.sync_status||'Chưa đồng bộ')+'</span><div class="hint">'+esc(w.last_sync_at||'Chưa có')+'</div></td><td><div class="actions"><button data-wallet-open="'+w.id+'">Chi tiết</button><button data-sync="'+w.id+'" '+(!Number(w.enabled)?'disabled':'')+'>↻ Đồng bộ</button>'+(walletCanManage?'<button data-wallet-edit="'+w.id+'">Sửa</button><button data-wallet-toggle="'+w.id+'">'+(Number(w.enabled)?'Tắt':'Bật')+'</button>':'')+'</div></td></tr>');
+ return toolbar+table(['Wallet','Khả dụng','Khóa','Trạng thái','Đồng bộ','Thao tác'],body);
 }
 function walletForm(w){
  const editing=!!w;
@@ -85,6 +85,7 @@ async function loadWalletDetail(append=false){
   walletDetail=d;
   walletHistoryCursor=d.history_page?.next_cursor||null;
   walletHistoryMore=legacyAdmin?false:!!d.history_page?.has_more;
+  walletHistoryLoading=false;
   renderWalletDetail();
  }catch(e){$('content').innerHTML='<div class="card notice warn">'+esc(e.message)+'</div>'}
  finally{walletHistoryLoading=false}
