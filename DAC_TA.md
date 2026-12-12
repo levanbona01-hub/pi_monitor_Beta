@@ -18,6 +18,7 @@
 - **Hoãn toàn bộ mục 37 và mục 38** của đặc tả v1.5 sang giai đoạn sau.
 - Không triển khai các chức năng Node, Node Agent, heartbeat/health, Node dashboard, lựa chọn Node nguồn, failover/failback hoặc kiến trúc đa máy chủ phục vụ Node trong Wallet Beta.
 - Giữ nguyên các yêu cầu Wallet và các nền tảng dùng chung cần thiết như Pi Authentication, RBAC, bảo mật, audit, đồng bộ Wallet, tính toàn vẹn dữ liệu, migration và backup/recovery.
+- Quy trình chuyển nhượng Owner là yêu cầu nền tảng của Wallet Beta: người nhận phải xác thực Pi và chấp thuận; chỉ chuyển quyền khi giao dịch D1 atomic thành công, Owner cũ thành Admin và có audit log.
 - Mục 37–38 và các yêu cầu Node được bảo lưu trong đặc tả để dùng ở giai đoạn sau; **hoãn không có nghĩa là xóa hoặc đã hoàn thành**.
 - Không tự ý đưa Node trở lại phạm vi phát triển nếu chưa có xác nhận mới của Owner.
 
