@@ -185,3 +185,15 @@ test('Nexus inline JavaScript parses without syntax errors', async () => {
   assert.ok(scripts.length > 0, 'Expected inline application script');
   for (const source of scripts) assert.doesNotThrow(() => new Function(source));
 });
+
+ 
+test('Nexus Owner transfer UI exposes the two-party request lifecycle', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  assert.match(html, /owner-transfer/);
+  assert.match(html, /data-owner-transfer="create"/);
+  assert.match(html, /data-owner-transfer="accept"/);
+  assert.match(html, /data-owner-transfer="reject"/);
+  assert.match(html, /data-owner-transfer="cancel"/);
+  assert.match(html, /api\\/center\\/admin\\/owner-transfer/);
+  assert.match(html, /24 giờ/);
+});
