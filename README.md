@@ -20,8 +20,9 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 | Component | File |
 |---|---|
 | Cloudflare Worker API | `PiMonitor_API_v2_5_0_dev.js` |
+| Default entry point | `index.html` (redirects to the authenticated Nexus Center) |
 | Authenticated multi-center UI | `Nexus_Monitor_Centers_v1.html` |
-| Legacy transitional wallet UI | `index.html` |
+| Archived legacy wallet UI | `legacy-wallet-first.html` |
 | Wallet core schema baseline | `migrations/0000_wallet_core.sql` |
 | Pi authentication | `migrations/0001_pi_auth.sql` |
 | RBAC and audit | `migrations/0002_rbac_audit.sql` |
