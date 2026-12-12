@@ -12,7 +12,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 ## Current handoff status (2026-12-12)
 
-- The `main` baseline is consolidated through PR #42. PR #46 contains the Owner-transfer implementation and is under review; it is not merged yet.
+- The `main` baseline now includes PR #46 (secure Pi Owner transfer), merged on 2026-12-12. Automated tests pass, but live Cloudflare deployment and Owner-transfer acceptance remain pending.
 - Latest baseline CI evidence on `main`: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. PR #46's latest CI passed both workflows (Beta wallet run #144 and RBAC run #110): 79/79 JavaScript tests, Owner-transfer D1 integration scenarios, and migration smoke test for migrations 0000–0005.
 - The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
 - The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
