@@ -725,10 +725,7 @@ export default {
           return json({success:true,message:'Đã cập nhật thông tin ví.'});
         }
         if (!action && method === 'DELETE') {
-          const tables = ['telegram_queue','wallet_history','wallet_effects','wallet_balance_history','wallet_claimables','wallet_tokens','wallet_accounts','wallet_sync_state','wallet_sync_logs','wallet_history_enrich_state'];
-          for (const t of tables) await env.DB.prepare(`DELETE FROM ${t} WHERE wallet_id=?`).bind(id).run();
-          await env.DB.prepare('DELETE FROM wallets WHERE id=?').bind(id).run();
-          return json({success:true,message:'Đã xóa ví và dữ liệu liên quan.'});
+          return error('Xóa ví vĩnh viễn đã bị vô hiệu hóa để bảo vệ lịch sử và dữ liệu liên quan. Hãy tắt theo dõi ví thay thế.',405);
         }
       }
       if (url.pathname === '/api/admin/pi-owner/bootstrap' && method === 'POST') {
