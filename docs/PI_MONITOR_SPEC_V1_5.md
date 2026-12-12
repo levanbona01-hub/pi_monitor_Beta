@@ -2,118 +2,37 @@
 # ĐẶC TẢ TỔNG THỂ SẢN PHẨM — PHIÊN BẢN 1.5
 
 **Ngày đặc tả:** 11/12/2026  
-**Tài liệu gốc:** `Pi_Monitor_Dac_Ta_Tong_The_v1.5.docx`  
-**Bản sắp xếp:** 1.5-R1 — chuẩn hóa cấu trúc và phạm vi, không thay thế quyết định nghiệp vụ gốc.
+**Bản sắp xếp:** 1.5-R1  
+**Tài liệu nguồn:** `Pi_Monitor_Dac_Ta_Tong_The_v1.5.docx` (bản gốc được giữ nguyên trong Library).
 
-> **Quy tắc phạm vi đã được Owner xác nhận:** Tất cả nội dung liên quan Pi Node, bao gồm Phân hệ 8 và các nội dung Node nằm rải rác trong các trung tâm/gói/quy trình, cùng toàn bộ Phân hệ 37 và 38, được lưu giữ trong đặc tả nhưng **hoãn triển khai sang giai đoạn Node sau này**. Không xem chúng là tiêu chí nghiệm thu Wallet Beta. Chỉ bắt đầu khi Owner cho phép.
+> **Quyết định phạm vi của Owner:** Tất cả nội dung liên quan đến Pi Node, gồm mục 8, các yêu cầu Node rải rác trong những mục khác, và toàn bộ mục 37–38, được giữ lại làm đặc tả cho tương lai nhưng **hoãn triển khai đến giai đoạn Node**. Chúng không phải tiêu chí nghiệm thu Wallet Beta. Không bắt đầu phát triển Node khi chưa có xác nhận của Owner.
 >
-> **Phạm vi triển khai đợt đầu:** ba nhóm tại mục 39 — Wallet Monitor, Notification Center và Admin Configuration. Các nền tảng bảo mật, định danh, phân quyền, audit, migration, checkpoint, idempotency, backup/recovery và lớp kết nối dữ liệu vẫn phải được thiết kế phù hợp ngay từ đầu, trong phạm vi cần thiết cho các chức năng đang triển khai.
+> **Phạm vi đợt triển khai đầu tiên:** ba nhóm được xác định tại mục 39: Wallet Monitor, Notification Center và Admin Configuration. Nền tảng bảo mật, định danh, phân quyền, audit, migration, idempotency, backup/recovery và các cơ chế dữ liệu cần thiết cho Wallet Beta vẫn thuộc phạm vi hiện tại.
 
-## Kiểm soát và quy ước tài liệu
+## Quy ước và kiểm soát tài liệu
 
-- Đây là tài liệu yêu cầu/thiết kế, không phải bằng chứng tính năng đã được lập trình, triển khai, kiểm thử hoặc được Pi Network phê duyệt.
-- Nội dung “đề xuất”, “chưa chốt” không được coi là chính sách thương mại đã phê duyệt.
-- Giá, giới hạn, quyền lợi và chính sách phải cấu hình được; không hard-code các giá trị thương mại.
-- Không đưa ADMIN_KEY, API Secret, access token, private key, passphrase hoặc thông tin xác thực vào tài liệu/mã nguồn công khai.
-- Bản R1 giữ nguyên thứ tự và số hiệu các mục 1–39 để bảo đảm liên kết tham chiếu; chuẩn hóa tiêu đề, phân nhóm tra cứu và ghi rõ phạm vi triển khai.
-- Tài liệu nguồn có một số header/footer và metadata phiên bản cũ (v1.2/v1.3/v1.4) do quá trình ghép phụ lục. Bản R1 thống nhất nhận diện tài liệu là v1.5; không diễn giải các dấu phiên bản cũ thành thay đổi yêu cầu mới.
+- Đây là tài liệu đặc tả yêu cầu, không phải bằng chứng tính năng đã được lập trình, triển khai, kiểm thử hoặc được Pi Network phê duyệt.
+- Các nội dung “đề xuất/chưa chốt” không được coi là chính sách thương mại đã phê duyệt.
+- Giá, giới hạn và quyền lợi phải cấu hình được; không hard-code giá trị thương mại.
+- Không đưa ADMIN_KEY, API Secret, token, private key, passphrase hoặc thông tin xác thực vào tài liệu công khai hay mã phía trình duyệt.
+- Bản R1 giữ nguyên số hiệu và nội dung các mục 1–39 để không mất tham chiếu. Chỉ chuẩn hóa cách trình bày, tiêu đề và chú thích phạm vi.
+- Bản nguồn ghép nhiều phụ lục nên còn sót metadata/header/footer v1.2, v1.3 và v1.4. Bản này thống nhất nhận diện tài liệu là v1.5; các dấu cũ được xem là lịch sử biên soạn, không phải phiên bản đặc tả hiện hành.
 
-## Mục lục
+## Mục lục và phân nhóm
 
-### Phần I — Định hướng sản phẩm và nền tảng
-1. Tầm nhìn và mục tiêu  
-2. Trạng thái hạ tầng hiện tại  
-3. Kiến trúc tổng thể  
-4. Mô hình tài khoản và xác thực Pi  
-
-### Phần II — Trung tâm giao diện và quản trị
-5. Ba trung tâm giao diện  
-6. Phân quyền và quản trị nhân sự  
-
-### Phần III — Chức năng sản phẩm
-7. Wallet Monitor  
-8. Node Monitor — **hoãn giai đoạn Node**  
-9. Tài nguyên dùng chung và giới hạn  
-10. Gói dịch vụ, quyền lợi và đăng ký  
-11. Mua bổ sung Wallet/Node  
-12. Giới thiệu và điểm thưởng  
-13. Thông báo, Telegram và báo cáo  
-14. Thanh toán Pi và hoàn tiền  
-15. Quảng cáo  
-16. Incident Management & Automatic Recovery  
-
-### Phần IV — Bảo mật, vận hành và chất lượng
-17. Bảo vệ dữ liệu cá nhân và tuân thủ pháp luật  
-18. Sao lưu, khôi phục, nhật ký và vận hành  
-19. Báo cáo và phân tích  
-20. API đối tác, Webhook và tích hợp  
-21. Các nguyên tắc UX/UI  
-22. Lộ trình triển khai đề xuất  
-23. Tiêu chí nghiệm thu tối thiểu  
-24. Các nội dung còn cần chốt trước thương mại  
-25. Ghi chú quan trọng  
-
-### Phần V — Phụ lục vận hành và quản trị nâng cao
-26. Trung tâm trạng thái dịch vụ (Service Status Center)  
-27. Quản lý công việc và bàn giao nhân viên  
-28. Trung tâm chống gian lận và quản trị rủi ro  
-29. Trung tâm kiểm soát chi phí và hạn mức hạ tầng  
-30. Quản lý phiên đăng nhập và bảo mật tài khoản  
-31. Quản lý phiên bản, phát hành và Feature Flags  
-32. Cổng dữ liệu cá nhân: xem, xuất và kiểm tra tính toàn vẹn  
-33. Kế hoạch dự phòng thảm họa và mục tiêu khôi phục  
-34. Quản lý điều khoản, thông báo và bằng chứng đồng ý  
-35. Trung tâm kiểm thử, bảo đảm chất lượng và nghiệm thu  
-36. Quy tắc ưu tiên bổ sung khi triển khai  
-
-### Phần VI — Kiến trúc Node và đa máy chủ (lưu cho giai đoạn sau)
-37. Kiến trúc đa máy chủ, nhân bản triển khai và liên thông dữ liệu — **hoãn**  
-38. Kết nối nhiều Node Mainnet và đồng bộ sổ cái dự phòng — **hoãn**  
-
-### Phần VII — Phạm vi triển khai đầu tiên
-39. Phạm vi ưu tiên của đợt triển khai đầu tiên  
+1–4. **Định hướng sản phẩm và nền tảng:** tầm nhìn, hạ tầng, kiến trúc, Pi Authentication.  
+5–6. **Trung tâm giao diện và quản trị:** Member Center, Admin Center, Staff Center, phân quyền.  
+7–16. **Chức năng sản phẩm:** Wallet Monitor; Node Monitor (hoãn); tài nguyên dùng chung; gói dịch vụ; mua bổ sung; referral/điểm; thông báo; thanh toán; quảng cáo; sự cố.  
+17–25. **Bảo mật và vận hành:** quyền riêng tư, backup/recovery, audit, báo cáo, API, UX/UI, lộ trình, nghiệm thu và nội dung cần chốt.  
+26–36. **Phụ lục vận hành nâng cao:** Service Status, Staff Task, Fraud/Risk, Cost Control, Session Security, Release/Feature Flags, Data Rights, Disaster Recovery, Consent, QA và quy tắc ưu tiên.  
+37–38. **Kiến trúc đa máy chủ và Node Mainnet:** hoãn toàn bộ sang giai đoạn Node.  
+39. **Phạm vi triển khai đầu tiên:** Wallet Monitor, Notification Center và Admin Configuration.
 
 ---
 
-## Nội dung đặc tả gốc đã chuẩn hóa
+## Nội dung đặc tả
 
-<PARSED TEXT FOR PAGE: 1 / 19>
-
-
-            PI MONITOR
-ĐẶC TẢ TỔNG THỂ SẢN PHẨM
-               Phiên bản 1.5 | Ngày 11/12/2026
-
-
-Tài liệu định hướng kiến trúc, chức năng, giao diện, phân quyền,
-             quy trình vận hành, bảo mật và tuân thủ
-
-
-<PARSED TEXT FOR PAGE: 2 / 19>
-
-
-Kiểm soát tài liệu
-    Thuộc tính                                                Nội dung
-    Tên tài liệu                                              Pi Monitor – Đặc tả tổng thể sản phẩm
-    Phiên bản                                                 1.2
-    Ngày cập nhật                                             11/12/2026
-                                                              Đặc tả định hướng sản phẩm và các quyết định đã thống
-    Phạm vi
-                                                              nhất trong quá trình trao đổi
-                                                              Tài liệu thiết kế; không phải bằng chứng rằng các tính năng
-    Trạng thái
-                                                              đã được lập trình hoặc triển khai
-                                                              v1.1 – được mở rộng bằng các quyết định về gói bổ sung,
-    Phiên bản trước
-                                                              xử lý sự cố, tuân thủ dữ liệu, Admin Center và Staff Center
-
-
-Quy ước: Các nội dung được mô tả là “đề xuất” hoặc “chưa chốt” cần được xác nhận trước khi đưa vào cấu
-hình thương mại. Giá, giới hạn và chính sách phải được quản trị viên cấu hình, không cố định cứng trong mã
-nguồn.
-
-
-1. Tầm nhìn và mục tiêu
+## 1. Tầm nhìn và mục tiêu
 Pi Monitor là nền tảng trực tuyến theo dõi Pi Network Wallet và Node, hướng tới mô hình dịch vụ nhiều thành
 viên. Thành viên tự quản lý tài nguyên của mình; nhân viên xử lý các nhiệm vụ được giao; Owner/Admin quản
 trị hệ thống, chính sách, nhân sự, vận hành và tuân thủ.
@@ -124,9 +43,7 @@ trị hệ thống, chính sách, nhân sự, vận hành và tuân thủ.
          thái.
 -        Ưu tiên an toàn tài sản, quyền riêng tư, tính chính xác dữ liệu, khả năng khôi phục và minh bạch với người
          dùng.
-
-
-2. Trạng thái hạ tầng hiện tại
+## 2. Trạng thái hạ tầng hiện tại
     Thành phần                                                Thông tin đã xác nhận
                                                               pi-monitoring-api – Pi Monitoring API v2; bản production đã
     API Worker
@@ -143,9 +60,7 @@ trị hệ thống, chính sách, nhân sự, vận hành và tuân thủ.
 Các thông tin hạ tầng trên phản ánh trạng thái đã ghi nhận trước đó. Cần kiểm tra lại trực tiếp trên Cloudflare
 trước mỗi lần triển khai hoặc nâng cấp. Không được suy luận rằng các module thương mại, thành viên, Node,
 thanh toán hay phân quyền đã hoàn thành chỉ vì API và dashboard cơ sở đang hoạt động.
-
-
-3. Kiến trúc tổng thể
+## 3. Kiến trúc tổng thể
 -        Frontend: giao diện Member Center, Staff Center và Admin Center; responsive cho Pi Browser, Android,
          iOS, máy tính bảng và desktop; có thể triển khai dạng PWA.
 -        Backend: Cloudflare Workers cung cấp API, xác thực, phân quyền, nghiệp vụ, webhook, lịch chạy và điều
@@ -163,18 +78,14 @@ thanh toán hay phân quyền đã hoàn thành chỉ vì API và dashboard cơ 
 
 Mọi quyền truy cập phải được kiểm tra ở backend. Việc ẩn nút hoặc menu ở frontend không được xem là biện
 pháp bảo mật.
-
-
-4. Mô hình tài khoản và xác thực Pi
+## 4. Mô hình tài khoản và xác thực Pi
 -      Sử dụng Pi Authentication chính thức; backend xác minh access token qua Pi Platform API.
 -      Pi UID là định danh ổn định; Pi username là tên hiển thị có thể thay đổi.
 -      Không bắt buộc email, số điện thoại hoặc mật khẩu nếu không có nhu cầu hợp pháp và được phê duyệt.
 -      Không bao giờ yêu cầu, lưu trữ hoặc xử lý passphrase/private key của người dùng.
 -      Tài khoản mới mặc định ở gói FREE nếu chính sách phát hành được Owner xác nhận.
 -      Chỉ một Pi UID được chỉ định làm Owner; nhân viên dùng tài khoản Pi riêng và được Owner cấp quyền.
-
-
-5. Ba trung tâm giao diện
+## 5. Ba trung tâm giao diện
 5.1 Member Center – giao diện thành viên
 -      Tổng quan: gói hiện tại, thời hạn, trạng thái dịch vụ, số Wallet/Node đang sử dụng và thông báo.
 -      Wallet: số dư, token, lockup, staking, claimable và lịch sử trong phạm vi dữ liệu nguồn hỗ trợ.
@@ -191,38 +102,38 @@ chép địa chỉ đầy đủ; không cần nút Copy riêng.
 5.2 Admin Center – giao diện quản trị
     Nhóm menu                                               Chức năng chính
                                                             Dashboard, tình trạng Worker/D1, lịch đồng bộ, queue,
-    1. Tổng quan hệ thống
+## 1. Tổng quan hệ thống
                                                             cảnh báo, thống kê.
                                                             Hồ sơ Pi, trạng thái tài khoản, khóa/mở khóa, hỗ trợ, yêu
-    2. Quản lý thành viên
+## 2. Quản lý thành viên
                                                             cầu xuất/xóa dữ liệu.
                                                             Tài nguyên ví, xác thực, trạng thái theo dõi, lịch sử, chia sẻ
-    3. Quản lý Wallet
+## 3. Quản lý Wallet
                                                             tài nguyên, cấu hình đồng bộ.
-    4. Quản lý Node                                         Node, Agent, định danh, kết nối, trạng thái và cảnh báo.
+## 4. Quản lý Node                                         Node, Agent, định danh, kết nối, trạng thái và cảnh báo.
                                                             FREE/BASIC/PREMIUM/VIP, giá, thời hạn, quyền lợi, giới
-    5. Gói dịch vụ & quyền lợi
+## 5. Gói dịch vụ & quyền lợi
                                                             hạn, trạng thái bán.
                                                             Đơn hàng, thanh toán Pi, đối soát, giao dịch chờ, yêu cầu
-    6. Giao dịch & thanh toán
+## 6. Giao dịch & thanh toán
                                                             hoàn tiền.
                                                             Mã giới thiệu, điều kiện thưởng, sổ điểm, đổi điểm, chống
-    7. Giới thiệu & điểm thưởng
+## 7. Giới thiệu & điểm thưởng
                                                             gian lận.
-    8. Thông báo & báo cáo                                  Telegram Bot, mẫu, Push, lịch gửi, báo cáo và lịch sử gửi.
+## 8. Thông báo & báo cáo                                  Telegram Bot, mẫu, Push, lịch gửi, báo cáo và lịch sử gửi.
                                                             Pi Ad Network, xác minh lượt xem, API đối tác, khóa API
-    9. Quảng cáo & đối tác
+## 9. Quảng cáo & đối tác
                                                             và Webhook.
 <PARSED TEXT FOR PAGE: 4 / 19>
 
                                                                Phát hiện bất thường, đóng băng phạm vi ảnh hưởng, phê
-    10. Sự cố & khôi phục tự động
+## 10. Sự cố & khôi phục tự động
                                                                duyệt và khôi phục.
                                                                Nhân sự, phân quyền, audit log, dữ liệu cá nhân, lưu trữ và
-    11. Bảo mật & tuân thủ pháp luật
+## 11. Bảo mật & tuân thủ pháp luật
                                                                xóa dữ liệu.
                                                                Pi Auth, API, D1, lịch chạy, giới hạn, ngôn ngữ, múi giờ,
-    12. Cấu hình hệ thống
+## 12. Cấu hình hệ thống
                                                                sao lưu/khôi phục.
 
 
@@ -236,20 +147,20 @@ trong phạm vi quyền được backend cấp.
 
     Nhóm menu                                                  Chức năng chính
                                                                Việc mới, đang xử lý, hoàn thành, quá hạn và công việc
-    1. Tổng quan công việc
+## 1. Tổng quan công việc
                                                                được giao.
                                                                Tra cứu giới hạn, xem thông tin được phép, tiếp nhận yêu
-    2. Hỗ trợ thành viên
+## 2. Hỗ trợ thành viên
                                                                cầu.
-    3. Hỗ trợ Wallet                                           Kiểm tra trạng thái ví, lịch sử đồng bộ, lỗi truy vấn.
-    4. Hỗ trợ Node                                             Kiểm tra kết nối, trạng thái, nhật ký và lỗi kỹ thuật.
-    5. Phiếu hỗ trợ                                            Nhận việc, phân loại, phản hồi, chuyển cấp và đóng ticket.
+## 3. Hỗ trợ Wallet                                           Kiểm tra trạng thái ví, lịch sử đồng bộ, lỗi truy vấn.
+## 4. Hỗ trợ Node                                             Kiểm tra kết nối, trạng thái, nhật ký và lỗi kỹ thuật.
+## 5. Phiếu hỗ trợ                                            Nhận việc, phân loại, phản hồi, chuyển cấp và đóng ticket.
                                                                Tra cứu đơn hàng, tạo yêu cầu đối soát/hoàn tiền; không tự
-    6. Hỗ trợ giao dịch
+## 6. Hỗ trợ giao dịch
                                                                phê duyệt nếu không được cấp quyền.
-    7. Thông báo & nội dung                                    Thông báo nội bộ và nội dung được phân công.
-    8. Trung tâm hướng dẫn                                     Quy trình, hướng dẫn lỗi, FAQ, đào tạo.
-    9. Hồ sơ nhân viên                                         Thông tin tài khoản, vai trò, quyền hạn và lịch sử công việc.
+## 7. Thông báo & nội dung                                    Thông báo nội bộ và nội dung được phân công.
+## 8. Trung tâm hướng dẫn                                     Quy trình, hướng dẫn lỗi, FAQ, đào tạo.
+## 9. Hồ sơ nhân viên                                         Thông tin tài khoản, vai trò, quyền hạn và lịch sử công việc.
 
 
 Trang đầu Staff Center là bảng công việc. Các số liệu hiển thị phải lấy từ dữ liệu thật; bản demo phải gắn nhãn
@@ -270,9 +181,7 @@ Mỗi trang Member/Staff/Admin cần có mẫu hướng dẫn nhất quán, phù
 -      Lỗi thường gặp, nguyên nhân và cách khắc phục.
 -      Lịch sử thay đổi hướng dẫn và phiên bản tương ứng với phiên bản tính năng.
 -      Tìm kiếm tài liệu và hướng dẫn lần đầu khi mở tính năng.
-
-
-6. Phân quyền và quản trị nhân sự
+## 6. Phân quyền và quản trị nhân sự
 -      Owner quản lý tối cao; Admin được cấp quyền quản trị theo phạm vi.
 -      Nhân viên có tài khoản Pi riêng; Owner/Admin cấp vai trò và quyền chi tiết.
 
@@ -286,9 +195,7 @@ Mỗi trang Member/Staff/Admin cần có mẫu hướng dẫn nhất quán, phù
 -     Tác vụ nhạy cảm cần xác thực tăng cường, phê duyệt kép khi phù hợp và audit log.
 -     Hỗ trợ từ xa chỉ theo từng phiên có sự đồng ý rõ ràng của thành viên, giới hạn phạm vi/thời lượng và có thể
       thu hồi.
-
-
-7. Wallet Monitor
+## 7. Wallet Monitor
 -     Theo dõi số dư PI, token, lockup, staking, claimable và lịch sử theo dữ liệu thực tế mà nguồn cung cấp.
 -     Định danh token bằng asset ID, không chỉ ticker.
 -     Không tự động claim, unstake, thay đổi lockup hoặc thực hiện giao dịch trên ví.
@@ -296,17 +203,13 @@ Mỗi trang Member/Staff/Admin cần có mẫu hướng dẫn nhất quán, phù
 -     Phân biệt rõ “đầy đủ trong giới hạn truy vấn” với “đã tải toàn bộ lịch sử có thể truy cập”.
 -     Chuyển partial sang full phải tải phần còn thiếu; chuyển full sang partial không xóa lịch sử đã lưu.
 -     Lỗi API tạm thời không đồng nghĩa địa chỉ ví không hợp lệ; giữ dữ liệu cũ và ghi trạng thái không khả dụng.
-
-
-8. Node Monitor
+## 8. Node Monitor
 -     Theo dõi trạng thái, kết nối mạng, đồng bộ blockchain và các chỉ số CPU/RAM/disk/Docker nếu Agent hỗ
       trợ.
 -     Agent có định danh xác thực ổn định, khóa riêng, cơ chế thu hồi và luân chuyển thông tin xác thực.
 -     Không yêu cầu mở quyền truy cập từ xa thường trực; hỗ trợ kỹ thuật phải có chấp thuận rõ ràng.
 -     Offline hoặc lỗi API không được tự động kết luận Node không hợp lệ.
-
-
-9. Tài nguyên dùng chung và giới hạn
+## 9. Tài nguyên dùng chung và giới hạn
 -     Dùng Shared Resource Registry nếu nguồn dữ liệu hỗ trợ: một Wallet/Node được quản lý như tài nguyên
       chung, nhiều thành viên có quan hệ đăng ký riêng.
 -     Sự kiện được phát hiện một lần và phân phối cho thành viên đủ điều kiện.
@@ -330,9 +233,7 @@ hình được giới hạn và chính sách. Không hard-code các giá trị n
 
 
 <PARSED TEXT FOR PAGE: 6 / 19>
-
-
-10. Gói dịch vụ, quyền lợi và đăng ký
+## 10. Gói dịch vụ, quyền lợi và đăng ký
 -   Các gói dự kiến: FREE, BASIC, PREMIUM, VIP. Giá và quyền lợi phải cấu hình động.
 -   Tách trạng thái hiển thị/ẩn, làm mờ hoặc không cho mua, hiệu lực cấp quyền, và bật/tắt bán.
 -   Ngừng bán không tự hủy quyền lợi của thành viên đã thanh toán; quyền lợi tiếp tục đến hết hạn theo điều
@@ -348,9 +249,7 @@ hình được giới hạn và chính sách. Không hard-code các giá trị n
 
 Chính sách giá, thời hạn, giới hạn cộng dồn, làm tròn, cặp nâng cấp và thời điểm áp dụng do Owner cấu hình.
 Thay đổi mẫu gói không tự động cắt giảm quyền lợi đã kích hoạt.
-
-
-11. Mua bổ sung Wallet/Node
+## 11. Mua bổ sung Wallet/Node
 -   Cho phép mua bổ sung riêng thay vì bắt buộc nâng cấp gói, trong hạn mức từng gói.
 -   Có thể bán theo đơn vị hoặc gói số lượng; hiển thị rõ số lượng, giá và thời hạn.
 -   Quyền bổ sung gắn với thời hạn gói chính và hết hạn cùng gói chính theo chính sách đã thống nhất.
@@ -360,9 +259,7 @@ Thay đổi mẫu gói không tự động cắt giảm quyền lợi đã kích
     trước khi chuyển đổi.
 -   Khi gói chính hết hạn, quyền bổ sung tạm ngừng nhưng dữ liệu không bị xóa; xử lý giá trị/thời hạn còn lại
     theo chính sách công bố.
-
-
-12. Giới thiệu và điểm thưởng
+## 12. Giới thiệu và điểm thưởng
 -   Mỗi tài khoản có mã giới thiệu riêng; mỗi người được giới thiệu chỉ có một người giới thiệu; cấm tự giới
     thiệu.
 -   Điều kiện thưởng đã thảo luận: thành viên mới tích lũy 5 ngày hoạt động hợp lệ và hoàn thành 10 lượt xem
@@ -377,9 +274,7 @@ Thay đổi mẫu gói không tự động cắt giảm quyền lợi đã kích
 
 Mức điểm đổi gói, thời hạn và điều kiện đều phải cấu hình động. Ví dụ 30 điểm đổi BASIC chỉ là phương án đã
 nêu, chưa phải giá trị bất biến.
-
-
-13. Thông báo, Telegram và báo cáo
+## 13. Thông báo, Telegram và báo cáo
 -   Kênh: thông báo trong ứng dụng, Push và Telegram; thành viên chọn loại thông báo và kênh.
 
 <PARSED TEXT FOR PAGE: 7 / 19>
@@ -392,9 +287,7 @@ nêu, chưa phải giá trị bất biến.
 -   Thành viên có thể thiết kế lịch báo cáo, tài nguyên, kênh, định dạng. Báo cáo cũ lưu snapshot.
 -   Queue gửi có retry/backoff, dead-letter queue, chống gửi trùng và không bắn dồn thông báo sau khi hệ
     thống phục hồi.
-
-
-14. Thanh toán Pi và hoàn tiền
+## 14. Thanh toán Pi và hoàn tiền
 -   Dùng Pi SDK và Pi Platform API chính thức; Testnet trước, Mainnet chỉ sau khi đáp ứng quy trình/phê duyệt
     của Pi.
 -   Luồng: chọn gói → hiển thị điều khoản/giá → SDK tạo payment → backend approve → người dùng ký →
@@ -407,17 +300,13 @@ nêu, chưa phải giá trị bất biến.
     hoàn, trạng thái hoàn trước đó và phê duyệt.
 -   Không đánh dấu hoàn tất chỉ vì cập nhật database; chỉ hoàn tất khi giao dịch hoàn thực tế được xác minh.
     Không retry mù khi trạng thái giao dịch chưa rõ.
-
-
-15. Quảng cáo
+## 15. Quảng cáo
 -   Ưu tiên Pi Ad Network chính thức nếu được chấp thuận và khả dụng.
 -   Không cam kết quyền truy cập hoặc doanh thu quảng cáo trước khi có phê duyệt.
 -   Rewarded Ad phải xác minh server-side theo adId và trạng thái cấp thưởng hợp lệ; mỗi adId chỉ thưởng một
     lần.
 -   Điểm thưởng quảng cáo tách biệt với quyền lợi đã mua bằng Pi; có cơ chế chống gian lận.
-
-
-16. Incident Management & Automatic Recovery
+## 16. Incident Management & Automatic Recovery
 Đây là module độc lập để phòng ngừa, phát hiện, khoanh vùng và khôi phục sự cố trước/sau khi phát hành thay
 đổi hoặc giao dịch.
 
@@ -439,9 +328,7 @@ nêu, chưa phải giá trị bất biến.
 
 Admin Incident Center cần có danh sách sự cố, giao dịch/thành viên bị ảnh hưởng, hàng đợi phê duyệt, yêu cầu
 hoàn tiền, phương án chuyển đổi/khôi phục, tác động và nhật ký.
-
-
-17. Bảo vệ dữ liệu cá nhân và tuân thủ pháp luật
+## 17. Bảo vệ dữ liệu cá nhân và tuân thủ pháp luật
 Tuân thủ pháp luật là yêu cầu kiến trúc bắt buộc, không phải tùy chọn có thể tắt trong Admin. Tại thời điểm tài
 liệu này được cập nhật, cần đối chiếu Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định
 356/2025/NĐ-CP có hiệu lực từ 01/01/2026 cùng các quy định liên quan.
@@ -469,9 +356,7 @@ dụng một thời hạn chung cho mọi trường hợp.
 Trước khi phát hành thương mại, cần luật sư/chuyên gia pháp lý rà soát thông báo quyền riêng tư, điều khoản,
 thỏa thuận xử lý dữ liệu, chuyển dữ liệu xuyên biên giới, hồ sơ đánh giá tác động và nghĩa vụ tổ chức. Tài liệu
 này là đặc tả sản phẩm, không thay thế tư vấn pháp lý.
-
-
-18. Sao lưu, khôi phục, nhật ký và vận hành
+## 18. Sao lưu, khôi phục, nhật ký và vận hành
 -   Sao lưu D1 và cấu hình theo lịch; kiểm tra khả năng khôi phục định kỳ.
 -   Có quy trình backup/restore, migration, rollback và nhật ký người thực hiện.
 -   Ghi audit log cho hành động quản trị, thay đổi quyền, giao dịch, dữ liệu cá nhân và thao tác nhạy cảm.
@@ -479,9 +364,7 @@ này là đặc tả sản phẩm, không thay thế tư vấn pháp lý.
 -   Theo dõi health check Worker, API, D1, queue, scheduler, nguồn dữ liệu và dung lượng.
 -   Retry exponential backoff; phân loại lỗi tạm thời/vĩnh viễn; idempotency và chống starvation trong queue.
 -   Không xóa lịch sử Wallet/Node chỉ để tiết kiệm dung lượng; cần chính sách lưu trữ minh bạch.
-
-
-19. Báo cáo và phân tích
+## 19. Báo cáo và phân tích
 -   Thống kê thành viên, gói, đăng ký, gia hạn, giao dịch, quảng cáo, tài nguyên, chi phí và hiệu quả vận hành.
 -   Tách rõ Pi đã nhận, Pi đang chờ, giao dịch lỗi, điểm thưởng và nghĩa vụ hoàn tiền.
 -   Xuất PDF/XLSX/CSV; báo cáo theo Wallet/Node, khoảng thời gian và múi giờ.
@@ -489,15 +372,11 @@ này là đặc tả sản phẩm, không thay thế tư vấn pháp lý.
     dùng số liệu thiếu ngữ cảnh để đánh giá tự động.
 
 <PARSED TEXT FOR PAGE: 9 / 19>
-
-
-20. API đối tác, Webhook và tích hợp
+## 20. API đối tác, Webhook và tích hợp
 -      Developer/Partner API có sandbox, API key, scope, rate limit, thời hạn và khả năng thu hồi.
 -      Webhook ký số, HTTPS, retry, idempotency và nhật ký gửi/nhận.
 -      Không để secret trong frontend; hỗ trợ luân chuyển khóa và cảnh báo sử dụng bất thường.
-
-
-21. Các nguyên tắc UX/UI
+## 21. Các nguyên tắc UX/UI
 -      Giao diện tiếng Việt mặc định, hỗ trợ tiếng Anh; chọn múi giờ theo người dùng.
 -      Thiết kế responsive, tối ưu Pi Browser và màn hình điện thoại.
 -      Menu rõ ràng theo vai trò; Member, Staff và Admin có điều hướng riêng.
@@ -505,43 +384,39 @@ này là đặc tả sản phẩm, không thay thế tư vấn pháp lý.
 -      Mỗi thao tác nguy hiểm có giải thích tác động, xác nhận và nhật ký.
 -      Có tìm kiếm, bộ lọc, phân trang, trạng thái và hướng dẫn ngữ cảnh.
 -      Khả năng truy cập: tương phản, kích thước chữ, vùng chạm và thông báo lỗi dễ hiểu.
-
-
-22. Lộ trình triển khai đề xuất
+## 22. Lộ trình triển khai đề xuất
     Giai đoạn                             Phạm vi                                   Điều kiện hoàn thành
                                           Kiểm tra Worker API, Dashboard, D1        Có sơ đồ hiện trạng, rủi ro và kế
-    0. Rà soát nền tảng
+## 0. Rà soát nền tảng
                                           schema, secrets, logs, backup.            hoạch migration.
                                           Pi Auth, member profile, session,         Xác thực và kiểm tra quyền phía
-    1. Nền tảng tài khoản
+## 1. Nền tảng tài khoản
                                           RBAC, audit log.                          server.
                                           Đăng ký ví, registry, sync, lịch sử,      Dữ liệu có nguồn, trạng thái chính xác,
-    2. Wallet Monitor
+## 2. Wallet Monitor
                                           trạng thái và giới hạn.                   không trùng.
                                           Member Center, Staff Center, Admin        Điều hướng theo vai trò, responsive,
-    3. Ba trung tâm giao diện
+## 3. Ba trung tâm giao diện
                                           Center; menu và hướng dẫn.                không lộ chức năng chưa có.
                                           Plans, entitlements, subscription, add-   Giao dịch/quyền lợi idempotent, có
-    4. Gói và thương mại
+## 4. Gói và thương mại
                                           on, referral/points.                      snapshot và audit.
                                           Notification Center, Telegram, ticket,    Retry, chống trùng, quyền truy cập
-    5. Thông báo và hỗ trợ
+## 5. Thông báo và hỗ trợ
                                           report designer.                          đúng.
                                           Agent, registry, trạng thái, metrics,
-    6. Node Monitor                                                                 Agent xác thực và có kiểm soát quyền.
+## 6. Node Monitor                                                                 Agent xác thực và có kiểm soát quyền.
                                           cảnh báo.
                                           Pi SDK/API, đối soát, refund case,        Testnet kiểm thử; chỉ bật Mainnet/ads
-    7. Thanh toán/quảng cáo
+## 7. Thanh toán/quảng cáo
                                           rewarded ads.                             khi được phép.
                                           Incident Center, privacy lifecycle,       Kiểm thử kịch bản và pháp chế rà
-    8. Sự cố và tuân thủ
+## 8. Sự cố và tuân thủ
                                           retention, recovery.                      soát.
                                           Load/security tests, backup restore,      Đạt tiêu chí nghiệm thu và có kế
-    9. Phát hành
+## 9. Phát hành
                                           monitoring, rollback.                     hoạch vận hành.
-
-
-23. Tiêu chí nghiệm thu tối thiểu
+## 23. Tiêu chí nghiệm thu tối thiểu
 -      Không có quyền truy cập chéo giữa các thành viên.
 -      Staff không thể vượt quyền bằng cách gọi trực tiếp API.
 -      Không lưu hoặc hiển thị passphrase/private key/secret.
@@ -555,9 +430,7 @@ này là đặc tả sản phẩm, không thay thế tư vấn pháp lý.
 
 
 <PARSED TEXT FOR PAGE: 10 / 19>
-
-
-24. Các nội dung còn cần chốt trước thương mại
+## 24. Các nội dung còn cần chốt trước thương mại
 -   Giá Pi, thời hạn, giới hạn cuối cùng của từng gói và giá mua bổ sung.
 -   Chính sách BASIC có thời hạn; FREE vĩnh viễn hay có điều kiện.
 -   Mức đổi điểm, cách tính ngày hoạt động và múi giờ ghi nhận.
@@ -567,9 +440,7 @@ này là đặc tả sản phẩm, không thay thế tư vấn pháp lý.
 -   Nhà cung cấp lưu trữ/tệp, thời hạn backup và chính sách xóa.
 -   Điều khoản thương mại, quyền riêng tư, xử lý dữ liệu và quy trình hoàn tiền được pháp chế rà soát.
 -   Tình trạng phê duyệt thực tế của Pi Platform, Pi Ad Network và khả năng API tại thời điểm tích hợp.
-
-
-25. Ghi chú quan trọng
+## 25. Ghi chú quan trọng
 Đặc tả này tổng hợp định hướng và các quyết định đã trao đổi đến ngày 11/12/2026. Nó không chứng minh tính
 năng đã được lập trình, triển khai, kiểm thử hoặc được Pi Network phê duyệt. Khi bắt đầu xây dựng, cần kiểm
 tra mã nguồn và cấu trúc D1 hiện tại, lập kế hoạch migration an toàn, rồi triển khai theo từng giai đoạn.
@@ -585,9 +456,7 @@ nhận.
 PHỤ LỤC BỔ SUNG – PHIÊN BẢN 1.3
 Ngày cập nhật: 11/12/2026. Phụ lục này mở rộng đặc tả v1.2 bằng các yêu cầu vận hành, bảo mật, kiểm soát
 chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu cầu thiết kế, không khẳng định đã được triển khai.
-
-
-26. Trung tâm trạng thái dịch vụ (Service Status Center)
+## 26. Trung tâm trạng thái dịch vụ (Service Status Center)
 -   Có trang trạng thái tổng quan cho Member, Staff và Admin với mức thông tin khác nhau.
 -   Theo dõi riêng trạng thái Pi Authentication, API, Wallet Sync, Node Agent, thông báo, Telegram, thanh toán,
     D1 và các dịch vụ nền.
@@ -596,9 +465,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
     phục.
 -   Không công bố thông tin nội bộ nhạy cảm, địa chỉ hạ tầng hoặc chi tiết có thể hỗ trợ tấn công.
 -   Lưu lịch sử sự cố và thời gian gián đoạn để phục vụ báo cáo độ tin cậy.
-
-
-27. Quản lý công việc và bàn giao nhân viên
+## 27. Quản lý công việc và bàn giao nhân viên
 -   Ticket/công việc có mã duy nhất, người phụ trách, nhóm, mức ưu tiên, hạn xử lý, trạng thái và lịch sử trao
     đổi.
 -   Hỗ trợ phân công, nhận việc, chuyển người xử lý, chuyển cấp, tạm dừng có lý do và đóng việc.
@@ -608,9 +475,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 -   Đánh giá hiệu suất dựa trên nhiều chỉ số và bối cảnh; không tự động kỷ luật hoặc kết luận chất lượng chỉ từ
     một chỉ số.
 -   Nhân viên chỉ được xem ticket và dữ liệu trong phạm vi được phân công hoặc quyền được cấp.
-
-
-28. Trung tâm chống gian lận và quản trị rủi ro
+## 28. Trung tâm chống gian lận và quản trị rủi ro
 -   Theo dõi dấu hiệu bất thường trong đăng ký, đăng nhập, giới thiệu, tích điểm, quảng cáo, thanh toán, hoàn
     tiền và sử dụng API.
 -   Có điểm/rủi ro và quy tắc phát hiện có thể cấu hình, nhưng quyết định ảnh hưởng quyền lợi cần quy trình
@@ -623,9 +488,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
     khóa theo thẩm quyền.
 -   Mọi hạn chế phải có lý do, thời điểm, người/quy tắc thực hiện, bằng chứng và quy trình xem xét lại.
 -   Không lưu fingerprint hoặc dữ liệu theo dõi vượt quá mức cần thiết và căn cứ pháp lý.
-
-
-29. Trung tâm kiểm soát chi phí và hạn mức hạ tầng
+## 29. Trung tâm kiểm soát chi phí và hạn mức hạ tầng
 -   Theo dõi mức sử dụng Workers requests, CPU/duration, D1 reads/writes/storage, lưu trữ, băng thông và
     dịch vụ Cloudflare liên quan khi có số liệu khả dụng.
 -   Hiển thị số liệu theo ngày/tháng, xu hướng, mức dự kiến và ngưỡng cảnh báo.
@@ -638,9 +501,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 -   Có giới hạn an toàn cho tác vụ nặng, đồng bộ lịch sử sâu, xuất báo cáo và API đối tác.
 -   Không tự động xóa dữ liệu lịch sử hoặc tắt quyền lợi đã thanh toán chỉ để giảm chi phí; ưu tiên cảnh báo,
     điều tiết tác vụ và phê duyệt.
-
-
-30. Quản lý phiên đăng nhập và bảo mật tài khoản
+## 30. Quản lý phiên đăng nhập và bảo mật tài khoản
 -   Cho phép người dùng xem các phiên đang hoạt động và thu hồi phiên không còn sử dụng nếu Pi
     Authentication và kiến trúc session hỗ trợ.
 -   Có thời hạn phiên, chính sách hết hạn, thu hồi token/session và xử lý đăng xuất toàn bộ thiết bị.
@@ -648,9 +509,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 -   Các hành động nhạy cảm có thể yêu cầu xác thực lại hoặc bước xác nhận tăng cường.
 -   Không lưu access token lâu hơn mức cần thiết; bảo vệ token bằng cơ chế phía máy chủ và không ghi token
     vào log.
-
-
-31. Quản lý phiên bản, phát hành và Feature Flags
+## 31. Quản lý phiên bản, phát hành và Feature Flags
 -   Quản lý phiên bản API, database schema, frontend và tài liệu hướng dẫn.
 -   Có feature flags để bật/tắt tính năng theo môi trường, nhóm thử nghiệm hoặc tỷ lệ người dùng khi phù hợp.
 -   Tách cấu hình thử nghiệm khỏi production; không để dữ liệu test trộn với dữ liệu thật.
@@ -659,9 +518,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
     nhận hợp lệ.
 -   Thay đổi tính năng ảnh hưởng quyền lợi thành viên phải có đánh giá tác động, thông báo và phê duyệt theo
     chính sách.
-
-
-32. Cổng dữ liệu cá nhân: xem, xuất và kiểm tra tính toàn vẹn
+## 32. Cổng dữ liệu cá nhân: xem, xuất và kiểm tra tính toàn vẹn
 -   Thành viên có thể gửi yêu cầu xem hoặc xuất dữ liệu cá nhân theo quy định và phạm vi dữ liệu được phép
     cung cấp.
 -   Tệp xuất phải xác minh người yêu cầu, giới hạn thời gian tải, bảo vệ khi truyền và tự hết hạn.
@@ -672,9 +529,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
     trọng.
 -   Yêu cầu xuất dữ liệu và yêu cầu xóa dữ liệu là hai quy trình riêng; việc xuất không thay thế hoặc trì hoãn
     nghĩa vụ xử lý yêu cầu xóa.
-
-
-33. Kế hoạch dự phòng thảm họa và mục tiêu khôi phục
+## 33. Kế hoạch dự phòng thảm họa và mục tiêu khôi phục
 -   Xác định RPO (mức mất dữ liệu tối đa chấp nhận được) và RTO (thời gian khôi phục mục tiêu) theo từng
     nhóm dịch vụ.
 -   Có lịch sao lưu, lưu bản sao ở vị trí phù hợp, kiểm tra khả năng đọc và kiểm thử khôi phục định kỳ.
@@ -686,9 +541,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 <PARSED TEXT FOR PAGE: 13 / 19>
 
 -   Không tuyên bố có khả năng khôi phục nếu chưa thử nghiệm thành công.
-
-
-34. Quản lý điều khoản, thông báo và bằng chứng đồng ý
+## 34. Quản lý điều khoản, thông báo và bằng chứng đồng ý
 -   Quản lý phiên bản Điều khoản sử dụng, Chính sách quyền riêng tư, chính sách thanh toán, hoàn tiền,
     quảng cáo và quy định cộng đồng.
 -   Lưu phiên bản tài liệu, thời điểm có hiệu lực, ngôn ngữ, nội dung hoặc mã băm nội dung và bằng chứng
@@ -700,9 +553,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 -   Cho phép người dùng xem lại tài liệu đã áp dụng cho tài khoản/giao dịch của họ.
 -   Việc rút lại đồng ý và yêu cầu xóa phải được xử lý theo căn cứ pháp lý tương ứng; không giả định mọi hoạt
     động xử lý đều chỉ dựa trên consent.
-
-
-35. Trung tâm kiểm thử, bảo đảm chất lượng và nghiệm thu
+## 35. Trung tâm kiểm thử, bảo đảm chất lượng và nghiệm thu
 -   Có bộ kiểm thử đơn vị, tích hợp, API, phân quyền, giao dịch, đồng bộ, thông báo và xử lý lỗi.
 -   Kiểm thử tenant isolation: thành viên A không thể đọc/sửa dữ liệu thành viên B bằng UI hoặc gọi API trực
     tiếp.
@@ -713,9 +564,7 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 -   Có checklist nghiệm thu theo vai trò và theo module; lưu kết quả, lỗi còn tồn tại và người chấp nhận rủi ro.
 -   Không phát hành tính năng thanh toán/hoàn tiền/điểm thưởng nếu các kịch bản lỗi, retry và đối soát chưa
     đạt.
-
-
-36. Quy tắc ưu tiên bổ sung khi triển khai
+## 36. Quy tắc ưu tiên bổ sung khi triển khai
 -   Bảo mật, quyền riêng tư, phân quyền và audit phải được xây dựng từ nền tảng, không để đến giai đoạn
     cuối.
 -   Service Status, cost monitoring, backup/restore và observability cần có trước khi mở rộng số lượng thành
@@ -732,12 +581,10 @@ chất lượng và quản lý dịch vụ. Các hạng mục vẫn là yêu c�
 
                       1.4
 
-Phân hệ 37: Kiến trúc đa máy chủ, nhân bản triển khai và liên thông
-dữ liệu
+## 37. Kiến trúc đa máy chủ, nhân bản triển khai và liên thông dữ liệu — HOÃN GIAI ĐOẠN NODE
 Trạng thái: Đã thống nhất yêu cầu thiết kế. Nội dung này là đặc tả định hướng, chưa
 phải xác nhận rằng các chức năng đã được triển khai.
-
-37.1. Mục tiêu và mô hình vận hành
+### 37.1. Mục tiêu và mô hình vận hành
 Pi Monitor được thiết kế theo mô hình Multi-Server, Single Platform, Shared Data: nhiều máy chủ xử lý cùng
 phục vụ một nền tảng thống nhất; thành viên dùng chung tài khoản, quyền lợi và dữ liệu logic. Khi cần mở rộng,
 Owner có thể nhân bản mã nguồn và thiết lập triển khai sang máy chủ/cụm xử lý mới mà không phải di chuyển
@@ -745,8 +592,7 @@ toàn bộ hệ thống hiện hữu.
 
 Các máy chủ mới tham gia cùng một hệ thống, không tạo ra các “bản Pi Monitor độc lập” có dữ liệu thành viên
 tách rời. Người dùng không cần biết Wallet/Node đang được máy chủ nào xử lý.
-
-37.2. Nhân bản mã nguồn và cấu hình máy chủ
+### 37.2. Nhân bản mã nguồn và cấu hình máy chủ
 -   Cho phép Owner tạo máy chủ/cụm xử lý mới từ một bản phát hành đã được kiểm thử: API Worker,
     Dashboard/static assets và các dịch vụ/phân hệ được phép triển khai.
 -   Đóng gói phiên bản mã nguồn, schema/migration, cấu hình không bí mật, feature flags và manifest phụ
@@ -759,8 +605,7 @@ tách rời. Người dùng không cần biết Wallet/Node đang được máy 
     truy cập, phiên bản schema và bài kiểm tra chống ghi trùng rồi mới cho phép nhận việc.
 -   Hỗ trợ nâng cấp theo đợt, canary/staged rollout, rollback mã nguồn và cấu hình về phiên bản tương thích
     trước đó.
-
-37.3. Lớp dữ liệu dùng chung và nguyên tắc liên thông
+### 37.3. Lớp dữ liệu dùng chung và nguyên tắc liên thông
 -   Tất cả máy chủ truy cập một lớp dữ liệu dùng chung có thẩm quyền (authoritative data layer) thông qua
     API/dịch vụ dữ liệu được kiểm soát; không tự ý tạo bản dữ liệu độc lập rồi đồng bộ hai chiều không kiểm
     soát.
@@ -776,8 +621,7 @@ tách rời. Người dùng không cần biết Wallet/Node đang được máy 
     máy chủ, giới hạn quyền theo scope và giới hạn tốc độ.
 
 <PARSED TEXT FOR PAGE: 15 / 19>
-
-37.4. Định danh toàn cục và chống trùng
+### 37.4. Định danh toàn cục và chống trùng
 -   Wallet được chuẩn hóa địa chỉ và định danh duy nhất toàn hệ thống; Node dùng định danh ổn định đã xác
     thực. Nhiều thành viên có thể đăng ký theo dõi cùng một tài nguyên nhưng chỉ tham chiếu đến một tài
     nguyên chung khi nguồn dữ liệu cho phép.
@@ -787,8 +631,7 @@ tách rời. Người dùng không cần biết Wallet/Node đang được máy 
     nhận kết quả đã xử lý hoặc trạng thái đang xử lý, không tạo bản ghi/tác vụ trùng.
 -   Có quy trình đối soát định kỳ phát hiện tài nguyên, sự kiện hoặc trạng thái bị lệch; xử lý bằng quy tắc xác
     định, lưu bằng chứng và không âm thầm ghi đè dữ liệu.
-
-37.5. Phân công máy chủ phụ trách Wallet/Node
+### 37.5. Phân công máy chủ phụ trách Wallet/Node
 Mỗi Wallet/Node có một máy chủ phụ trách đồng bộ chính tại một thời điểm. Sau khi được phân công cho
 Server A, các chu kỳ tiếp theo tiếp tục do Server A thực hiện; không luân phiên A/B/C ở từng chu kỳ. Máy chủ
 phụ trách là chủ thể thực thi tác vụ, không phải nơi duy nhất lưu dữ liệu.
@@ -811,8 +654,7 @@ phụ trách là chủ thể thực thi tác vụ, không phải nơi duy nhất
     sau khi bảo đảm không còn Lease hợp lệ ở máy chủ mới.
 -   Áp dụng cùng nguyên tắc cho Wallet và Node; tác vụ Node có thể có thêm yêu cầu về Agent identity và xác
     thực riêng.
-
-37.6. Phân phối tải và khả năng chịu lỗi
+### 37.6. Phân phối tải và khả năng chịu lỗi
 -   Bộ điều phối theo dõi số tài nguyên được giao, hàng đợi, độ trễ, tỷ lệ lỗi, CPU/request usage và giới hạn
     nền tảng có thể đo được.
 -   Wallet/Node mới được phân bổ cho máy chủ phù hợp; tài nguyên đang hoạt động không bị chuyển qua lại
@@ -823,8 +665,7 @@ phụ trách là chủ thể thực thi tác vụ, không phải nơi duy nhất
     phân loại lỗi tạm thời/vĩnh viễn và cơ chế chống starvation.
 -   Mất kết nối với lớp dữ liệu dùng chung thì máy chủ phải ngừng các thao tác ghi không thể xác minh an toàn;
     không tự chuyển sang ghi dữ liệu cục bộ rồi tự hợp nhất sau.
-
-37.7. Trung tâm quản lý đa máy chủ dành cho Owner/Admin
+### 37.7. Trung tâm quản lý đa máy chủ dành cho Owner/Admin
 -   Danh sách Server ID, tên, môi trường, phiên bản mã nguồn/schema, vai trò, trạng thái, thời điểm heartbeat
     và sức khỏe.
 
@@ -838,8 +679,7 @@ phụ trách là chủ thể thực thi tác vụ, không phải nơi duy nhất
 -   Xem lịch sử nhân bản, triển khai, nâng cấp, rollback, phân công và chuyển giao Wallet/Node.
 -   Phân quyền thao tác riêng; thao tác nhạy cảm cần xác nhận bổ sung, audit đầy đủ và có thể yêu cầu phê
     duyệt kép.
-
-37.8. Bảo mật, khôi phục và kiểm thử
+### 37.8. Bảo mật, khôi phục và kiểm thử
 -   Mỗi máy chủ có danh tính máy riêng, credential riêng, scope tối thiểu, khả năng thu hồi và xoay vòng; giao
     tiếp mã hóa qua HTTPS/TLS.
 -   Không để máy chủ xử lý có quyền sửa tùy ý cấu hình Owner, thanh toán, quyền lợi hoặc dữ liệu không
@@ -851,8 +691,7 @@ phụ trách là chủ thể thực thi tác vụ, không phải nơi duy nhất
     tenant isolation.
 -   Ghi nhận RPO/RTO mục tiêu theo từng lớp dữ liệu và chứng minh bằng diễn tập; không tuyên bố có dự
     phòng/khôi phục nếu chưa thử nghiệm.
-
-37.9. Nguyên tắc triển khai phù hợp Cloudflare
+### 37.9. Nguyên tắc triển khai phù hợp Cloudflare
 Ở giai đoạn hiện tại, các “máy chủ” có thể là nhiều deployment/Worker hoặc cụm dịch vụ Cloudflare độc lập về
 xử lý nhưng cùng gọi lớp dữ liệu và bộ điều phối có thẩm quyền. D1 hiện tại có thể được nhiều Worker bind tới
 cùng database trong cùng môi trường tài khoản; tuy nhiên cần đánh giá giới hạn thông lượng, mô hình
@@ -863,8 +702,7 @@ Không mặc định D1 là cơ sở dữ liệu multi-master hoặc tự độn
 vượt khả năng một database, cần thiết kế sharding/partitioning có định tuyến và khóa duy nhất toàn cục, hoặc
 chuyển lớp dữ liệu sang dịch vụ phù hợp; không được triển khai nhiều database độc lập rồi coi việc đồng bộ
 cuối kỳ là đủ để bảo đảm không trùng.
-
-37.10. Quy tắc nghiệm thu
+### 37.10. Quy tắc nghiệm thu
 -   Tạo được máy chủ mới từ phiên bản phát hành và cấu hình chuẩn mà không sao chép secret cũ.
 -   Tất cả máy chủ hiển thị cùng một tài khoản, quyền lợi và dữ liệu logic thống nhất.
 -   Một Wallet/Node chỉ có một máy chủ giữ quyền đồng bộ hợp lệ tại một thời điểm.
@@ -873,8 +711,7 @@ cuối kỳ là đủ để bảo đảm không trùng.
     trùng.
 -   Khi máy chủ cũ phục hồi, fencing token/Lease ngăn máy chủ cũ ghi trái phép.
 -   Owner có thể xem, điều khiển và audit toàn bộ máy chủ từ một trung tâm quản trị.
-
-37.11. Quyết định kiến trúc đã thống nhất
+### 37.11. Quyết định kiến trúc đã thống nhất
 Chọn mô hình một nền tảng Pi Monitor thống nhất, nhiều máy chủ xử lý, lớp dữ liệu dùng chung có thẩm quyền.
 Wallet/Node được phân công ổn định cho một máy chủ phụ trách; tiếp tục đồng bộ tại máy chủ đó qua các chu
 kỳ. Chỉ chuyển giao khi cần thiết, có Lease/fencing, checkpoint và audit. Đây là nguyên tắc nền tảng cho mở
@@ -882,15 +719,12 @@ rộng hệ thống, không phải tính năng phụ.
 
 
 <PARSED TEXT FOR PAGE: 17 / 19>
-
-
-38. Kết nối nhiều Node Mainnet và đồng bộ sổ cái dự phòng
+## 38. Kết nối nhiều Node Mainnet và đồng bộ sổ cái dự phòng
 Mục tiêu: Pi Monitor hỗ trợ kết nối nhiều Pi Mainnet Node/Horizon endpoint để lấy dữ liệu ledger. Khi nguồn
 Node chính mất kết nối, chậm bất thường hoặc không còn đáp ứng tiêu chí tin cậy, hệ thống có thể tự động
 chuyển sang Node dự phòng đủ điều kiện. Đây là dự phòng nguồn dữ liệu blockchain, khác với cơ chế phân
 công máy chủ xử lý Wallet/Node tại Phân hệ 37.
-
-38.1. Phạm vi hỗ trợ và lộ trình
+### 38.1. Phạm vi hỗ trợ và lộ trình
 -   Kiến trúc phải hỗ trợ ba phạm vi: (A) đồng bộ dữ liệu liên quan đến các Wallet được Pi Monitor quản lý; (B)
     tiếp nhận và xây dựng kho dữ liệu toàn bộ sổ cái Mainnet trong phạm vi nguồn Node cung cấp; (C) vận
     hành kết hợp A và B.
@@ -898,8 +732,7 @@ công máy chủ xử lý Wallet/Node tại Phân hệ 37.
     C được hỗ trợ về mặt kiến trúc, triển khai sau khi có đánh giá năng lực Node, lưu trữ, băng thông và xử lý.
 -   Connector phải tách biệt với nghiệp vụ Wallet, Notification Center và Dashboard. Thay đổi nguồn Node
     không làm phát sinh một bộ Wallet Monitor hoặc database nghiệp vụ độc lập.
-
-38.2. Kiến trúc Node chính và nhiều Node dự phòng
+### 38.2. Kiến trúc Node chính và nhiều Node dự phòng
 -   Cho phép Owner đăng ký một Node nguồn chính và nhiều Node dự phòng; không giới hạn cứng số lượng
     Node trong mã nguồn. Số lượng thực tế phụ thuộc tài nguyên và cấu hình vận hành.
 -   Mỗi Node có định danh, endpoint, loại giao diện, môi trường (Testnet/Mainnet), trạng thái, thứ tự ưu tiên,
@@ -908,8 +741,7 @@ công máy chủ xử lý Wallet/Node tại Phân hệ 37.
     thực/secret phải được lưu ở kho bí mật phù hợp, không hiển thị trong Dashboard hoặc log.
 -   Ưu tiên đọc dữ liệu qua giao diện Horizon/API được Node hỗ trợ. Không truy cập hoặc ghi trực tiếp vào
     PostgreSQL nội bộ của Node, không mở cổng quản trị Core/Horizon Admin/database ra Internet công cộng.
-
-38.3. Health Check và tiêu chí đủ điều kiện
+### 38.3. Health Check và tiêu chí đủ điều kiện
 -   Kiểm tra định kỳ khả năng kết nối, phản hồi API, trạng thái Horizon/Core nếu được cung cấp, ledger mới
     nhất, độ trễ so với mạng và khả năng truy vấn dữ liệu cần thiết.
 -   Một Node chỉ đủ điều kiện làm nguồn chính khi kết nối ổn định, dữ liệu hợp lệ và ledger height nằm trong
@@ -917,20 +749,18 @@ công máy chủ xử lý Wallet/Node tại Phân hệ 37.
 -   Phân biệt lỗi kết nối tạm thời, giới hạn tốc độ, lỗi xác thực, Node đang bắt kịp mạng và dữ liệu không hợp lệ.
     Không coi một lỗi truy vấn đơn lẻ là bằng chứng Node hỏng vĩnh viễn.
 -   Có ngưỡng liên tiếp, thời gian cooldown và hysteresis để tránh chuyển qua lại liên tục giữa các Node.
-
-38.4. Tự động chuyển đổi (Automatic Failover)
-1. Khi Node chính không đạt tiêu chí sức khỏe trong khoảng thời gian/ngưỡng cấu hình, bộ điều phối đánh
+### 38.4. Tự động chuyển đổi (Automatic Failover)
+## 1. Khi Node chính không đạt tiêu chí sức khỏe trong khoảng thời gian/ngưỡng cấu hình, bộ điều phối đánh
    dấu nguồn suy giảm hoặc không khả dụng.
-2. Lần lượt kiểm tra các Node dự phòng theo thứ tự ưu tiên; chỉ chọn Node có dữ liệu ledger đủ mới và đáp
+## 2. Lần lượt kiểm tra các Node dự phòng theo thứ tự ưu tiên; chỉ chọn Node có dữ liệu ledger đủ mới và đáp
    ứng điều kiện tương thích.
-3. Trước khi tiếp nhận, kiểm tra ledger height, checkpoint hiện tại, khả năng truy xuất khoảng ledger còn thiếu
+## 3. Trước khi tiếp nhận, kiểm tra ledger height, checkpoint hiện tại, khả năng truy xuất khoảng ledger còn thiếu
    và tính liên tục của dữ liệu.
-4. Ghi nhận quyết định chuyển nguồn, nguyên nhân, Node cũ/mới, ledger checkpoint, thời điểm và kết quả
+## 4. Ghi nhận quyết định chuyển nguồn, nguyên nhân, Node cũ/mới, ledger checkpoint, thời điểm và kết quả
    kiểm tra vào audit log.
-5. Nếu không có Node dự phòng đủ điều kiện, tạm dừng ingest mới; giữ nguyên dữ liệu và checkpoint, phát
+## 5. Nếu không có Node dự phòng đủ điều kiện, tạm dừng ingest mới; giữ nguyên dữ liệu và checkpoint, phát
    cảnh báo, tiếp tục kiểm tra để phục hồi.
-
-38.5. Checkpoint, bắt kịp dữ liệu và chống trùng
+### 38.5. Checkpoint, bắt kịp dữ liệu và chống trùng
 -   Duy trì checkpoint theo từng luồng dữ liệu/mạng, gồm ledger cuối cùng đã xử lý thành công và trạng thái
     hoàn tất từng bước ingest.
 
@@ -945,29 +775,25 @@ công máy chủ xử lý Wallet/Node tại Phân hệ 37.
     hay tác động số dư trùng.
 -   Không giả định ledger height giống nhau đồng nghĩa toàn bộ nội dung dữ liệu đã giống nhau; cần kiểm tra
     tính đầy đủ của các trang/kết quả truy vấn và đối soát dữ liệu.
-
-38.6. Chuyển về Node chính (Failback)
+### 38.6. Chuyển về Node chính (Failback)
 -   Node chính khi phục hồi không tự động giành lại vai trò nguồn đang hoạt động.
 -   Chỉ cho phép failback khi Node chính ổn định qua thời gian kiểm tra, bắt kịp ledger cần thiết và vượt qua
     kiểm tra dữ liệu.
 -   Owner có thể chọn tự động failback có điều kiện hoặc yêu cầu phê duyệt thủ công. Mọi lần failback đều phải
     audit và giữ nguyên checkpoint.
-
-38.7. Đối soát và cảnh báo
+### 38.7. Đối soát và cảnh báo
 -   Sau khi chuyển nguồn, đối chiếu ledger checkpoint, transaction/effect đã nhận, số lượng bản ghi và dữ liệu
     Wallet liên quan trong phạm vi có thể kiểm chứng.
 -   Phát hiện khoảng ledger thiếu, dữ liệu đến muộn, xung đột hoặc sai khác thì đưa vào hàng đợi đối soát;
     không âm thầm ghi đè dữ liệu đã xác nhận.
 -   Thông báo cho Owner khi chuyển Node, không có Node khả dụng, Node có độ trễ cao, phát hiện khoảng dữ
     liệu thiếu hoặc đối soát thất bại.
-
-38.8. Phân biệt Node nguồn dữ liệu và máy chủ xử lý Pi Monitor
+### 38.8. Phân biệt Node nguồn dữ liệu và máy chủ xử lý Pi Monitor
 Node Mainnet A/B/C là các nguồn cung cấp dữ liệu blockchain. Server/Worker A/B/C tại Phân hệ 37 là các máy
 chủ xử lý tác vụ của Pi Monitor. Hai lớp này độc lập: đổi Node nguồn không đồng nghĩa chuyển máy chủ phụ
 trách Wallet; chuyển máy chủ phụ trách Wallet cũng không bắt buộc đổi Node nguồn. Cả hai lớp phải dùng
 checkpoint, quyền sở hữu tác vụ và cơ chế chống ghi trùng phù hợp.
-
-38.9. Yêu cầu nghiệm thu
+### 38.9. Yêu cầu nghiệm thu
 -   Owner thêm được nhiều Node, đặt thứ tự ưu tiên và theo dõi sức khỏe từng Node.
 -   Khi Node chính mất kết nối, hệ thống tự chọn Node dự phòng đủ điều kiện theo chính sách đã cấu hình.
 -   Node dự phòng chậm hơn ngưỡng không được chọn làm nguồn hoạt động.
@@ -978,8 +804,7 @@ checkpoint, quyền sở hữu tác vụ và cơ chế chống ghi trùng phù h
 -   Có audit log đầy đủ cho health check, failover, failback, đối soát và thao tác quản trị.
 -   Kiểm thử được mất mạng, timeout, Node chậm ledger, Node trả dữ liệu thiếu, gửi lại dữ liệu, khởi động lại
     Worker và khôi phục sau gián đoạn.
-
-38.10. Quyết định đã thống nhất
+### 38.10. Quyết định đã thống nhất
 Chốt mô hình một Node chính và nhiều Node dự phòng; tự động chuyển theo thứ tự ưu tiên khi nguồn chính
 gặp sự cố; kiểm tra độ mới và tính đầy đủ của ledger trước khi sử dụng; giữ checkpoint, chống trùng, đối soát
 sau chuyển đổi; Node chính phục hồi chỉ được nhận lại vai trò khi đạt điều kiện an toàn. Kiến trúc hỗ trợ A/B/C
@@ -987,9 +812,7 @@ nhưng triển khai A trước.
 
 
 <PARSED TEXT FOR PAGE: 19 / 19>
-
-
-39. Phạm vi ưu tiên của đợt triển khai đầu tiên
+## 39. Phạm vi ưu tiên của đợt triển khai đầu tiên
 Đợt triển khai đầu tiên tập trung hoàn thiện ba nhóm chức năng:
 
 -   Wallet Monitor: quản lý Wallet, số dư/tài sản, lịch sử giao dịch, trạng thái đồng bộ, lịch đồng bộ và phân
