@@ -18,6 +18,7 @@ on:
       - feature/pi-network-environment
       - fix/wallet-sync-progress-start-time
       - feature/beta-default-entrypoint
+      - fix/pi-sdk-init-await
   pull_request:
     branches:
       - main
