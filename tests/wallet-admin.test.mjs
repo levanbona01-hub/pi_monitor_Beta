@@ -156,6 +156,11 @@ test('Partial history mode enforces the 1,000-effect bounded initial scan limit'
   assert.ok(html.includes("limit.max=e.target.value==='partial'?'1000':'100000'"));
 });
 
+test('Partial history completion respects the Horizon next-page link when the limit is reached exactly', async () => {
+  const api = await readFile(new URL('../PiMonitor_API_v2_5_0_dev.js', import.meta.url), 'utf8');
+  assert.ok(api.includes('complete=collected.length<limit || !pageUrl;'));
+});
+
 test('Legacy ADMIN_KEY wallet endpoints also reject oversized partial history scans', async () => {
   const create = new Request('https://worker.test/api/wallets', {
     method: 'POST',
