@@ -398,6 +398,14 @@ export default {
           VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
         return json({success:true,member:{uid,role,status}});
       }
+      if (url.pathname === '/api/center/admin/staff-directory' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'staff.view')) return error('Bạn không có quyền xem danh sách nhân viên.',403);
+        const rows=await env.DB.prepare(`SELECT uid,username,status FROM pi_auth_members WHERE role='staff' ORDER BY username LIMIT 500`).all();
+        return json({success:true,staff:rows.results||[]});
+      }
       if (url.pathname === '/api/center/admin/staff-assignments' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
