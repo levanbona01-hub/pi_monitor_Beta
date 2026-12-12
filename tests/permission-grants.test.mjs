@@ -81,7 +81,8 @@ test('Only Owner can revoke grants and missing grant IDs are rejected', async ()
 test('Permission grants validate global scope and future expiry', async () => {
   const base = { uid: 'target-1', permission_code: 'wallets.manage', effect: 'allow', scope_type: 'global', scope_id: '*' };
   assert.equal((await call('owner', { method: 'POST', body: { ...base, scope_id: 'bad' } })).response.status, 400);
-  assert.equal((await call('owner', { method: 'POST', body: { ...base, expires_at: '2000-01-01T00:00:00.000Z' } })).response.status, 400);\n  assert.equal((await call('owner', { method: 'POST', body: { ...base, scope_type: 'node', scope_id: '1' } })).response.status, 400);
+  assert.equal((await call('owner', { method: 'POST', body: { ...base, expires_at: '2000-01-01T00:00:00.000Z' } })).response.status, 400);
+  assert.equal((await call('owner', { method: 'POST', body: { ...base, scope_type: 'node', scope_id: '1' } })).response.status, 400);
 });
 
 test('Permission grants validate wallet scope and reject duplicates', async () => {
