@@ -997,7 +997,7 @@ export default {
         return json({success:true,logs:rows.results||[]});
       }
       return error('Không tìm thấy API endpoint.',404);
-    } catch(e) { return error(String(e?.message || e || 'Unknown error'),500); }
+    } catch(e) { return error(String(e?.message || e || 'Unknown error'),Number(e?.status)||500); }
   },
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
@@ -1116,11 +1116,29 @@ async function setWalletSyncProgress(env,walletId,progress,stage,message) {
     ON CONFLICT(wallet_id) DO UPDATE SET progress=excluded.progress,stage=excluded.stage,message=excluded.message,started_at=CASE WHEN excluded.stage='starting' THEN CURRENT_TIMESTAMP ELSE wallet_sync_progress.started_at END,updated_at=CURRENT_TIMESTAMP`)
     .bind(walletId,value,String(stage||''),String(message||'')).run();
 }
+export async function acquireWalletSyncLock(env,wallet) {
+  const result=await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,last_sync_at,last_error,updated_at)
+    VALUES(?,?,?,'running',CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP)
+    ON CONFLICT(wallet_id) DO UPDATE SET
+      history_mode=excluded.history_mode,
+      history_limit=excluded.history_limit,
+      sync_status='running',
+      last_sync_at=CURRENT_TIMESTAMP,
+      last_error=NULL,
+      updated_at=CURRENT_TIMESTAMP
+    WHERE wallet_sync_state.sync_status<>'running'
+      OR wallet_sync_state.last_sync_at IS NULL
+      OR wallet_sync_state.last_sync_at<=datetime('now','-30 minutes')`)
+    .bind(wallet.id,wallet.history_mode,wallet.history_limit).run();
+  return Number(result.meta?.changes||0)>0;
+}
 async function syncWallet(env,wallet) {
   const id=wallet.id, started=Date.now(), runId=crypto.randomUUID();
-  await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,last_sync_at,last_error,updated_at)
-    VALUES(?,?,?,'running',CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP)
-        ON CONFLICT(wallet_id) DO UPDATE SET sync_status='running',last_sync_at=CURRENT_TIMESTAMP,last_error=NULL,updated_at=CURRENT_TIMESTAMP`).bind(id,wallet.history_mode,wallet.history_limit).run();
+  if(!await acquireWalletSyncLock(env,wallet)) {
+    const conflict=new Error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.');
+    conflict.status=409;
+    throw conflict;
+  }
   await setWalletSyncProgress(env,id,0,'starting','Đang kết nối Pi Horizon.');
   try {
     if(historyMode(wallet.history_mode)==='partial'&&historyLimit(wallet.history_limit)>MAX_PARTIAL_HISTORY_LIMIT)throw new Error('Giới hạn lịch sử của ví đang vượt mức an toàn 1.000 biến động cho chế độ quét giới hạn. Hãy chỉnh cấu hình ví hoặc chọn Toàn bộ lịch sử.');
