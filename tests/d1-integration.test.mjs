@@ -175,6 +175,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     response = await api('/api/center/wallets', { token: adminToken });
     assert.equal((await response.json()).wallets.length, 1);
 
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason) VALUES(?,'wallets.view','deny','global','*',?,'Global deny overrides Admin allow')")
+      .bind('admin-1', 'owner-1').run();
+    response = await api('/api/center/wallets', { token: adminToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare("DELETE FROM pi_auth_permission_grants WHERE uid='admin-1' AND effect='deny' AND scope_type='global'").run();
+    response = await api('/api/center/wallets', { token: adminToken });
+    assert.equal((await response.json()).wallets.length, 1);
+
     // Wallet create/edit must reject duplicates and preserve the original history.
     const newAddress = 'G' + 'E'.repeat(55);
     response = await api('/api/center/admin/wallets', {
@@ -247,6 +255,24 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       .bind('staff-2', teamId, 'owner-1').run();
     response = await api('/api/center/wallets', { token: staffTwoToken });
     assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare("DELETE FROM pi_auth_permission_grants WHERE uid='staff-2' AND effect='deny' AND scope_type='team'").run();
+
+    // Global deny, expired assignment, and inactive team all revoke team-derived access.
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason) VALUES(?,'wallets.view','deny','global','*',?,'Global deny overrides team allow')")
+      .bind('staff-2', 'owner-1').run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare("DELETE FROM pi_auth_permission_grants WHERE uid='staff-2' AND effect='deny' AND scope_type='global'").run();
+
+    await db.prepare("UPDATE pi_auth_staff_member_assignments SET expires_at='2020-01-01T00:00:00.000Z' WHERE staff_uid='staff-2' AND member_uid='member-1'").run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare("UPDATE pi_auth_staff_member_assignments SET expires_at='2099-01-01T00:00:00.000Z' WHERE staff_uid='staff-2' AND member_uid='member-1'").run();
+
+    await db.prepare('UPDATE pi_auth_staff_teams SET is_active=0 WHERE id=?').bind(team.id).run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare('UPDATE pi_auth_staff_teams SET is_active=1 WHERE id=?').bind(team.id).run();
 
     // Notifications are private to each Pi UID; read/read-all and preferences cannot cross accounts.
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'wallet.activity','Member one notice','Private to member one','info','{}','integration-member-one')")
@@ -311,6 +337,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 200);
     response = await api('/api/center/admin/audit', { token: adminToken });
     assert.equal(response.status, 403);
+
+    // Removing a Member wallet assignment revokes access without deleting wallet/history data.
+    response = await api('/api/center/admin/members/member-1/wallets', { method: 'PUT', body: { wallet_ids: [] } });
+    assert.equal(response.status, 200);
+    response = await api('/api/center/wallets', { token: memberToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    assert.equal((await api('/api/center/wallets/' + walletId, { token: memberToken })).status, 403);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
   } finally {
     await mf.dispose();
   }
