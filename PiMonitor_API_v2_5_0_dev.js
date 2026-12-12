@@ -697,9 +697,9 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        const rows=await env.DB.prepare(\`SELECT id,plan_code,plan_name,description,price_amount,price_currency,
+        const rows=await env.DB.prepare(`SELECT id,plan_code,plan_name,description,price_amount,price_currency,
           billing_period,wallet_limit,history_limit,features_json
-          FROM plans WHERE is_active=1 AND is_public=1 ORDER BY sort_order,id\`).all();
+          FROM plans WHERE is_active=1 AND is_public=1 ORDER BY sort_order,id`).all();
         return json({success:true,plans:rows.results||[],purchase_enabled:false});
       }
 
@@ -711,9 +711,9 @@ export default {
         const planId=planAdminMatch[1]?Number(planAdminMatch[1]):null;
         if (!planId && method==='GET') {
           if (!await centerAdminAllowed(actor,'plans.view')) return error('Bạn không có quyền xem gói dịch vụ.',403);
-          const rows=await env.DB.prepare(\`SELECT id,plan_code,plan_name,description,price_amount,price_currency,
+          const rows=await env.DB.prepare(`SELECT id,plan_code,plan_name,description,price_amount,price_currency,
             billing_period,wallet_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at
-            FROM plans ORDER BY sort_order,id\`).all();
+            FROM plans ORDER BY sort_order,id`).all();
           return json({success:true,plans:rows.results||[],can_manage:await centerAdminAllowed(actor,'plans.manage')});
         }
         if (!planId && method==='POST') {
@@ -731,12 +731,12 @@ export default {
           if (!features||typeof features!=='object'||Array.isArray(features)||JSON.stringify(features).length>8000) return error('Quyền lợi gói phải là object JSON hợp lệ và tối đa 8 KB.',400);
           const after={plan_code:code,plan_name:name,price_amount:price,price_currency:'PI',billing_period:period,wallet_limit:walletLimit,node_limit:0,history_limit:historyLimit,is_active:b.is_active===true,is_public:b.is_public===true,sort_order:sortOrder};
           try {
-            const created=await env.DB.prepare(\`INSERT INTO plans(plan_code,plan_name,description,price_amount,price_currency,billing_period,wallet_limit,node_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at)
-              VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,CURRENT_TIMESTAMP)\`)
+            const created=await env.DB.prepare(`INSERT INTO plans(plan_code,plan_name,description,price_amount,price_currency,billing_period,wallet_limit,node_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at)
+              VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,CURRENT_TIMESTAMP)`)
               .bind(code,name,clean(b.description,500),price,'PI',period,walletLimit,historyLimit,JSON.stringify(features),after.is_active?1:0,after.is_public?1:0,sortOrder).run();
             const id=Number(created.meta?.last_row_id||0);
-            await env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
-              VALUES(?,?,'plan.create','plan',?,'success',?)\`).bind(actor.uid,actor.role,String(id),JSON.stringify(after)).run();
+            await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+              VALUES(?,?,'plan.create','plan',?,'success',?)`).bind(actor.uid,actor.role,String(id),JSON.stringify(after)).run();
             return json({success:true,plan_id:id,message:'Đã tạo gói dịch vụ ở trạng thái cấu hình.'},201);
           } catch(e) {
             if (/unique/i.test(String(e.message))) return error('Mã gói đã tồn tại.',409);
@@ -764,10 +764,10 @@ export default {
           const isActive=b.is_active===undefined?Number(old.is_active):b.is_active===true?1:0;
           const isPublic=b.is_public===undefined?Number(old.is_public):b.is_public===true?1:0;
           const after={plan_code:old.plan_code,plan_name:name,price_amount:price,price_currency:'PI',billing_period:period,wallet_limit:walletLimit,node_limit:0,history_limit:historyLimit,is_active:isActive===1,is_public:isPublic===1,sort_order:sortOrder};
-          await env.DB.prepare(\`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency='PI',billing_period=?,wallet_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?\`)
+          await env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency='PI',billing_period=?,wallet_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
             .bind(name,clean(b.description??old.description,500),price,period,walletLimit,historyLimit,featuresJson,isActive,isPublic,sortOrder,planId).run();
-          await env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
-            VALUES(?,?,'plan.update','plan',?,'success',?,?)\`).bind(actor.uid,actor.role,String(planId),JSON.stringify(old),JSON.stringify(after)).run();
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+            VALUES(?,?,'plan.update','plan',?,'success',?,?)`).bind(actor.uid,actor.role,String(planId),JSON.stringify(old),JSON.stringify(after)).run();
           return json({success:true,message:'Đã cập nhật cấu hình gói dịch vụ.'});
         }
         return error('Phương thức không được hỗ trợ cho gói dịch vụ.',405);
@@ -800,10 +800,10 @@ export default {
           const previous=await env.DB.prepare('SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('+placeholders+')').bind(...keys).all();
           const before=Object.fromEntries((previous.results||[]).map(x=>[x.setting_key,x.setting_value]));
           const after=Object.fromEntries(entries.map(([key,value])=>[key,String(value)]));
-          const statements=entries.map(([key,value])=>env.DB.prepare(\`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
-            ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP\`).bind(key,String(value)));
-          statements.push(env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
-            VALUES(?,?,'settings.update','system_settings','global','success',?,?)\`).bind(actor.uid,actor.role,JSON.stringify(before),JSON.stringify(after)));
+          const statements=entries.map(([key,value])=>env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+            ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(value)));
+          statements.push(env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+            VALUES(?,?,'settings.update','system_settings','global','success',?,?)`).bind(actor.uid,actor.role,JSON.stringify(before),JSON.stringify(after)));
           await env.DB.batch(statements);
           return json({success:true,message:'Đã lưu cấu hình hệ thống và ghi nhật ký kiểm toán.'});
         }
