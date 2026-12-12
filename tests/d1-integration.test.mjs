@@ -90,7 +90,10 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     // Owner list, wallet detail, history paging and sync progress use real D1 SQL.
     let response = await api('/api/center/wallets');
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).wallets.length, 1);
+    const ownerWalletList = await response.json();
+    assert.equal(ownerWalletList.wallets.length, 1);
+    assert.equal(ownerWalletList.wallets[0].history_mode, 'all');
+    assert.equal(ownerWalletList.wallets[0].history_limit, 400);
 
     response = await api('/api/center/wallets/' + walletId + '?limit=1&type=account_credited&asset=PI');
     assert.equal(response.status, 200);
