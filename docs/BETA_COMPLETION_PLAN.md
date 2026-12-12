@@ -23,17 +23,34 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 ## Beta workstreams
 
+## Implementation status (after PRs #7–#9)
+
+Completed and merged to `main`:
+- Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries.
+- Wallet list search, sorting, and 20-item pagination.
+- Wallet detail tabs for account overview, Tokens, claimables, transaction history, and sync logs.
+- History paging and filters by effect type and asset; transaction detail view.
+- Member wallet assignment UI/API with separate `members.manage` and `wallets.manage` gates.
+- Wallet addresses and transaction identifiers are shortened in the UI and copy the full value when clicked.
+- Automated suite currently covers mocked route authorization, validation, and UI syntax/markers. It is not a live D1 integration test or a full browser end-to-end suite.
+
+Still open in the wallet workstream:
+- Live progress updates while a sync is running (current UI refreshes after the request completes and shows stored state/logs).
+- A manual, bounded history-enrichment action in the authenticated center.
+- Broader D1-backed tests for history cursor/filter SQL, duplicate sync races, and real role-isolation joins.
+- Complete audit of all role/scope/deny/expiry combinations.
+
 ### 1. Wallet Monitor — highest priority
 
-- [ ] Consolidate the wallet-first features from `index.html` into the authenticated multi-center experience; do not maintain two competing production entry points.
-- [ ] Complete wallet list, search, sorting, pagination, and clear loading/empty/error states.
-- [ ] Complete wallet create/edit, enable/disable tracking, duplicate-address prevention, and safe confirmation flows.
-- [ ] Do not hard-delete wallets or dependent history during Beta. Preserve existing wallet, history, effects, balances, sync state, sync logs, claimables, tokens, and Telegram queue records.
-- [ ] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
-- [ ] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
+- [x] Port the core wallet-first list/detail/history/Token/claimable/sync-log capabilities into the authenticated multi-center experience. The legacy `index.html` remains transitional and must not be treated as the Pi-authenticated entry point.
+- [x] Complete wallet list search, sorting, pagination, and loading/empty/error states.
+- [x] Complete wallet create/edit, enable/disable tracking, server-side duplicate-address prevention, and confirmation flows.
+- [x] Do not expose hard-delete in the Beta Wallet UI/API. Preserve wallet, history, effects, balances, sync state, sync logs, claimables, tokens, and Telegram queue records.
+- [x] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
+- [x] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
 - [ ] Complete manual sync, sync progress/status, error visibility, bounded retries, and safe repeated sync behavior.
 - [ ] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
-- [ ] Implement wallet ownership/access assignment for Member and scoped Staff; enforce authorization in SQL/API, never only in UI.
+- [x] Implement explicit Member-to-Wallet assignment and retain scoped Staff access through assigned members/teams; enforce authorization in SQL/API, never only in UI.
 - [ ] Verify all wallet reads and mutations for Owner/Admin/Staff/Member, including allow/deny precedence, scope, expiry, assignment, and team scope.
 
 ### 2. Identity, account and access foundation
