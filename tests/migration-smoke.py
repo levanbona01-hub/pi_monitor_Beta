@@ -73,10 +73,10 @@ def main():
     post_migration_schema = list(db.execute(queries[3]))
     assert_no_missing(post_migration_schema, "Post-migration Beta schema preflight")
     assert any(row[2].startswith("OK") for row in post_migration_schema), "Post-migration schema preflight did not return OK"
-    post_counts = {row[0]: row[1] for row in db.execute(queries[5])}
+    post_counts = {row[0]: row[1] for row in db.execute(queries[4])}
     assert post_counts["wallets"] == pre_counts["wallets"]
     assert post_counts["wallet_history"] == pre_counts["wallet_history"]
-    assert set(row[0] for row in db.execute(queries[4])) >= {
+    assert set(row[0] for row in db.execute(queries[5])) >= {
         "idx_wallets_enabled", "idx_wallet_history_wallet_time", "idx_pi_auth_single_owner",
         "idx_pi_auth_sessions_expiry", "idx_pi_member_notifications_dedupe",
         "idx_pi_owner_transfer_one_pending", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key"
