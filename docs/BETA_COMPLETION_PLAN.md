@@ -32,11 +32,11 @@ Completed and merged to `main`:
 - History paging and filters by effect type and asset; transaction detail view.
 - Member wallet assignment UI/API with separate `members.manage` and `wallets.manage` gates.
 - Wallet addresses and transaction identifiers are shortened in the UI and copy the full value when clicked.
-- Automated suite currently covers mocked route authorization, validation, and UI syntax/markers. It is not a live D1 integration test or a full browser end-to-end suite.
+- Automated suite currently covers mocked route authorization, validation, manual enrichment bounds, and UI syntax/markers (38 passing tests on the latest history-enrichment branch). It is not a live D1 integration test or a full browser end-to-end suite.
 
 Still open in the wallet workstream:
 - Live progress updates while a sync is running (current UI refreshes after the request completes and shows stored state/logs).
-- A manual, bounded history-enrichment action in the authenticated center.
+- Manual history enrichment is now available in the authenticated Wallet History tab, bounded to at most 10 records per request and logged per batch.
 - Broader D1-backed tests for history cursor/filter SQL, duplicate sync races, and real role-isolation joins.
 - Complete audit of all role/scope/deny/expiry combinations.
 
@@ -49,7 +49,7 @@ Still open in the wallet workstream:
 - [x] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
 - [x] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
 - [ ] Complete manual sync, sync progress/status, error visibility, bounded retries, and safe repeated sync behavior.
-- [ ] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
+- [x] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
 - [x] Implement explicit Member-to-Wallet assignment and retain scoped Staff access through assigned members/teams; enforce authorization in SQL/API, never only in UI.
 - [ ] Verify all wallet reads and mutations for Owner/Admin/Staff/Member, including allow/deny precedence, scope, expiry, assignment, and team scope.
 
