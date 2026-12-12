@@ -64,3 +64,6 @@ VALUES
   ('wallet.activity','telegram',1,'Biến động Wallet mới',
    'Ví: <b>{{wallet_name}}</b>\nĐã ghi nhận {{effects_inserted}} biến động mới.',
    '["wallet_name","effects_inserted"]',1);
+
+-- Delivery remains opt-in until an Owner enables it in Admin Configuration.
+INSERT OR IGNORE INTO app_settings(setting_key,setting_value) VALUES('telegram_enabled','false');
