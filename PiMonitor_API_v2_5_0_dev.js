@@ -1230,7 +1230,7 @@ async function syncEffectsPage(env,wallet) {
       note=complete?'Đã tải hết lịch sử trong phạm vi yêu cầu.':'Đã tải một phần lịch sử ban đầu; phạm vi được giới hạn theo cài đặt ví.';
     } else {
       path=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=asc&cursor=${encodeURIComponent(cursor)}`;
-      const page=await horizon(path); records=page?._embedded?.records;
+      const page=await horizon(path,5,env); records=page?._embedded?.records;
       if(!Array.isArray(records)) throw new Error('Pi Horizon effects trả về dữ liệu không hợp lệ.');
       nextCursor=records.length?String(records[records.length-1].paging_token||cursor):cursor;
       complete=records.length<PAGE_SIZE;
