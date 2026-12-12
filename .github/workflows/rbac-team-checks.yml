@@ -16,5 +16,9 @@ jobs:
           node-version: 22
       - name: Check Worker syntax
         run: node --experimental-default-type=module --check PiMonitor_API_v2_5_0_dev.js
-      - name: Run role and UI tests
+      - name: Install Miniflare for isolated D1 integration tests
+        run: npm install --no-save miniflare@3
+      - name: Run role, wallet, D1 and UI tests
         run: node --experimental-default-type=module --test tests/*.test.mjs
+      - name: Validate additive D1 migrations with SQLite
+        run: python tests/migration-smoke.py
