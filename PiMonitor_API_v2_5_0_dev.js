@@ -116,9 +116,48 @@ export default {
               VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid,channel) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
               .bind(actor.uid,channel,body[channel]?1:0).run();
           }
+          if (body.event_preferences !== undefined) {
+            if (!body.event_preferences || typeof body.event_preferences !== 'object' || Array.isArray(body.event_preferences)) return error('Danh sách loại sự kiện không hợp lệ.',400);
+            const allowedEvents=['wallet.activity','wallet.digest','security.alert','system.announcement'];
+            for (const [eventType,enabled] of Object.entries(body.event_preferences)) {
+              if (!allowedEvents.includes(eventType) || typeof enabled !== 'boolean') return error('Loại sự kiện hoặc trạng thái không hợp lệ.',400);
+              await env.DB.prepare(`INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled,updated_at)
+                VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid,event_type) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
+                .bind(actor.uid,eventType,enabled?1:0).run();
+            }
+          }
+          if (body.wallet_scope !== undefined || body.wallet_ids !== undefined) {
+            const scope=body.wallet_scope===undefined?'selected':String(body.wallet_scope);
+            if (!['all','selected'].includes(scope)) return error('Phạm vi Wallet thông báo không hợp lệ.',400);
+            let ids=body.wallet_ids;
+            if (ids!==undefined && (!Array.isArray(ids)||ids.length>200)) return error('Danh sách Wallet không hợp lệ.',400);
+            if (ids!==undefined) {
+              ids=[...new Set(ids.map(Number))];
+              if (ids.some(id=>!Number.isSafeInteger(id)||id<=0)) return error('Wallet ID không hợp lệ.',400);
+              for (const id of ids) if (!await centerWalletViewAllowed(actor,id)) return error('Bạn không có quyền chọn một Wallet trong danh sách.',403);
+            }
+            await env.DB.prepare(`INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope,updated_at)
+              VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET wallet_scope=excluded.wallet_scope,updated_at=CURRENT_TIMESTAMP`)
+              .bind(actor.uid,scope).run();
+            if (scope==='all') await env.DB.prepare('DELETE FROM pi_member_notification_wallets WHERE uid=?').bind(actor.uid).run();
+            else if (ids!==undefined) {
+              await env.DB.prepare('DELETE FROM pi_member_notification_wallets WHERE uid=?').bind(actor.uid).run();
+              for (const id of ids) await env.DB.prepare(`INSERT INTO pi_member_notification_wallets(uid,wallet_id,enabled,updated_at)
+                VALUES(?,?,1,CURRENT_TIMESTAMP)`).bind(actor.uid,id).run();
+            }
+          }
         }
-        const prefs=await env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all();
-        return json({success:true,preferences:prefs.results||[]});
+        const [prefs,events,scope,selected,allWallets]=await Promise.all([
+          env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all(),
+          env.DB.prepare('SELECT event_type,enabled,updated_at FROM pi_member_notification_event_preferences WHERE uid=?').bind(actor.uid).all(),
+          env.DB.prepare('SELECT wallet_scope FROM pi_member_notification_wallet_scope WHERE uid=?').bind(actor.uid).first(),
+          env.DB.prepare('SELECT wallet_id FROM pi_member_notification_wallets WHERE uid=? AND enabled=1 ORDER BY wallet_id').bind(actor.uid).all(),
+          env.DB.prepare('SELECT id,wallet_name FROM wallets ORDER BY wallet_name,id').all()
+        ]);
+        const visibleWallets=[];
+        for (const wallet of allWallets.results||[]) if (await centerWalletViewAllowed(actor,wallet.id)) visibleWallets.push(wallet);
+        return json({success:true,preferences:prefs.results||[],event_preferences:events.results||[],
+          wallet_scope:scope?.wallet_scope||'all',wallet_ids:(selected.results||[]).map(x=>Number(x.wallet_id)),wallets:visibleWallets});
       }
       if (url.pathname === '/api/center/reports/daily' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
