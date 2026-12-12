@@ -3,7 +3,8 @@
  * Bindings required: DB (D1 database pi-monitoring-db), ADMIN_KEY (Secret)
  * Existing wallet/history data is preserved. A small additive table stores history-enrichment progress.
  */
-const HORIZON = 'https://api.mainnet.minepi.com';
+const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
+const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
 const PAGE_SIZE = 200;
 const DEFAULT_LIMIT = 400;
 const MAX_LIMIT = 100000;
@@ -1117,10 +1118,10 @@ async function syncWallet(env,wallet) {
         ON CONFLICT(wallet_id) DO UPDATE SET sync_status='running',last_sync_at=CURRENT_TIMESTAMP,last_error=NULL,updated_at=CURRENT_TIMESTAMP`).bind(id,wallet.history_mode,wallet.history_limit).run();
   await setWalletSyncProgress(env,id,0,'starting','Đang kết nối Pi Horizon.');
   try {
-    const account=await horizon(`/accounts/${encodeURIComponent(wallet.address)}`);
+    const account=await horizon(`/accounts/${encodeURIComponent(wallet.address)}`,5,env);
     await setWalletSyncProgress(env,id,15,'account','Đã tải dữ liệu tài khoản Pi.');
     if (!Array.isArray(account?.balances)) throw new Error('Pi Horizon không trả về account/balances hợp lệ.');
-    const claimables=await horizonRecords(`/claimable_balances?claimant=${encodeURIComponent(wallet.address)}&limit=${PAGE_SIZE}&order=asc`, 20);
+    const claimables=await horizonRecords(`/claimable_balances?claimant=${encodeURIComponent(wallet.address)}&limit=${PAGE_SIZE}&order=asc`, 20, env);
     await setWalletSyncProgress(env,id,28,'claimables','Đã tải số dư và các khoản Pi khóa.');
     const native=account.balances.find(x=>x.asset_type==='native');
     const available=Number(native?.balance||0);
@@ -1204,7 +1205,7 @@ async function syncEffectsPage(env,wallet) {
   if(mode==='all') {
     const cursor=state?.oldest_paging_token||'';
     path=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=asc${cursor?'&cursor='+encodeURIComponent(cursor):''}`;
-    const page=await horizon(path); records=page?._embedded?.records;
+    const page=await horizon(path,5,env); records=page?._embedded?.records;
     if(!Array.isArray(records)) throw new Error('Pi Horizon effects trả về dữ liệu không hợp lệ.');
     const last=records.length?String(records[records.length-1].paging_token||''):cursor;
     nextCursor=last||cursor;
@@ -1217,7 +1218,7 @@ async function syncEffectsPage(env,wallet) {
       let pageUrl=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=desc`;
       const collected=[]; let pages=0, newest='';
       while(pageUrl && collected.length<limit && pages<Math.min(MAX_PAGES_PER_SYNC,Math.ceil(limit/PAGE_SIZE))) {
-        const page=await horizon(pageUrl), arr=page?._embedded?.records;
+        const page=await horizon(pageUrl,5,env), arr=page?._embedded?.records;
         if(!Array.isArray(arr)) throw new Error('Pi Horizon effects trả về dữ liệu không hợp lệ.');
         if(!arr.length) break;
         for(const e of arr){collected.push(e);const t=String(e.paging_token||'');if(t&&(!newest||compareToken(t,newest)>0))newest=t;}
@@ -1229,7 +1230,7 @@ async function syncEffectsPage(env,wallet) {
       note=complete?'Đã tải hết lịch sử trong phạm vi yêu cầu.':'Đã tải một phần lịch sử ban đầu; phạm vi được giới hạn theo cài đặt ví.';
     } else {
       path=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=asc&cursor=${encodeURIComponent(cursor)}`;
-      const page=await horizon(path); records=page?._embedded?.records;
+      const page=await horizon(path,5,env); records=page?._embedded?.records;
       if(!Array.isArray(records)) throw new Error('Pi Horizon effects trả về dữ liệu không hợp lệ.');
       nextCursor=records.length?String(records[records.length-1].paging_token||cursor):cursor;
       complete=records.length<PAGE_SIZE;
@@ -1316,7 +1317,7 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
       const effectTxHref=effect?._links?.transaction?.href;
       stage='fetch_operation';
       if(!op && opHref) {
-        try { op=await horizonAbsolute(horizonHref(opHref),2); }
+        try { op=await horizonAbsolute(horizonHref(opHref,env),2,env); }
         catch(err) { fetchWarnings.push('Operation: '+String(err?.message||err).slice(0,180)); }
       }
       // Some Horizon deployments expose the transaction link on the Effect itself,
@@ -1324,18 +1325,18 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
       const txHref=op?._links?.transaction?.href||effectTxHref;
       let hash=String(op?.transaction_hash||tx?.hash||tx?.id||effect?.transaction_hash||'');
       if(!hash && txHref) {
-        try { const u=new URL(horizonHref(txHref)); hash=decodeURIComponent(u.pathname.split('/').filter(Boolean).pop()||''); }
+        try { const u=new URL(horizonHref(txHref,env)); hash=decodeURIComponent(u.pathname.split('/').filter(Boolean).pop()||''); }
         catch {}
       }
       stage='fetch_transaction';
       if(!tx && txHref) {
-        try { tx=await horizonAbsolute(horizonHref(txHref),2); }
+        try { tx=await horizonAbsolute(horizonHref(txHref,env),2,env); }
         catch(err) { fetchWarnings.push('Transaction link: '+String(err?.message||err).slice(0,180)); }
       }
       // Fallback to the canonical transaction endpoint when the link was absent
       // or did not return a transaction object.
       if(!tx && hash) {
-        try { tx=await horizon(`/transactions/${encodeURIComponent(hash)}`,2); }
+        try { tx=await horizon(`/transactions/${encodeURIComponent(hash)}`,2,env); }
         catch(err) { fetchWarnings.push('Transaction lookup: '+String(err?.message||err).slice(0,180)); }
       }
 
@@ -1491,19 +1492,31 @@ async function storeEffects(env,wallet,effects) {
   return Math.floor(inserted/2);
 }
 
-function horizonHref(href) {
-  const u=new URL(String(href||''),HORIZON);
-  const base=new URL(HORIZON);
-  if(u.origin!==base.origin) throw new Error('Liên kết Horizon không thuộc Pi Mainnet.');
+export function horizonBase(env={}) {
+  const network=String(env.PI_NETWORK||'mainnet').trim().toLowerCase();
+  if(network==='mainnet')return HORIZON_MAINNET;
+  if(network==='testnet')return HORIZON_TESTNET;
+  throw new Error('PI_NETWORK chỉ chấp nhận mainnet hoặc testnet.');
+}
+export function horizonHref(href,env={}) {
+  const base=new URL(horizonBase(env));
+  const u=new URL(String(href||''),base);
+  if(u.origin!==base.origin) throw new Error('Liên kết Horizon không thuộc mạng Pi đã cấu hình.');
   return u.toString();
 }
-async function horizon(path,maxAttempts=5) { return horizonAbsolute(path.startsWith('http')?path:HORIZON+path,maxAttempts); }
-async function horizonAbsolute(url,maxAttempts=5) {
+async function horizon(path,maxAttempts=5,env={}) {
+  const base=horizonBase(env);
+  return horizonAbsolute(path.startsWith('http')?path:base+path,maxAttempts,env);
+}
+async function horizonAbsolute(url,maxAttempts=5,env={}) {
+  const base=new URL(horizonBase(env));
+  const target=new URL(String(url||''),base);
+  if(target.origin!==base.origin)throw new Error('Yêu cầu Horizon không thuộc mạng Pi đã cấu hình.');
   let last;
   const attempts=Math.max(1,Math.min(5,Math.floor(Number(maxAttempts)||5)));
   for(let attempt=0;attempt<attempts;attempt++) {
     try {
-      const r=await fetch(url,{headers:{Accept:'application/json'}});
+      const r=await fetch(target.toString(),{headers:{Accept:'application/json'}});
       if(r.status===404) throw new Error('Không tìm thấy dữ liệu trên Pi Mainnet (HTTP 404).');
       if(r.ok){try{return await r.json();}catch{throw new Error('Pi Horizon trả về JSON không hợp lệ.');}}
       const body=(await r.text()).slice(0,350); last=new Error(`Pi Horizon HTTP ${r.status}: ${body}`);
@@ -1513,7 +1526,7 @@ async function horizonAbsolute(url,maxAttempts=5) {
   }
   throw last||new Error('Không thể kết nối Pi Horizon.');
 }
-async function horizonRecords(path,maxPages=20){let url=path,out=[],seen=new Set(),n=0;while(url&&n<maxPages&&!seen.has(url)){seen.add(url);const p=await horizon(url),a=p?._embedded?.records;if(!Array.isArray(a))throw new Error('Dữ liệu phân trang Pi Horizon không hợp lệ.');out.push(...a);n++;url=p?._links?.next?.href||'';if(a.length<PAGE_SIZE)break;}return out;}
+async function horizonRecords(path,maxPages=20,env={}){let url=path,out=[],seen=new Set(),n=0;while(url&&n<maxPages&&!seen.has(url)){seen.add(url);const p=await horizon(url,5,env),a=p?._embedded?.records;if(!Array.isArray(a))throw new Error('Dữ liệu phân trang Pi Horizon không hợp lệ.');out.push(...a);n++;url=p?._links?.next?.href||'';if(a.length<PAGE_SIZE)break;}return out;}
 async function verifyPiAccessToken(accessToken) {
   // Pi Platform verifies the token; never trust UID/username sent by the browser.
   const response = await fetch('https://api.minepi.com/v2/me', {

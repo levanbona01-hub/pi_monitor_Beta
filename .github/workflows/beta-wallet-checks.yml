@@ -15,6 +15,7 @@ on:
       - feature/beta-permission-scope-ui
       - feature/beta-live-sync-progress
       - feature/beta-history-pagination-correctness
+      - feature/pi-network-environment
   pull_request:
     branches:
       - main
