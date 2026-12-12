@@ -15,6 +15,11 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 - Owner permission grant/revoke manager with allow/deny, scope, expiry, and audit records.
 - In-app notification center and wallet activity notification hooks.
 
+## v1.5 requirements baseline
+
+- [Requirements traceability and Beta scope baseline](docs/V1_5_REQUIREMENTS_TRACEABILITY.md) — mandatory checklist for feature work, pull requests, milestones, and acceptance reviews.
+- The user's explicit scope decision defers all Pi Node work in v1.5 sections 37 and 38 to a later phase. These are not Wallet Beta acceptance blockers.
+
 ## Repository entry points
 
 | Component | File |
@@ -34,6 +39,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 - [Beta completion plan](docs/BETA_COMPLETION_PLAN.md)
 - [Beta installation and safety guide](docs/BETA_INSTALLATION.md)
 - [Read-only D1 schema/data preflight SQL](docs/D1_PREFLIGHT.sql)
+- [v1.5 requirements traceability](docs/V1_5_REQUIREMENTS_TRACEABILITY.md)
 
 ## Automated validation
 
@@ -59,4 +65,4 @@ Most route tests use mocked D1. The integration suite runs the Worker against an
 
 ## Deferred
 
-Node registration, heartbeats, Node status dashboards, and Node Agent deployment are post-wallet-Beta work.
+Pi Node monitoring and all Node architecture/features covered by v1.5 sections 37 and 38 are deferred to a separate later phase by explicit user decision. Do not implement Node registration, heartbeat, health/status dashboards, Node Agent, multi-server Node ownership/lease/fencing, or Node failover/failback in Wallet Beta.
