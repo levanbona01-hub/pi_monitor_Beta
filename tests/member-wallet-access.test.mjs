@@ -34,7 +34,7 @@ class FakeD1 {
           return { results: [{ wallet_id: 1 }] };
         }
         if (sql.includes('SELECT id FROM wallets WHERE id IN')) {
-          return { results: values.map(id => ({ id })) };
+          return { results: values.filter(id => Number(id) === 1).map(id => ({ id })) };
         }
         return { results: [] };
       },
