@@ -320,6 +320,7 @@ export default {
         const current=await env.DB.prepare('SELECT * FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
         if (!current) return error('Không tìm thấy nhóm nhân viên.',404);
         if (method==='DELETE') {
+          await env.DB.prepare("DELETE FROM pi_auth_permission_grants WHERE scope_type='team' AND scope_id=?").bind(String(teamId)).run();
           await env.DB.prepare('DELETE FROM pi_auth_staff_teams WHERE id=?').bind(teamId).run();
           await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json)
             VALUES(?,?,'staff_team.delete','staff_team',?,'success',?)`).bind(actor.uid,actor.role,String(teamId),JSON.stringify(current)).run();
@@ -431,6 +432,11 @@ export default {
           env.DB.prepare('SELECT permission_code FROM pi_auth_permissions WHERE permission_code=?').bind(permission).first()
         ]);
         if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
+        if (scopeType==='team') {
+          if (target.role!=='staff' || !/^\\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
+          const teamScope=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(Number(scopeId)).first();
+          if (!teamScope) return error('Không tìm thấy nhóm được cấp quyền.',404);
+        }
         const result=await env.DB.prepare(`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason,expires_at)
           VALUES(?,?,?,?,?,?,?,?)`).bind(uid,permission,effect,scopeType,scopeId,actor.uid,clean(body.reason,500),body.expires_at||null).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,after_json)
