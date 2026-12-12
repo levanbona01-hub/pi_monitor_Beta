@@ -16,16 +16,18 @@ function cleanText(value, max=500) {
 function validateTemplate(value) {
   const body = String(value ?? '');
   if (!body.trim() || body.length > 3500) throw new Error('Nội dung mẫu phải có 1–3.500 ký tự.');
-  const placeholders = [...body.matchAll(/{{\s*([a-z_]+)\s*}}/g)].map(x=>x[1]);
+  const placeholders = [...body.matchAll(/{{\\s*([a-z_]+)\\s*}}/g)].map(x=>x[1]);
   if (placeholders.some(x=>!TEMPLATE_VARIABLES.has(x))) throw new Error('Mẫu chứa biến không nằm trong allowlist.');
   const stripped = body.replace(ALLOWED_TAGS,'');
   if (/[<>]/.test(stripped)) throw new Error('Mẫu chỉ được dùng các thẻ định dạng Telegram được hỗ trợ: b, i, u, s, code, pre.');
-  if ((body.match(/<b>/gi)||[]).length !== (body.match(/<\/b>/gi)||[]).length ||
-      (body.match(/<i>/gi)||[]).length !== (body.match(/<\/i>/gi)||[]).length ||
-      (body.match(/<code>/gi)||[]).length !== (body.match(/<\/code>/gi)||[]).length ||
-      (body.match(/<pre>/gi)||[]).length !== (body.match(/<\/pre>/gi)||[]).length) {
-    throw new Error('Thẻ định dạng trong mẫu chưa được đóng đúng.');
+  const stack=[];
+  for (const tag of body.match(/<\\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre)>/gi)||[]) {
+    const name=tag.replace(/[<>/]/g,'').toLowerCase();
+    if (tag.startsWith('</')) {
+      if (stack.pop()!==name) throw new Error('Thẻ định dạng trong mẫu chưa được đóng đúng.');
+    } else stack.push(name);
   }
+  if (stack.length) throw new Error('Thẻ định dạng trong mẫu chưa được đóng đúng.');
   return {body, placeholders:[...new Set(placeholders)]};
 }
 function renderTemplate(template, data, notification) {
@@ -192,12 +194,15 @@ export async function saveNotificationTemplate(env, actor, input) {
   const title=cleanText(input.title_template,200);
   const latest=await env.DB.prepare("SELECT MAX(version) AS version FROM pi_notification_templates WHERE template_key=? AND channel='telegram'").bind(key).first();
   const version=Number(latest?.version||0)+1;
-  await env.DB.prepare('UPDATE pi_notification_templates SET is_active=0 WHERE template_key=? AND channel=\'telegram\'').bind(key).run();
-  const result=await env.DB.prepare(`INSERT INTO pi_notification_templates(template_key,channel,version,title_template,body_template,variables_json,is_active,created_by_uid)
-    VALUES(?,'telegram',?,?,?,?,1,?)`)
-    .bind(key,version,title,validated.body,JSON.stringify(validated.placeholders),actor.uid).run();
-  return {template_id:Number(result.meta?.last_row_id||0),version};
+  const results=await env.DB.batch([
+    env.DB.prepare("UPDATE pi_notification_templates SET is_active=0 WHERE template_key=? AND channel='telegram'").bind(key),
+    env.DB.prepare(`INSERT INTO pi_notification_templates(template_key,channel,version,title_template,body_template,variables_json,is_active,created_by_uid)
+      VALUES(?,'telegram',?,?,?,?,1,?)`)
+      .bind(key,version,title,validated.body,JSON.stringify(validated.placeholders),actor.uid)
+  ]);
+  return {template_id:Number(results[1]?.meta?.last_row_id||0),version};
 }
+
 export async function activateNotificationTemplate(env, id) {
   const row=await env.DB.prepare("SELECT id,template_key FROM pi_notification_templates WHERE id=? AND channel='telegram'").bind(id).first();
   if(!row) return {error:'Không tìm thấy phiên bản mẫu.',status:404};
