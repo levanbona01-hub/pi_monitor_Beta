@@ -47,6 +47,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 | In-app notifications | `migrations/0003_notification_center.sql` |
 | Wallet sync progress | `migrations/0004_wallet_sync_progress.sql` |
 | Owner transfer workflow | `migrations/0005_owner_transfer.sql` |
+| Plans and system settings | `migrations/0006_plans_settings.sql` |
 
 ## Documentation
 
