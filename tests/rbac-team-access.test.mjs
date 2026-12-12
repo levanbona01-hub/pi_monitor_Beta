@@ -21,6 +21,8 @@ class FakeD1 {
         if (sql.includes('FROM pi_auth_permission_grants g')) {
           return db.grants.includes(values[1]) ? { ok: 1 } : null;
         }
+        if (sql.includes('SELECT id FROM pi_auth_staff_teams')) return { id: Number(values[0]) };
+        if (sql.includes("SELECT uid FROM pi_auth_members WHERE uid=? AND role='staff'")) return { uid: values[0] };
         return null;
       },
       async all() {
@@ -77,6 +79,26 @@ test('Member cannot access team administration', async () => {
 
 test('Missing or invalid session is denied', async () => {
   assert.equal((await callAs('owner', [], { validSession: false })).status, 401);
+});
+
+
+test('Team member listing follows Owner/Admin staff.view boundary', async () => {
+  const path = '/api/center/admin/staff-teams/41/members';
+  assert.equal((await callAs('owner', [], { path })).status, 200);
+  assert.equal((await callAs('admin', ['staff.view'], { path })).status, 200);
+  assert.equal((await callAs('admin', [], { path })).status, 403);
+  assert.equal((await callAs('staff', ['staff.view'], { path })).status, 403);
+  assert.equal((await callAs('member', ['staff.view'], { path })).status, 403);
+});
+
+test('Adding a staff member to a team requires staff.manage', async () => {
+  const path = '/api/center/admin/staff-teams/41/members';
+  const options = { method: 'POST', path, body: { uid: 'staff-target' } };
+  assert.equal((await callAs('owner', [], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.manage'], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.view'], options)).status, 403);
+  assert.equal((await callAs('staff', ['staff.manage'], options)).status, 403);
+  assert.equal((await callAs('member', ['staff.manage'], options)).status, 403);
 });
 
 test('Nexus Admin Center exposes team management controls', async () => {
