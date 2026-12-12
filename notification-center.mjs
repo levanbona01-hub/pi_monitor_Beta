@@ -153,6 +153,8 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
     if (Number(claim.meta?.changes||0)!==1) continue;
     processed++;
     const data = (()=>{try{return JSON.parse(row.data_json||'{}')}catch{return {}}})();
+    const title = renderTemplate(row.title_template,data,row);
+    const body = renderTemplate(row.body_template,data,row);
     const message = (title ? '<b>'+title+'</b>\n' : '') + body;
     try {
       const response = await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
