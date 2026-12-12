@@ -124,7 +124,7 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     assert.equal(sent.processed,2);
     assert.equal(sendCalls,1);
     assert.equal(sentBody.chat_id,'123456');
-    assert.match(sentBody.text,/Ví: <b>&lt;Wallet &amp; One&gt;<\\/b>/);
+    assert.match(sentBody.text,/Ví: <b>&lt;Wallet &amp; One&gt;<\/b>/);
     assert.match(sentBody.text,/Wallet Two/);
     const delivered=await db.prepare("SELECT status,telegram_message_id FROM pi_telegram_outbox WHERE uid='member-1' ORDER BY id LIMIT 1").first();
     assert.equal(delivered.status,'sent');
