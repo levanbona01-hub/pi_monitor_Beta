@@ -69,7 +69,9 @@ A brand-new empty D1 database can now receive the wallet-focused baseline and Pi
 4. Bootstrap is one-time; the Worker rejects a second Owner bootstrap.
 5. Sign in using the Owner's Pi account.
 6. Activate pending Members and assign only the wallets they are allowed to see.
-7. Grant Admin permissions deliberately. Admin wallet creation/edit requires global `wallets.manage`; Member wallet assignment requires both `members.manage` and `wallets.manage`.
+7. Use the Owner-only **Quản lý quyền truy cập** panel on the Staff page to grant or deny supported permissions. Select the target Member, Wallet, or Team scope from the dynamic list; set an expiry and reason when appropriate. Admin wallet creation/edit requires global `wallets.manage`.
+8. Assign wallets to Members in the Member editor. Member wallet assignment requires both `members.manage` and `wallets.manage`.
+9. Assign Staff to Members with an optional expiry. Staff wallet access additionally requires the appropriate `wallets.view` / `wallets.manage` grants and respects deny precedence.
 
 Do not share the Owner session or `ADMIN_KEY`.
 

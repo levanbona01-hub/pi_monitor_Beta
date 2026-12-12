@@ -17,7 +17,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
 - Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker.
-- Existing automated coverage is primarily mocked RBAC team testing; this is not live D1 or end-to-end evidence.
+- Automated coverage includes mocked wallet/RBAC route tests, UI syntax/marker tests, and an in-memory SQLite migration smoke test; it is not live Cloudflare D1 or full browser end-to-end evidence.
 - The multi-center UI still renders unfinished modules as generic "COMING SOON".
 - The current Pi SDK configuration sets `PI_SANDBOX=true`; verify intended environment before release.
 
@@ -30,7 +30,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0003 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#9)
+## Implementation status (after PRs #7–#17)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries.
@@ -39,13 +39,16 @@ Completed and merged to `main`:
 - History paging and filters by effect type and asset; transaction detail view.
 - Member wallet assignment UI/API with separate `members.manage` and `wallets.manage` gates.
 - Wallet addresses and transaction identifiers are shortened in the UI and copy the full value when clicked.
-- Automated suite currently covers mocked route authorization, validation, and UI syntax/markers. It is not a live D1 integration test or a full browser end-to-end suite.
+- Manual history enrichment is available in the authenticated Wallet History tab, oldest-first, bounded to at most 10 records per request, cursor-continuable, and logged per batch.
+- Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
+- Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
+- Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
+- Latest automated suite: 53 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
-- Live progress updates while a sync is running (current UI refreshes after the request completes and shows stored state/logs).
-- Manual history enrichment is available in the authenticated Wallet History tab, bounded to at most 10 records per request and logged per batch.
+- Live progress updates while a sync is running (the UI currently refreshes after the request completes and shows stored status/logs).
 - Broader D1-backed tests for history cursor/filter SQL, duplicate sync races, and real role-isolation joins.
-- Complete audit of all role/scope/deny/expiry combinations.
+- Complete audit of all role/scope/deny/expiry combinations across every Worker route.
 
 ### 1. Wallet Monitor — highest priority
 
@@ -55,7 +58,7 @@ Still open in the wallet workstream:
 - [x] Do not expose hard-delete in the Beta Wallet UI. Preserve wallet, history, effects, balances, sync state, sync logs, claimables, tokens, and Telegram queue records. The legacy ADMIN_KEY DELETE endpoint has now been disabled (HTTP 405); use disable/enable tracking instead.
 - [x] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
 - [x] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
-- [ ] Complete manual sync, sync progress/status, error visibility, bounded retries, and safe repeated sync behavior.
+- [ ] Complete live manual-sync progress updates; manual sync, stored status/error/logs, bounded Horizon retries and duplicate-run protection are already implemented.
 - [x] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
 - [x] Implement explicit Member-to-Wallet assignment and retain scoped Staff access through assigned members/teams; enforce authorization in SQL/API, never only in UI.
 - [ ] Verify all wallet reads and mutations for Owner/Admin/Staff/Member, including allow/deny precedence, scope, expiry, assignment, and team scope.
@@ -72,10 +75,10 @@ Still open in the wallet workstream:
 
 ### 3. Staff and Admin Center
 
-- [ ] Complete staff directory, staff activation, assignments, expiry, team membership, and team-scoped wallet access.
-- [ ] Complete permission grant/revoke UI with scope, expiry, effect (allow/deny), and reason.
-- [ ] Complete member administration and wallet assignment workflows.
-- [ ] Complete audit log search/filtering and access checks.
+- [x] Complete staff directory, staff activation, assignments with expiry/revocation, team membership, and team-scoped wallet access.
+- [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
+- [x] Complete member administration and explicit Member wallet assignment workflows.
+- [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
 - [ ] Complete system settings, plans, notification templates, and server registry only where they support the wallet-focused Beta; do not present an unimplemented server registry as Node monitoring.
 
 ### 4. Notifications and reports
@@ -101,7 +104,7 @@ Still open in the wallet workstream:
 - [ ] Add Cloudflare D1 migration validation using a disposable D1 database (the repository now has a SQLite migration smoke test, not a live D1 test).
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
-- [ ] Document Cloudflare bindings, secrets, Cron schedules, Pi Developer settings, installation, backup, and rollback.
+- [x] Document Cloudflare bindings, secrets, Cron schedules, Pi Developer settings, installation, and backup preflight in `docs/BETA_INSTALLATION.md`; a verified rollback procedure and real D1 dry-run remain open.
 - [ ] Do not run migrations against the existing D1 database until schema inspection, backup, and rollback/forward-fix plan are documented.
 - [ ] Do not deploy production Worker or mutate live infrastructure without explicit release authorization.
 - [ ] Run the first wallet-focused Beta acceptance session and record findings before declaring the product complete.
