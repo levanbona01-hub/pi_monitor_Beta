@@ -229,7 +229,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
   }
   let processed=0;
   for(const group of groups.values()){
-    const candidates=[];
+    const claimed=[];
     let combined='';
     for(const row of group.slice(0,10)){
       const data=(()=>{try{return JSON.parse(row.data_json||'{}')}catch{return {}}})();
@@ -237,17 +237,12 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
       const body=renderTemplate(row.body_template,data,row);
       const message=(title?'<b>'+title+'</b>\n':'')+body;
       const next=combined?(combined+'\n\n'+message):message;
-      if(candidates.length&&next.length>3900)break;
-      combined=next.slice(0,3900);
-      candidates.push(row);
-    }
-    const claimed=[];
-    for(const row of candidates){
+      if(claimed.length&&next.length>3900)break;
       const claim=await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sending',attempts=attempts+1,
         locked_until=datetime('now','+2 minutes'),last_error=NULL
         WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=CURRENT_TIMESTAMP)
           OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP))`).bind(row.id).run();
-      if(Number(claim.meta?.changes||0)===1)claimed.push(row);
+      if(Number(claim.meta?.changes||0)===1){claimed.push(row);combined=next;}
     }
     if(!claimed.length)continue;
     processed+=claimed.length;
@@ -292,7 +287,8 @@ export async function saveNotificationTemplate(env, actor, input) {
   const key=cleanText(input.template_key,80);
   if (!/^[a-z][a-z0-9_.-]{2,79}$/i.test(key)) return {error:'Mã mẫu không hợp lệ.',status:400};
   const validated=validateTemplate(input.body_template);
-  const title=cleanText(input.title_template,100);\n  if(/[{}<>]/.test(title))throw new Error('Tiêu đề mẫu chỉ nhận văn bản thuần.');
+  const title=cleanText(input.title_template,100);
+  if(/[{}<>]/.test(title))throw new Error('Tiêu đề mẫu chỉ nhận văn bản thuần.');
   const latest=await env.DB.prepare("SELECT MAX(version) AS version FROM pi_notification_templates WHERE template_key=? AND channel='telegram'").bind(key).first();
   const version=Number(latest?.version||0)+1;
   const results=await env.DB.batch([
