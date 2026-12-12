@@ -274,7 +274,8 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
   if(!token)return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured'};
   const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
   if(!isEnabled(setting?.setting_value))return {processed:0,skipped:'Telegram delivery is disabled'};
-  const daily=await createDailyDigests(env);\n  await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Expired after 48 hours; suppressed to prevent recovery burst'
+  const daily=await createDailyDigests(env);
+  await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Expired after 48 hours; suppressed to prevent recovery burst'
     WHERE status IN ('pending','retry','sending') AND created_at<datetime('now','-48 hours')`).run();
   const rows=await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,
       t.title_template,t.body_template
