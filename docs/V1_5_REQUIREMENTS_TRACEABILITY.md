@@ -5,14 +5,14 @@
 **Repository:** `levanbona01-hub/pi_monitor_Beta`  
 **Last reviewed:** 2026-12-12
 
-This document is the persistent implementation and acceptance reference for work in this repository. Use it alongside the original v1.5 specification. It does not replace or silently rewrite the source specification.
+This document is the persistent implementation and acceptance checklist for work in this repository. The complete organized master specification is [PI_MONITOR_SPEC_V1_5.md](PI_MONITOR_SPEC_V1_5.md). Use both documents together; the original source file is preserved separately in the user's Library and this organized copy retains the numbered requirements for reference.
 
 ## 1. Binding scope decision
 
 The user has explicitly confirmed:
 
 - All requirements concerning Pi Node monitoring and the Node architecture in **v1.5 sections 37 and 38 are deferred to a later development phase**.
-- Sections 37 and 38 are not Beta acceptance blockers and must not be treated as missing work in the current Wallet-focused Beta.
+- Node-related sections are not Beta acceptance blockers and must not be treated as missing work in the current Wallet-focused Beta.
 - Do not implement Node registration, Node Agent, Node heartbeat/health monitoring, Node dashboards, Node failover, Node-source selection, or Node-specific infrastructure in this Beta.
 - Do not let the deferral weaken or remove wallet security, wallet synchronization safety, authorization, data integrity, or the shared application foundations required by the in-scope wallet product.
 - Revisit sections 37 and 38 only after the user authorizes the later Node phase.
@@ -99,7 +99,7 @@ Do not mark a configuration area complete if only its data model, placeholder ca
 
 **Status: DEFERRED — NODE PHASE. Do not implement in Wallet Beta.**
 
-The following are outside the current Beta scope because they concern Pi Node monitoring and Node infrastructure:
+The following are outside the current Beta scope because they concern Pi Node monitoring and Node infrastructure (see the full preserved requirements in the master specification):
 
 - Multi-server processing/ownership architecture for Node workloads, Node server registry and Node agents.
 - Node leases/heartbeats/fencing/checkpoint handoff where used for Node processing.
@@ -158,6 +158,6 @@ Every PR that changes product behavior must answer:
 
 ## 8. Change control
 
-Only the user can approve a scope change that brings sections 37/38 or other deferred Node work into a development phase. Until then, treat this file as the standing scope instruction for all contributors and automated coding work in this repository.
+Only the user can approve a scope change that brings section 8, sections 37/38, or other deferred Node work into a development phase. Until then, treat this file as the standing scope instruction for all contributors and automated coding work in this repository.
 
 When this checklist and a later user-approved written scope decision differ, record the newer decision here with date and rationale; do not silently discard history.
