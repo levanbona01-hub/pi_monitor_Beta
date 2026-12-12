@@ -419,6 +419,25 @@ export default {
           return json({success:true,message:'Đã xóa ví và dữ liệu liên quan.'});
         }
       }
+      if (url.pathname === '/api/admin/pi-owner/bootstrap' && method === 'POST') {
+        const existing=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE role='owner' LIMIT 1").first();
+        if (existing) return error('Owner đã được khởi tạo. Không thể chạy lại quy trình bootstrap.',409);
+        const body=await readJson(request), accessToken=String(body.access_token||'').trim();
+        if (!accessToken || accessToken.length>4096) return error('Pi access token không hợp lệ.',400);
+        const verified=await verifyPiAccessToken(accessToken);
+        if (!verified) return error('Không xác minh được tài khoản Pi.',401);
+        try {
+          await env.DB.prepare(`INSERT INTO pi_auth_members(uid,username,role,status,created_at,updated_at,last_login_at)
+            VALUES(?,?,'owner','active',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            ON CONFLICT(uid) DO UPDATE SET username=excluded.username,role='owner',status='active',
+              updated_at=CURRENT_TIMESTAMP,last_login_at=CURRENT_TIMESTAMP`).bind(verified.uid,verified.username).run();
+        } catch(e) {
+          return error('Không thể khởi tạo Owner. Có thể Owner đã được tạo đồng thời; hãy tải lại trạng thái.',409);
+        }
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason)
+          VALUES(?,'owner','owner.bootstrap','member',?,'success','One-time bootstrap protected by ADMIN_KEY')`).bind(verified.uid,verified.uid).run();
+        return json({success:true,message:'Đã khởi tạo Owner. Hãy đăng xuất ADMIN_KEY và đăng nhập lại bằng Pi.',owner:{uid:verified.uid,username:verified.username,role:'owner',status:'active'}},201);
+      }
       // Legacy ADMIN_KEY protected administration APIs for staged account onboarding.
       if (url.pathname === '/api/admin/pi-members' && method === 'GET') {
         const r = await env.DB.prepare(`SELECT uid,username,role,status,created_at,updated_at,last_login_at
