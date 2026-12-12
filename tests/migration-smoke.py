@@ -25,8 +25,8 @@ def preflight_queries(db):
     blocks = source.split("-- QUERY ")
     queries = []
     for block in blocks[1:]:
-        _, _, body = block.partition("\\n")
-        sql = "\\n".join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
+        _, _, body = block.partition(chr(10))
+        sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
     assert len(queries) == 6, f"Expected 6 read-only D1 preflight queries, found {len(queries)}"
