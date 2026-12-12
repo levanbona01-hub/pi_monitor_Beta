@@ -90,7 +90,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
     telegram_objects = list(db.execute(queries[7]))
-    assert len(telegram_objects) == 8 and all(row[1] == "PRESENT" for row in telegram_objects), telegram_objects
+    assert len(telegram_objects) == 11 and all(row[1] == "PRESENT" for row in telegram_objects), telegram_objects
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
