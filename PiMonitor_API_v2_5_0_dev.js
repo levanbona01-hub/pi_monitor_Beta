@@ -117,6 +117,8 @@ export default {
         else if (actor.role==='member') {
           const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
           allowed=!!link;
+        } else if (actor.role==='staff') {
+          allowed=await staffDirectWalletAllowed(actor.uid,'wallets.manage',walletId);
         } else {
           const permission=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
             WHERE g.uid=? AND g.permission_code='wallets.manage' AND g.effect='allow'
@@ -126,14 +128,7 @@ export default {
                 AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
                 AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1`)
             .bind(actor.uid,walletId,walletId).first();
-          if (actor.role==='staff') {
-            const assigned=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_staff_member_assignments a
-              JOIN pi_auth_members mb ON mb.uid=a.member_uid AND mb.role='member' AND mb.status='active'
-              JOIN pi_member_wallet_access x ON x.uid=a.member_uid
-              WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1`)
-              .bind(actor.uid,walletId).first();
-            allowed=!!permission&&!!assigned;
-          } else allowed=!!permission;
+          allowed=!!permission;
         }
         if (actor.role==='staff' && !allowed) {
           allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
@@ -157,12 +152,11 @@ export default {
         else if (actor.role==='member') {
           const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
           allowed=!!link;
+        } else if (actor.role==='staff') {
+          allowed=await staffDirectWalletAllowed(actor.uid,'wallets.manage',walletId);
         } else {
           const permission=await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.manage' AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT))) AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1").bind(actor.uid,walletId,walletId).first();
-          if (actor.role==='staff') {
-            const assigned=await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_staff_member_assignments a JOIN pi_auth_members mb ON mb.uid=a.member_uid AND mb.role='member' AND mb.status='active' JOIN pi_member_wallet_access x ON x.uid=a.member_uid WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1").bind(actor.uid,walletId).first();
-            allowed=!!permission&&!!assigned;
-          } else allowed=!!permission;
+          allowed=!!permission;
         }
         if (actor.role==='staff' && !allowed) allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
         if (!allowed) return error('Bạn không có quyền bổ sung lịch sử của ví này.',403);
@@ -222,8 +216,12 @@ export default {
               AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
             WHERE mine.uid=? AND (x.expires_at IS NULL OR x.expires_at>CURRENT_TIMESTAMP)
               AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=mine.uid
-                AND d.permission_code='wallets.view' AND d.effect='deny' AND d.scope_type='team'
-                AND d.scope_id=CAST(t.id AS TEXT) AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP))
+                AND d.permission_code='wallets.view' AND d.effect='deny'
+                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*')
+                  OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT))
+                  OR (d.scope_type='member' AND d.scope_id=x.member_uid)
+                  OR (d.scope_type='team' AND d.scope_id=CAST(t.id AS TEXT))))
             ORDER BY w.id DESC`).bind(actor.uid).all();
           const seen=new Set((rows.results||[]).map(x=>x.id));
           rows.results=[...(rows.results||[]),...(teamRows.results||[]).filter(x=>!seen.has(x.id))];
@@ -303,6 +301,29 @@ export default {
           history:historyRows,logs:logs.results||[],sync_state:state||null,history_page:{limit,has_more:hasMore,
             next_cursor:hasMore&&last?{time_utc:last.time_utc,id:last.id}:null}});
       }
+      // Staff direct grants can be global, wallet-scoped, or scoped to the assigned Member.
+      async function staffDirectWalletAllowed(uid, permission, walletId) {
+        const assigned=await env.DB.prepare(`SELECT a.member_uid FROM pi_auth_staff_member_assignments a
+          JOIN pi_auth_members mb ON mb.uid=a.member_uid AND mb.role='member' AND mb.status='active'
+          JOIN pi_member_wallet_access ma ON ma.uid=a.member_uid
+          WHERE a.staff_uid=? AND ma.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1`)
+          .bind(uid,walletId).first();
+        if(!assigned)return false;
+        const grant=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
+            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            AND ((g.scope_type='global' AND g.scope_id='*')
+              OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT))
+              OR (g.scope_type='member' AND g.scope_id=?))
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d
+              WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
+                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*')
+                  OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT))
+                  OR (d.scope_type='member' AND d.scope_id=?))) LIMIT 1`)
+          .bind(uid,permission,walletId,assigned.member_uid,walletId,assigned.member_uid).first();
+        return !!grant;
+      }
       // Staff-team scoped wallet authorization. Team grants apply only to active staff in that team,
       // and only to wallets belonging to members assigned to at least one staff member of that team.
       async function staffTeamWalletAllowed(uid, permission, walletId) {
@@ -321,9 +342,12 @@ export default {
             AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP)
             AND NOT EXISTS (
               SELECT 1 FROM pi_auth_permission_grants d
-              WHERE d.uid=mine.uid AND d.permission_code=? AND d.scope_type='team'
-                AND d.scope_id=CAST(t.id AS TEXT) AND d.effect='deny'
+              WHERE d.uid=mine.uid AND d.permission_code=? AND d.effect='deny'
                 AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*')
+                  OR (d.scope_type='wallet' AND d.scope_id=CAST(ma.wallet_id AS TEXT))
+                  OR (d.scope_type='member' AND d.scope_id=a.member_uid)
+                  OR (d.scope_type='team' AND d.scope_id=CAST(t.id AS TEXT)))
             ) LIMIT 1`).bind(permission,uid,walletId,permission).first();
         return !!row;
       }
