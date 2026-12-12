@@ -23,6 +23,12 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 ## Beta workstreams
 
+### D1 integration validation
+
+- `tests/d1-integration.test.mjs` runs the actual Worker module inside Miniflare with a disposable local D1 database.
+- The test applies migrations 0000–0004, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access, Staff assignment and Member-scoped grants, deny precedence, manual enrichment, Owner grant listing, and legacy hard-delete protection.
+- This is a local D1 integration test using Miniflare's D1 runtime, not a live remote Cloudflare D1 test. Production D1 still requires backup and schema preflight.
+
 ### Database baseline
 
 - Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
@@ -30,7 +36,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0003 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#26)
+## Implementation status (after PRs #7–#27)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries.
@@ -44,7 +50,7 @@ Completed and merged to `main`:
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 67 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
+- Latest automated suite: 68 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
@@ -102,7 +108,7 @@ Still open in the wallet workstream:
 
 - [ ] Audit every Worker route for authentication, authorization, input validation, rate limits, CORS, and safe error handling.
 - [ ] Add tests for wallet CRUD, history paging/enrichment, duplicate sync, role/scope isolation, grants/denies, notifications, account status, and Owner protection.
-- [ ] Add Cloudflare D1 migration validation using a disposable D1 database (the repository now has a SQLite migration smoke test, not a live D1 test).
+- [x] Add isolated Miniflare D1 integration tests for migrations and Worker wallet/RBAC routes. A live remote Cloudflare D1 preflight is still required before release.
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
 - [x] Document Cloudflare bindings, secrets, Cron schedules, Pi Developer settings, installation, and backup preflight in `docs/BETA_INSTALLATION.md`; a verified rollback procedure and real D1 dry-run remain open.
