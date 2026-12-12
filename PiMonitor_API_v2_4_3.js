@@ -1,5 +1,5 @@
 /**
- * Pi Monitor API v2.4.3 - OLDEST-FIRST HISTORY ENRICHMENT QUEUE
+ * Pi Monitor API v2.4.4 - OLDEST-FIRST HISTORY ENRICHMENT QUEUE
  * Bindings required: DB (D1 database pi-monitoring-db), ADMIN_KEY (Secret)
  * Existing wallet/history data is preserved. A small additive table stores history-enrichment progress.
  */
@@ -23,10 +23,10 @@ export default {
     const method = request.method.toUpperCase();
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
     try {
-      if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Pi Monitoring API', version: '2.4.3', message: 'Worker is running. Use /api/health.' });
+      if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Pi Monitoring API', version: '2.4.4', message: 'Worker is running. Use /api/health.' });
       if (url.pathname === '/api/health' && method === 'GET') {
         const r = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
-        return json({ success: true, version: '2.4.3', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
+        return json({ success: true, version: '2.4.4', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
       }
       const auth = authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
@@ -139,7 +139,7 @@ export default {
           const b = await readJson(request);
           const afterId = Math.max(0, Math.floor(Number(b.after_id || 0)));
           const limit = Math.max(1, Math.min(10, Math.floor(Number(b.limit || 5))));
-          const result = await enrichHistoryRows(env, wallet, limit, afterId);
+          const result = await enrichHistoryRows(env, wallet, limit, afterId, 'newest');
           return json({ success:true, message:'Đã xử lý một nhóm lịch sử cũ; dữ liệu gốc được giữ nguyên.', result });
         }
         if (action === 'sync' && method === 'POST') {
@@ -154,7 +154,7 @@ export default {
             env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(id).first(),
             env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(id).all(),
             env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 200').bind(id).all(),
-            env.DB.prepare('SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,paging_token FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?').bind(id,limit).all(),
+            env.DB.prepare('SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,paging_token,enrich_status,enrich_attempts FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?').bind(id,limit).all(),
             env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(id).all(),
             env.DB.prepare('SELECT * FROM wallet_sync_state WHERE wallet_id=?').bind(id).first()
           ]);
@@ -257,7 +257,7 @@ async function runScheduledEnrichment(env) {
     const result = await enrichHistoryRows(env, wallet, 10, null);
     const duration = Date.now() - started;
     const status = Number(result.failed || 0) > 0 ? 'failed' : 'success';
-    const detail = `Tự động bổ sung lịch sử (v2.4.3 - oldest-first): cập nhật ${result.updated}/${result.processed}; lỗi ${result.failed}; bản ghi bổ sung một phần ${Math.max(0,(result.errors||[]).length-result.failed)}; còn thiếu nguồn ${missingSourceTotal}. ${result.errors?.length ? JSON.stringify(result.errors.slice(0,5)) : ''}`;
+    const detail = `Tự động bổ sung lịch sử (v2.4.4 - oldest-first): cập nhật ${result.updated}/${result.processed}; lỗi ${result.failed}; bản ghi bổ sung một phần ${Math.max(0,(result.errors||[]).length-result.failed)}; còn thiếu nguồn ${missingSourceTotal}. ${result.errors?.length ? JSON.stringify(result.errors.slice(0,5)) : ''}`;
     await env.DB.prepare(`INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail)
       VALUES(?,?,?,?,?,?,?,?,?)`)
       .bind(crypto.randomUUID(), wallet.id, wallet.wallet_name, wallet.address, wallet.history_mode, wallet.history_limit, status, duration, detail).run();
@@ -338,7 +338,7 @@ async function syncWallet(env,wallet) {
       .bind(id,available,locked,total,j(account.balances),now).run();
 
     const hist=await syncEffectsPage(env,wallet);
-    const backfill=await enrichHistoryRows(env,wallet,5,null);
+    const backfill=await enrichHistoryRows(env,wallet,10,0,'newest');
     const duration=Date.now()-started;
     await env.DB.prepare(`UPDATE wallet_sync_state SET sync_status='success',last_success_at=CURRENT_TIMESTAMP,last_error=NULL,total_effects=total_effects+?,scanned_effects=scanned_effects+?,history_complete=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?`)
       .bind(hist.inserted,hist.scanned,hist.complete?1:0,id).run();
@@ -405,7 +405,7 @@ async function ensureEnrichState(env) {
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   )`).run();
 
-  // Version the scan algorithm; v2.4.3 uses oldest-first selection and ignores the saved cursor for automatic runs.
+  // Version the scan algorithm; v2.4.4 uses oldest-first selection and ignores the saved cursor for automatic runs.
   const columns = await env.DB.prepare('PRAGMA table_info(wallet_history_enrich_state)').all();
   if (!(columns.results || []).some(column => column.name === 'scan_version')) {
     await env.DB.prepare('ALTER TABLE wallet_history_enrich_state ADD COLUMN scan_version INTEGER NOT NULL DEFAULT 0').run();
@@ -426,7 +426,7 @@ async function ensureEnrichState(env) {
   }
 }
 
-async function enrichHistoryRows(env,wallet,limit=5,afterId=null) {
+async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldest') {
   const batchLimit=Math.max(1,Math.min(10,Math.floor(Number(limit)||5)));
   const automatic=afterId===null || afterId===undefined;
   await ensureEnrichState(env);
@@ -434,14 +434,18 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null) {
   // last_id is retained only as telemetry/backward compatibility, never as a
   // filter. Explicit afterId remains available for manual paginated requests.
   const cursor=automatic?0:Math.max(0,Math.floor(Number(afterId)||0));
-  const rows=await env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history
-    WHERE wallet_id=? AND id>? AND (
+  const newest=priority==='newest';
+  const cursorOperator=newest && cursor>0?'<':'>';
+  const cursorEnabled=cursor>0;
+  const stmt=env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history
+    WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'}) AND (
       COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
       ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
         AND COALESCE(enrich_status,'')<>'address_unavailable')
     ) AND (${ENRICH_RETRY_SQL})
       AND COALESCE(effect_operation_transaction_json,'')<>''
-    ORDER BY id ASC LIMIT ?`).bind(wallet.id,cursor,batchLimit).all();
+    ORDER BY id ${newest?'DESC':'ASC'} LIMIT ?`);
+  const rows=cursorEnabled?await stmt.bind(wallet.id,cursor,batchLimit).all():await stmt.bind(wallet.id,batchLimit).all();
   const items=rows.results||[];
   const wrapped=false;
 
