@@ -437,7 +437,7 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
   const newest=priority==='newest';
   const cursorOperator=newest && cursor>0?'<':'>';
   const cursorEnabled=cursor>0;
-  const rows=await env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history
+  const stmt=env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history
     WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'}) AND (
       COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
       ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
@@ -445,7 +445,7 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
     ) AND (${ENRICH_RETRY_SQL})
       AND COALESCE(effect_operation_transaction_json,'')<>''
     ORDER BY id ${newest?'DESC':'ASC'} LIMIT ?`);
-  const rows=(cursorEnabled?await rows.bind(wallet.id,cursor,batchLimit).all():await rows.bind(wallet.id,batchLimit).all());
+  const rows=cursorEnabled?await stmt.bind(wallet.id,cursor,batchLimit).all():await stmt.bind(wallet.id,batchLimit).all();
   const items=rows.results||[];
   const wrapped=false;
 
