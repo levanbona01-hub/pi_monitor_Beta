@@ -4,7 +4,7 @@ import { Miniflare } from 'miniflare';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { enqueueTelegramForNotification, processTelegramOutbox } from '../notification-center.js';
+import { enqueueTelegramForNotification, processTelegramOutbox } from '../notification-center.mjs';
 
 const migrations = [
   'migrations/0000_wallet_core.sql',
