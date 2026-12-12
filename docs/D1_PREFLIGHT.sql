@@ -207,7 +207,7 @@ ORDER BY name;
 -- QUERY 6: Foreign-key violations; a healthy database returns zero rows.
 PRAGMA foreign_key_check;
 
--- QUERY 8: Verify additive Telegram delivery objects after migration 0007.
+-- QUERY 8: Verify additive Telegram delivery and report objects after migrations 0007–0008.
 -- This query does not inspect, alter, or assume the schema of the legacy telegram_queue.
 SELECT 'pi_telegram_links' AS object_name,
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_links') THEN 'PRESENT' ELSE 'MISSING' END AS result
