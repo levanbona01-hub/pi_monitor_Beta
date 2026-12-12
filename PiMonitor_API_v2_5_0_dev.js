@@ -190,7 +190,8 @@ export default {
         const result=await createTelegramLinkCode(env,actor.uid);
         if (result.error) return error(result.error,result.status||400);
         return json({success:true,code:result.code,expires_at:result.expires_at,
-          instructions:'Mở Telegram, vào Bot của Pi Monitor và gửi /start cùng mã liên kết này. Mã chỉ dùng một lần và hết hạn sau 10 phút.'},201);
+          bot_username:String(env.TELEGRAM_BOT_USERNAME||'').replace(/^@/,'').slice(0,64),
+          instructions:'Mở Telegram Bot của Pi Monitor và gửi /start cùng mã liên kết này. Mã chỉ dùng một lần và hết hạn sau 10 phút.'},201);
       }
       if (url.pathname === '/api/center/telegram/link-status' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
