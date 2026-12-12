@@ -371,7 +371,7 @@ export function previewNotificationTemplate(input) {
   const validated=validateTemplate(input.body_template);
   const title=cleanText(input.title_template,100);
   if(/[{}<>]/.test(title))throw new Error('Tiêu đề mẫu chỉ nhận văn bản thuần.');
-  const sample={wallet_name:'Ví thử nghiệm',effects_inserted:3};
+  const sample={wallet_name:'Ví thử nghiệm',effects_inserted:3,total_events:4,total_effects:12,wallet_summary:'• <b>Ví thử nghiệm</b>: 12 biến động'};
   const notification={title:'Thông báo mẫu',body:'Nội dung mẫu',created_at:sqliteTimestamp()};
   const rendered=(title?'<b>'+escapeHtml(title)+'</b>\n':'')+renderTemplate(validated.body,sample,notification);
   return {preview:rendered,variables:validated.placeholders};
@@ -385,7 +385,7 @@ export async function sendTelegramTemplateTest(env,uid,templateId,fetcher=fetch)
   if(!template)return {error:'Không tìm thấy phiên bản mẫu.',status:404};
   let validated;
   try{validated=validateTemplate(template.body_template)}catch(e){return {error:e.message,status:400}}
-  const data={wallet_name:'Ví thử nghiệm',effects_inserted:2};
+  const data={wallet_name:'Ví thử nghiệm',effects_inserted:2,total_events:3,total_effects:8,wallet_summary:'• <b>Ví thử nghiệm</b>: 8 biến động'};
   const notification={title:'Thông báo thử',body:'Đây là tin nhắn kiểm tra mẫu Telegram.',created_at:sqliteTimestamp()};
   const title=escapeHtml(template.title_template||'');
   const message=(title?'<b>'+title+'</b>\n':'')+renderTemplate(validated.body,data,notification);
