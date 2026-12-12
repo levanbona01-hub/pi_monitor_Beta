@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS plans (
   plan_name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   price_amount TEXT NOT NULL DEFAULT '0',
-  price_currency TEXT NOT NULL DEFAULT 'PI' CHECK (price_currency = 'PI'),
+  price_currency TEXT NOT NULL DEFAULT 'PI',
   billing_period TEXT NOT NULL DEFAULT 'monthly'
     CHECK (billing_period IN ('monthly','yearly','lifetime')),
   wallet_limit INTEGER NOT NULL DEFAULT 1 CHECK (wallet_limit BETWEEN 0 AND 10000),
