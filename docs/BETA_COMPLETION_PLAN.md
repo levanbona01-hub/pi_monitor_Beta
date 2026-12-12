@@ -12,9 +12,10 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 ## Current handoff status (2026-12-12)
 
-- The wallet-focused Beta candidate is consolidated on `main`; the latest PR sequence through #42 is merged and there are no open pull requests.
-- Latest CI evidence: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. This includes mocked route/unit tests, an isolated Miniflare D1 integration scenario, and the SQLite migration/preflight smoke test.
-- The candidate has **not** been deployed to Cloudflare and no live D1 database has been migrated. Before the first install, take a D1 backup and run the read-only `docs/D1_PREFLIGHT.sql` queries against the target database.
+- The `main` baseline is consolidated through PR #42. PR #46 contains the Owner-transfer implementation and is under review; it is not merged yet.
+- Latest baseline CI evidence on `main`: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. PR #46's latest CI passed both workflows (Beta wallet run #144 and RBAC run #110): 79/79 JavaScript tests, Owner-transfer D1 integration scenarios, and migration smoke test for migrations 0000–0005.
+- The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
+- The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
 - After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
 - Node Monitor remains explicitly deferred until the wallet Beta has been installed, tested, and accepted.
 
@@ -24,7 +25,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Main multi-center UI: `Nexus_Monitor_Centers_v1.html`.
 - Existing wallet-first UI and detailed wallet interactions: `index.html`.
 - Existing legacy admin UI: `PiMonitor_Admin_Dashboard_v1.html`.
-- Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`, `0004_wallet_sync_progress.sql`.
+- Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`, `0004_wallet_sync_progress.sql`, `0005_owner_transfer.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
 - Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker. Pi SDK initialization is awaited before authentication, and Horizon network selection is controlled by `PI_NETWORK`.
 - Automated coverage includes mocked route/unit tests, UI syntax/marker tests, an isolated Miniflare D1 integration scenario that runs the Worker against local D1, and an in-memory SQLite migration smoke test. It is not a live remote Cloudflare D1 test or full browser end-to-end evidence.
@@ -36,14 +37,14 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ### D1 integration validation
 
 - `tests/d1-integration.test.mjs` runs the actual Worker module inside Miniflare with a disposable local D1 database.
-- The test applies migrations 0000–0004, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access and assignment revocation, Admin global allow/deny, Staff direct/team access, global/wallet/member/team deny precedence, expired Staff assignments and team grants, inactive teams, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, audit access, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
+- The test applies migrations 0000–0005, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access and assignment revocation, Admin global allow/deny, Staff direct/team access, global/wallet/member/team deny precedence, expired Staff assignments and team grants, inactive teams, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, Owner transfer request/reject/cancel/expiry/acceptance and single-Owner preservation, audit access, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
 - This is a local D1 integration test using Miniflare's D1 runtime, not a live remote Cloudflare D1 test. Production D1 still requires backup and schema preflight.
 
 ### Database baseline
 
 - Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
 - It uses `CREATE TABLE/INDEX IF NOT EXISTS` only; it does not alter existing tables or delete records.
-- `tests/migration-smoke.py` applies migrations 0000–0004 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
+- `tests/migration-smoke.py` applies migrations 0000–0005 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
 ## Implementation status (after PRs #7–#41)
@@ -88,6 +89,7 @@ Still open in the wallet workstream:
 - [x] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner. D1 tests cover repeat bootstrap and Owner demotion/suspension denial.
 - [x] Verify pending/active/suspended account session gating, session expiry, and server-side Pi logout revocation.
 - [ ] Complete the role-change transition matrix.
+- [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. Both GitHub workflows and Miniflare/SQLite tests passed; live Cloudflare D1/Pi Browser acceptance remains pending.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.

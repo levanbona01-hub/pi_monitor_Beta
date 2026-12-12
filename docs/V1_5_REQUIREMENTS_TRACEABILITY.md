@@ -88,7 +88,9 @@ Do not mark a configuration area complete if only its data model, placeholder ca
 
 - Pi Platform identity verification; trust only verified identity returned by Pi.
 - Secure server-issued sessions, expiry, revocation and logout.
+- Owner transfer with current-Owner initiation, recipient Pi re-authenticated acceptance, 24-hour expiry, one-pending-request constraint, atomic role transfer, previous Owner demoted to Admin, and audit evidence.
 - Default-deny authorization on every protected route.
+- Owner transfer implementation is `TESTED — NEEDS ACCEPTANCE` on PR #46: Beta Wallet and RBAC CI passed, including Miniflare D1 lifecycle scenarios and migration 0005 SQLite smoke. Live D1 migration and Pi Browser acceptance are still pending.
 - Input validation, safe errors, rate limiting/CORS review and secret handling.
 - Append-only/auditable records for sensitive administrative changes.
 - Additive D1 migrations, backup/preflight, indexes, foreign-key integrity and rollback/forward-fix plan.

@@ -85,6 +85,8 @@ pháp bảo mật.
 -      Không bao giờ yêu cầu, lưu trữ hoặc xử lý passphrase/private key của người dùng.
 -      Tài khoản mới mặc định ở gói FREE nếu chính sách phát hành được Owner xác nhận.
 -      Chỉ một Pi UID được chỉ định làm Owner; nhân viên dùng tài khoản Pi riêng và được Owner cấp quyền.
+-      Hỗ trợ chuyển nhượng Owner theo quy trình hai bên: Owner hiện tại khởi tạo bằng Pi UID; người nhận phải có tài khoản Pi đang hoạt động và tự xác thực/chấp thuận; yêu cầu hết hạn sau 24 giờ và chỉ có một yêu cầu chờ tại một thời điểm.
+-      Chỉ khi người nhận chấp thuận mới chuyển quyền trong giao dịch D1 atomic; Owner cũ chuyển thành Admin, người nhận thành Owner; giữ ràng buộc một Owner và ghi audit log đầy đủ. Không chuyển quyền bằng cách sửa role thông thường.
 ## 5. Ba trung tâm giao diện
 5.1 Member Center – giao diện thành viên
 -      Tổng quan: gói hiện tại, thời hạn, trạng thái dịch vụ, số Wallet/Node đang sử dụng và thông báo.

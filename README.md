@@ -26,6 +26,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 - Member-to-Wallet assignment and scoped Staff assignments/teams.
 - Owner permission grant/revoke manager with allow/deny, scope, expiry, and audit records.
 - In-app notification center and wallet activity notification hooks.
+- Two-party Pi Owner transfer with recipient confirmation, expiry, atomic role change, and audit trail.
 
 ## v1.5 requirements baseline
 
@@ -45,6 +46,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 | RBAC and audit | `migrations/0002_rbac_audit.sql` |
 | In-app notifications | `migrations/0003_notification_center.sql` |
 | Wallet sync progress | `migrations/0004_wallet_sync_progress.sql` |
+| Owner transfer workflow | `migrations/0005_owner_transfer.sql` |
 
 ## Documentation
 
@@ -57,7 +59,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 ## Automated validation
 
-The latest feature branch passed 78 JavaScript tests, including an isolated Miniflare D1 integration test, plus the SQLite migration smoke test. Run the suite with Node 22:
+Baseline on `main` passed 79 JavaScript tests. PR #46 also passed both Beta Wallet and RBAC workflows (79 JavaScript tests, including Owner-transfer D1 integration scenarios) and the SQLite migration smoke test for migrations 0000–0005. Live Cloudflare acceptance remains pending. Run the suite with Node 22:
 
 ```sh
 npm install --no-save miniflare@3
