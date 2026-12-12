@@ -245,14 +245,30 @@ export default {
         const wallet = await env.DB.prepare('SELECT id,wallet_name,address,history_mode,history_limit,enabled,created_at,updated_at FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
         const limit = Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit')||50))));
-        const [account,tokens,claimables,history,state] = await Promise.all([
+        const beforeTime=clean(url.searchParams.get('before_time'),64);
+        const beforeId=Math.max(0,Math.floor(Number(url.searchParams.get('before_id')||0)));
+        const typeFilter=clean(url.searchParams.get('type'),80);
+        const assetFilter=clean(url.searchParams.get('asset'),20);
+        const [account,tokens,claimables,history,logs,state] = await Promise.all([
           env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(walletId).all(),
           env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 100').bind(walletId).all(),
-          env.DB.prepare('SELECT id,time_vn,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,ledger,memo,tx_hash,asset_type,asset_code FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?').bind(walletId,limit).all(),
-          env.DB.prepare('SELECT last_sync_at,last_success_at,sync_status,history_complete FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
+          env.DB.prepare(`SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
+            FROM wallet_history WHERE wallet_id=?
+              AND (?='' OR change_type=? OR effect_type=?)
+              AND (?='' OR asset_code=? OR asset_type=?)
+              AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
+            ORDER BY time_utc DESC,id DESC LIMIT ?`)
+            .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit).all(),
+          env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
+          env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects,history_cursor FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
         ]);
-        return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],history:history.results||[],sync_state:state||null});
+        const historyRows=history.results||[];
+        const last=historyRows[historyRows.length-1];
+        const hasMore=historyRows.length===limit;
+        return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],
+          history:historyRows,logs:logs.results||[],sync_state:state||null,history_page:{limit,has_more:hasMore,
+            next_cursor:hasMore&&last?{time_utc:last.time_utc,id:last.id}:null}});
       }
       // Staff-team scoped wallet authorization. Team grants apply only to active staff in that team,
       // and only to wallets belonging to members assigned to at least one staff member of that team.
@@ -291,6 +307,57 @@ export default {
               AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
               AND d.scope_type='global' AND d.scope_id='*') LIMIT 1`).bind(actor.uid,permission).first();
         return !!grant;
+      }
+      // Pi-session wallet administration. Owner is global; Admin requires wallets.manage.
+      if (url.pathname === '/api/center/admin/wallets' && (method === 'POST')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
+        const body=await readJson(request),name=clean(body.wallet_name,100),address=String(body.address||'').trim().toUpperCase();
+        const mode=historyMode(body.history_mode),limit=historyLimit(body.history_limit);
+        if (!name) return error('Vui lòng nhập tên ví.',400);
+        if (!validAddress(address)) return error('Địa chỉ ví Pi không hợp lệ. Cần địa chỉ công khai bắt đầu bằng G và có 56 ký tự.',400);
+        try {
+          const result=await env.DB.prepare(`INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled,updated_at)
+            VALUES(?,?,?,?,1,CURRENT_TIMESTAMP)`).bind(name,address,mode,limit).run();
+          const walletId=Number(result.meta.last_row_id);
+          await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at)
+            VALUES(?,?,?,'pending',CURRENT_TIMESTAMP)
+            ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`)
+            .bind(walletId,mode,limit).run();
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+            VALUES(?,?,'wallet.create','wallet',?,'success',?)`).bind(actor.uid,actor.role,String(walletId),JSON.stringify({wallet_name:name,address,history_mode:mode,history_limit:limit})).run();
+          return json({success:true,wallet_id:walletId,message:'Đã thêm ví.'},201);
+        } catch(e) { if (/unique/i.test(String(e.message||e))) return error('Địa chỉ ví này đã có trong danh sách.',409); throw e; }
+      }
+      const centerAdminWalletMatch=url.pathname.match(/^\\/api\\/center\\/admin\\/wallets\\/(\\d+)$/);
+      if (centerAdminWalletMatch && method==='PATCH') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
+        const walletId=Number(centerAdminWalletMatch[1]);
+        const current=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
+        if (!current) return error('Không tìm thấy ví.',404);
+        const body=await readJson(request),name=body.wallet_name===undefined?current.wallet_name:clean(body.wallet_name,100);
+        if (!name) return error('Tên ví không được để trống.',400);
+        if (body.address!==undefined&&String(body.address).trim().toUpperCase()!==current.address)
+          return error('Không hỗ trợ sửa địa chỉ ví hiện có để bảo toàn lịch sử. Hãy thêm ví mới nếu cần.',400);
+        const mode=body.history_mode===undefined?historyMode(current.history_mode):historyMode(body.history_mode);
+        const limit=body.history_limit===undefined?historyLimit(current.history_limit):historyLimit(body.history_limit);
+        const enabled=body.enabled===undefined?Number(current.enabled):(body.enabled?1:0);
+        await env.DB.prepare('UPDATE wallets SET wallet_name=?,history_mode=?,history_limit=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')
+          .bind(name,mode,limit,enabled,walletId).run();
+        await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at)
+          VALUES(?,?,?,'pending',CURRENT_TIMESTAMP)
+          ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`)
+          .bind(walletId,mode,limit).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+          VALUES(?,?,'wallet.update','wallet',?,'success',?,?)`).bind(actor.uid,actor.role,String(walletId),
+            JSON.stringify({wallet_name:current.wallet_name,history_mode:current.history_mode,history_limit:current.history_limit,enabled:current.enabled}),
+            JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
+        return json({success:true,message:'Đã cập nhật thông tin ví.'});
       }
       // Staff team management. Only Owner or an Admin with the matching global permission may manage teams.
       if (url.pathname === '/api/center/admin/staff-teams' && (method === 'GET' || method === 'POST')) {
