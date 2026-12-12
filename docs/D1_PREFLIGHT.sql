@@ -95,6 +95,7 @@ actual(table_name, column_name) AS (
   UNION ALL SELECT 'pi_auth_sessions', name FROM pragma_table_info('pi_auth_sessions')
   UNION ALL SELECT 'pi_member_wallet_access', name FROM pragma_table_info('pi_member_wallet_access')
   UNION ALL SELECT 'pi_auth_permissions', name FROM pragma_table_info('pi_auth_permissions')
+  UNION ALL SELECT 'pi_auth_staff_roles', name FROM pragma_table_info('pi_auth_staff_roles')
   UNION ALL SELECT 'pi_auth_permission_grants', name FROM pragma_table_info('pi_auth_permission_grants')
   UNION ALL SELECT 'pi_auth_staff_teams', name FROM pragma_table_info('pi_auth_staff_teams')
   UNION ALL SELECT 'pi_auth_staff_team_members', name FROM pragma_table_info('pi_auth_staff_team_members')
