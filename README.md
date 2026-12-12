@@ -60,7 +60,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 ## Automated validation
 
-Baseline on `main` passed 79 JavaScript tests. PR #46 also passed both Beta Wallet and RBAC workflows (79 JavaScript tests, including Owner-transfer D1 integration scenarios) and the SQLite migration smoke test for migrations 0000–0005. Live Cloudflare acceptance remains pending. Run the suite with Node 22:
+Baseline on `main` passed 79 JavaScript tests. PR #46 passed both Beta Wallet and RBAC workflows. PR #47 now passes 80/80 JavaScript tests, including plans/settings and Owner-transfer D1 integration scenarios, plus SQLite migration smoke for migrations 0000–0006. Live Cloudflare acceptance remains pending. Run the suite with Node 22:
 
 ```sh
 npm install --no-save miniflare@3
