@@ -176,23 +176,23 @@ export default {
         const actor = await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (actor.role === 'owner') {
-          const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
-            FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id ORDER BY w.id DESC`).all();
+          const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+            FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id ORDER BY w.id DESC`).all();
           return json({success:true,wallets:all.results||[],can_manage:true});
         }
         let rows;
         if (actor.role === 'member') {
-          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id
-            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id
             WHERE x.uid=? ORDER BY w.id DESC`).bind(actor.uid).all();
         } else if (actor.role === 'staff') {
-          rows = await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+          rows = await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM pi_auth_staff_member_assignments x
             JOIN pi_auth_members mb ON mb.uid=x.member_uid AND mb.role='member' AND mb.status='active'
             JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
             JOIN wallets w ON w.id=ma.wallet_id
-            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id
             WHERE x.staff_uid=? AND (x.expires_at IS NULL OR x.expires_at>CURRENT_TIMESTAMP)
               AND EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
                 AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
@@ -201,7 +201,7 @@ export default {
                 AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
                 AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT)) OR (d.scope_type='member' AND d.scope_id=x.member_uid)))
             ORDER BY w.id DESC`).bind(actor.uid,actor.uid,actor.uid).all();
-          const teamRows=await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+          const teamRows=await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM pi_auth_staff_team_members mine
             JOIN pi_auth_staff_teams t ON t.id=mine.team_id AND t.is_active=1
             JOIN pi_auth_staff_team_members peers ON peers.team_id=t.id
@@ -210,7 +210,7 @@ export default {
             JOIN pi_auth_members member ON member.uid=x.member_uid AND member.role='member' AND member.status='active'
             JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
             JOIN wallets w ON w.id=ma.wallet_id
-            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id
             JOIN pi_auth_permission_grants g ON g.uid=mine.uid AND g.permission_code='wallets.view' AND g.effect='allow'
               AND g.scope_type='team' AND g.scope_id=CAST(t.id AS TEXT)
               AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
@@ -226,8 +226,8 @@ export default {
           const seen=new Set((rows.results||[]).map(x=>x.id));
           rows.results=[...(rows.results||[]),...(teamRows.results||[]).filter(x=>!seen.has(x.id))];
         } else {
-          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
-            FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+            FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id
             WHERE EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
               AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
               AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(w.id AS TEXT))))
@@ -787,7 +787,7 @@ export default {
         const r = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,w.created_at,w.updated_at,
           a.available_pi,a.locked_pi,a.lock_count,a.total_pi_assets,a.updated_at AS balance_updated_at,
           s.last_sync_at,s.last_success_at,s.last_error,s.sync_status,s.total_effects,s.scanned_effects,s.history_complete
-          FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id ORDER BY w.id DESC`).all();
+          FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id ORDER BY w.id DESC`).all();
         return json({ success: true, wallets: r.results || [] });
       }
       if (url.pathname === '/api/wallets' && method === 'POST') {
@@ -1071,15 +1071,25 @@ async function runScheduledEnrichment(env) {
   }
 }
 
+async function setWalletSyncProgress(env,walletId,progress,stage,message) {
+  const value=Math.max(0,Math.min(100,Math.floor(Number(progress)||0)));
+  await env.DB.prepare(`INSERT INTO wallet_sync_progress(wallet_id,progress,stage,message,started_at,updated_at)
+    VALUES(?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+    ON CONFLICT(wallet_id) DO UPDATE SET progress=excluded.progress,stage=excluded.stage,message=excluded.message,updated_at=CURRENT_TIMESTAMP`)
+    .bind(walletId,value,String(stage||''),String(message||'')).run();
+}
 async function syncWallet(env,wallet) {
   const id=wallet.id, started=Date.now(), runId=crypto.randomUUID();
   await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,last_sync_at,last_error,updated_at)
     VALUES(?,?,?,'running',CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP)
         ON CONFLICT(wallet_id) DO UPDATE SET sync_status='running',last_sync_at=CURRENT_TIMESTAMP,last_error=NULL,updated_at=CURRENT_TIMESTAMP`).bind(id,wallet.history_mode,wallet.history_limit).run();
+  await setWalletSyncProgress(env,id,0,'starting','Đang kết nối Pi Horizon.');
   try {
     const account=await horizon(`/accounts/${encodeURIComponent(wallet.address)}`);
+    await setWalletSyncProgress(env,id,15,'account','Đã tải dữ liệu tài khoản Pi.');
     if (!Array.isArray(account?.balances)) throw new Error('Pi Horizon không trả về account/balances hợp lệ.');
     const claimables=await horizonRecords(`/claimable_balances?claimant=${encodeURIComponent(wallet.address)}&limit=${PAGE_SIZE}&order=asc`, 20);
+    await setWalletSyncProgress(env,id,28,'claimables','Đã tải số dư và các khoản Pi khóa.');
     const native=account.balances.find(x=>x.asset_type==='native');
     const available=Number(native?.balance||0);
     const locked=claimables.filter(x=>x.asset_type==='native').reduce((s,x)=>s+Number(x.amount||0),0);
@@ -1090,6 +1100,7 @@ async function syncWallet(env,wallet) {
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(wallet_id) DO UPDATE SET public_key=excluded.public_key,available_pi=excluded.available_pi,locked_pi=excluded.locked_pi,lock_count=excluded.lock_count,total_pi_assets=excluded.total_pi_assets,sequence=excluded.sequence,subentry_count=excluded.subentry_count,thresholds_json=excluded.thresholds_json,signers_json=excluded.signers_json,flags_json=excluded.flags_json,updated_at=excluded.updated_at,account_json=excluded.account_json`)
       .bind(id,wallet.address,available,locked,claimables.length,total,String(account.sequence||''),Number(account.subentry_count||0),j(account.thresholds),j(account.signers),j(account.flags||{}),now,j(account)).run();
 
+    await setWalletSyncProgress(env,id,42,'tokens','Đang cập nhật số dư PI và Token.');
     await env.DB.prepare('DELETE FROM wallet_tokens WHERE wallet_id=?').bind(id).run();
     let batch=[];
     for (const b of account.balances) {
@@ -1104,6 +1115,7 @@ async function syncWallet(env,wallet) {
     }
     if(batch.length) await env.DB.batch(batch);
 
+    await setWalletSyncProgress(env,id,58,'claimables_save','Đang lưu danh sách khoản khóa.');
     await env.DB.prepare('DELETE FROM wallet_claimables WHERE wallet_id=?').bind(id).run();
     batch=[];
     for(const c of claimables){
@@ -1117,11 +1129,15 @@ async function syncWallet(env,wallet) {
     await env.DB.prepare(`INSERT INTO wallet_balance_history(wallet_id,available_pi,locked_pi,total_pi_assets,token_balances_json,recorded_at) VALUES(?,?,?,?,?,?)`)
       .bind(id,available,locked,total,j(account.balances),now).run();
 
+    await setWalletSyncProgress(env,id,68,'history','Đang quét lịch sử giao dịch.');
     const hist=await syncEffectsPage(env,wallet);
+    await setWalletSyncProgress(env,id,82,'enrichment','Đang bổ sung mã giao dịch và địa chỉ liên quan.');
     const backfill=await enrichHistoryRows(env,wallet,10,0,'newest');
+    await setWalletSyncProgress(env,id,95,'finalizing','Đang hoàn tất và ghi nhật ký đồng bộ.');
     const duration=Date.now()-started;
     await env.DB.prepare(`UPDATE wallet_sync_state SET sync_status='success',last_success_at=CURRENT_TIMESTAMP,last_error=NULL,total_effects=total_effects+?,scanned_effects=scanned_effects+?,history_complete=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?`)
       .bind(hist.inserted,hist.scanned,hist.complete?1:0,id).run();
+    await setWalletSyncProgress(env,id,100,'completed','Đồng bộ hoàn tất thành công.');
     await env.DB.prepare(`INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail) VALUES(?,?,?,?,?,?,'success',?,?)`)
       .bind(runId,id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,duration,`Số dư/token/claimable đã cập nhật. Lịch sử: quét ${hist.scanned}, thêm ${hist.inserted}. Bổ sung lịch sử cũ: ${backfill.updated}/${backfill.processed}; lỗi ${backfill.failed}. ${backfill.errors?.length?JSON.stringify(backfill.errors.slice(0,5)):''} ${hist.note}`).run();
     if (env.PI_AUTH_ENABLED === 'true' && hist.inserted > 0) {
@@ -1144,6 +1160,7 @@ async function syncWallet(env,wallet) {
     const msg=String(e?.message||e).slice(0,1800);
     const duration=Date.now()-started;
     await env.DB.prepare("UPDATE wallet_sync_state SET sync_status='failed',last_error=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?").bind(msg,id).run();
+    await env.DB.prepare("UPDATE wallet_sync_progress SET stage='failed',message=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?").bind(msg,id).run();
     await env.DB.prepare(`INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail) VALUES(?,?,?,?,?,?,'failed',?,?)`).bind(runId,id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,duration,msg).run();
     throw e;
   }
