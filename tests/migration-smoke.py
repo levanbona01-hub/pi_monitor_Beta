@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 import sqlite3
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,10 +22,11 @@ def scalar(db, sql, args=()):
 
 def preflight_queries(db):
     source = (ROOT / "docs/D1_PREFLIGHT.sql").read_text(encoding="utf-8")
-    blocks = re.split(r"(?m)^-- QUERY \\d+:[^\\n]*\\n", source)
+    blocks = source.split("-- QUERY ")
     queries = []
     for block in blocks[1:]:
-        sql = "\\n".join(line for line in block.splitlines() if not line.strip().startswith("--")).strip()
+        _, _, body = block.partition("\\n")
+        sql = "\\n".join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
     assert len(queries) == 6, f"Expected 6 read-only D1 preflight queries, found {len(queries)}"
