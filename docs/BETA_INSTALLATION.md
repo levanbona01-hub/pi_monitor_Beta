@@ -57,9 +57,10 @@ A brand-new empty D1 database can now receive the wallet-focused baseline and Pi
 
 ## 4. Pi Developer configuration
 
-- The current Nexus UI has `PI_SANDBOX=true`, which enables the Pi Sandbox development environment. Pi documentation states Sandbox uses Pi Testnet; the Worker now selects Horizon from `PI_NETWORK`.
+- The current Nexus UI has `PI_SANDBOX=true`, which enables the Pi Sandbox development environment. The Pi SDK must be initialized before authentication; the UI now awaits the Promise returned by `Pi.init()`.
 - For sandbox/testnet evaluation, set Worker `PI_NETWORK=testnet` and keep `PI_SANDBOX=true`.
-- For a production Mainnet app, set Worker `PI_NETWORK=mainnet` and change the UI SDK setting to `PI_SANDBOX=false`.
+- Configure the app's Development URL in the Pi Developer Portal. Open its Sandbox URL, then authorize it in the Pi app under **Pi Utilities → Authorize Sandbox** using the displayed sign-in code. Official guide: [Using Pi Sandbox for Development](https://developers.minepi.com/docs/build-first-app/Sandbox).
+- For a production Mainnet app, set Worker `PI_NETWORK=mainnet` and change the UI SDK setting to `PI_SANDBOX=false`. Production access also requires registering the production URL and verifying domain ownership; see [Production App Access](https://developers.minepi.com/docs/build-first-app/Production).
 - The Pi Developer Portal app network is fixed when the app is registered. Confirm the portal app network, SDK sandbox flag, and Worker `PI_NETWORK` all match before using wallet data.
 - Pi login is verified server-side against Pi Platform. The Worker trusts only the UID and username returned by Pi's verification endpoint.
 - New Pi accounts are created as `pending`. Owner/Admin must activate them before they can use a session.
