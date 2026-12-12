@@ -4,7 +4,55 @@
 -- Any row marked MISSING means STOP and reconcile the existing schema before deployment.
 -- Do not use DROP, DELETE, TRUNCATE, or recreate an existing database as a repair.
 
--- QUERY 1: Required columns for the wallet/auth/RBAC/notification Worker.
+-- QUERY 1: Check only the existing wallet-core schema BEFORE migrations.
+-- These are the legacy tables whose columns must be reconciled before applying CREATE TABLE IF NOT EXISTS.
+WITH required(table_name, column_name) AS (
+  VALUES
+  ('wallets','id'),('wallets','wallet_name'),('wallets','address'),('wallets','history_mode'),('wallets','history_limit'),('wallets','enabled'),('wallets','created_at'),('wallets','updated_at'),
+  ('wallet_accounts','wallet_id'),('wallet_accounts','public_key'),('wallet_accounts','available_pi'),('wallet_accounts','locked_pi'),('wallet_accounts','lock_count'),('wallet_accounts','total_pi_assets'),('wallet_accounts','sequence'),('wallet_accounts','subentry_count'),('wallet_accounts','thresholds_json'),('wallet_accounts','signers_json'),('wallet_accounts','flags_json'),('wallet_accounts','updated_at'),('wallet_accounts','account_json'),
+  ('wallet_tokens','id'),('wallet_tokens','wallet_id'),('wallet_tokens','display_name'),('wallet_tokens','asset_type'),('wallet_tokens','asset_code'),('wallet_tokens','asset_issuer'),('wallet_tokens','total_balance'),('wallet_tokens','selling_liabilities'),('wallet_tokens','available_balance'),('wallet_tokens','buying_liabilities'),('wallet_tokens','updated_at'),
+  ('wallet_claimables','id'),('wallet_claimables','wallet_id'),('wallet_claimables','balance_id'),('wallet_claimables','amount'),('wallet_claimables','sponsor'),('wallet_claimables','predicate_json'),('wallet_claimables','unlock_at'),('wallet_claimables','last_modified_ledger'),('wallet_claimables','last_modified_at'),('wallet_claimables','asset_type'),('wallet_claimables','asset_code'),('wallet_claimables','asset_issuer'),('wallet_claimables','claimable_json'),('wallet_claimables','updated_at'),
+  ('wallet_balance_history','id'),('wallet_balance_history','wallet_id'),('wallet_balance_history','available_pi'),('wallet_balance_history','locked_pi'),('wallet_balance_history','total_pi_assets'),('wallet_balance_history','token_balances_json'),('wallet_balance_history','recorded_at'),
+  ('wallet_history','id'),('wallet_history','wallet_id'),('wallet_history','time_vn'),('wallet_history','time_utc'),('wallet_history','change_type'),('wallet_history','effect_type'),('wallet_history','asset_amount'),('wallet_history','fee_stroops'),('wallet_history','from_address'),('wallet_history','to_address'),('wallet_history','source_account'),('wallet_history','ledger'),('wallet_history','memo_type'),('wallet_history','memo'),('wallet_history','tx_hash'),('wallet_history','effect_id'),('wallet_history','effect_operation_transaction_json'),('wallet_history','asset_type'),('wallet_history','asset_code'),('wallet_history','asset_issuer'),('wallet_history','paging_token'),('wallet_history','enrich_attempts'),('wallet_history','enrich_last_attempt_at'),('wallet_history','enrich_status'),
+  ('wallet_effects','id'),('wallet_effects','wallet_id'),('wallet_effects','effect_id'),('wallet_effects','paging_token'),('wallet_effects','created_at'),('wallet_effects','effect_type'),('wallet_effects','effect_label'),('wallet_effects','amount'),('wallet_effects','asset_type'),('wallet_effects','asset_code'),('wallet_effects','asset_issuer'),('wallet_effects','fee_charged'),('wallet_effects','from_address'),('wallet_effects','to_address'),('wallet_effects','source_account'),('wallet_effects','ledger'),('wallet_effects','memo_type'),('wallet_effects','memo'),('wallet_effects','tx_hash'),('wallet_effects','operation_json'),('wallet_effects','transaction_json'),('wallet_effects','created_at_local'),
+  ('wallet_sync_state','wallet_id'),('wallet_sync_state','history_mode'),('wallet_sync_state','history_limit'),('wallet_sync_state','sync_status'),('wallet_sync_state','last_sync_at'),('wallet_sync_state','last_success_at'),('wallet_sync_state','last_error'),('wallet_sync_state','total_effects'),('wallet_sync_state','scanned_effects'),('wallet_sync_state','history_complete'),('wallet_sync_state','oldest_paging_token'),('wallet_sync_state','newest_paging_token'),('wallet_sync_state','updated_at'),
+  ('wallet_sync_logs','id'),('wallet_sync_logs','run_id'),('wallet_sync_logs','wallet_id'),('wallet_sync_logs','wallet_name'),('wallet_sync_logs','wallet_address'),('wallet_sync_logs','history_mode'),('wallet_sync_logs','history_limit'),('wallet_sync_logs','status'),('wallet_sync_logs','duration_ms'),('wallet_sync_logs','detail'),('wallet_sync_logs','created_at')
+),
+actual(table_name, column_name) AS (
+  SELECT 'wallets', name FROM pragma_table_info('wallets')
+  UNION ALL SELECT 'wallet_accounts', name FROM pragma_table_info('wallet_accounts')
+  UNION ALL SELECT 'wallet_tokens', name FROM pragma_table_info('wallet_tokens')
+  UNION ALL SELECT 'wallet_claimables', name FROM pragma_table_info('wallet_claimables')
+  UNION ALL SELECT 'wallet_balance_history', name FROM pragma_table_info('wallet_balance_history')
+  UNION ALL SELECT 'wallet_history', name FROM pragma_table_info('wallet_history')
+  UNION ALL SELECT 'wallet_effects', name FROM pragma_table_info('wallet_effects')
+  UNION ALL SELECT 'wallet_sync_state', name FROM pragma_table_info('wallet_sync_state')
+  UNION ALL SELECT 'wallet_sync_logs', name FROM pragma_table_info('wallet_sync_logs')
+),
+missing AS (
+  SELECT r.table_name, r.column_name
+  FROM required r
+  LEFT JOIN actual a ON a.table_name=r.table_name AND a.column_name=r.column_name
+  WHERE a.column_name IS NULL
+)
+SELECT table_name, column_name, 'MISSING' AS result FROM missing
+UNION ALL
+SELECT '', '', 'OK — existing wallet-core columns are present' WHERE NOT EXISTS (SELECT 1 FROM missing)
+ORDER BY table_name, column_name;
+
+-- QUERY 2: Wallet data row-count baseline. Run BEFORE and AFTER migrations.
+-- Existing wallet/history counts must not decrease.
+SELECT 'wallets' AS table_name, COUNT(*) AS row_count FROM wallets
+UNION ALL SELECT 'wallet_accounts', COUNT(*) FROM wallet_accounts
+UNION ALL SELECT 'wallet_tokens', COUNT(*) FROM wallet_tokens
+UNION ALL SELECT 'wallet_claimables', COUNT(*) FROM wallet_claimables
+UNION ALL SELECT 'wallet_balance_history', COUNT(*) FROM wallet_balance_history
+UNION ALL SELECT 'wallet_history', COUNT(*) FROM wallet_history
+UNION ALL SELECT 'wallet_effects', COUNT(*) FROM wallet_effects
+UNION ALL SELECT 'wallet_sync_state', COUNT(*) FROM wallet_sync_state
+UNION ALL SELECT 'wallet_sync_logs', COUNT(*) FROM wallet_sync_logs;
+
+-- QUERY 3: Full Beta schema check. Run AFTER applying migrations 0000-0004.
 WITH required(table_name, column_name) AS (
   VALUES
   ('wallets','id'),('wallets','wallet_name'),('wallets','address'),('wallets','history_mode'),('wallets','history_limit'),('wallets','enabled'),('wallets','created_at'),('wallets','updated_at'),
@@ -66,7 +114,7 @@ UNION ALL
 SELECT '', '', 'OK — all required columns are present' WHERE NOT EXISTS (SELECT 1 FROM missing)
 ORDER BY table_name, column_name;
 
--- QUERY 2: Capture row counts BEFORE and AFTER applying additive migrations.
+-- QUERY 4: Capture full wallet/auth row counts AFTER migrations.
 -- Run before and after; existing wallet/history counts must not decrease.
 SELECT 'wallets' AS table_name, COUNT(*) AS row_count FROM wallets
 UNION ALL SELECT 'wallet_accounts', COUNT(*) FROM wallet_accounts
@@ -87,7 +135,7 @@ UNION ALL SELECT 'pi_auth_permission_grants', COUNT(*) FROM pi_auth_permission_g
 UNION ALL SELECT 'pi_auth_audit_log', COUNT(*) FROM pi_auth_audit_log
 UNION ALL SELECT 'pi_member_notifications', COUNT(*) FROM pi_member_notifications;
 
--- QUERY 3: Confirm critical indexes exist.
+-- QUERY 5: Confirm critical indexes exist.
 SELECT name FROM sqlite_master
 WHERE type='index' AND name IN (
   'idx_wallets_enabled',
@@ -113,5 +161,5 @@ WHERE type='index' AND name IN (
 )
 ORDER BY name;
 
--- QUERY 4: Foreign-key violations; a healthy database returns zero rows.
+-- QUERY 6: Foreign-key violations; a healthy database returns zero rows.
 PRAGMA foreign_key_check;
