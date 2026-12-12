@@ -217,8 +217,12 @@ UNION ALL SELECT 'pi_notification_templates',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_templates') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'pi_telegram_outbox',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_outbox') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_member_notification_settings',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_settings') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'idx_pi_telegram_outbox_due',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_telegram_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'wallet.activity default Telegram template',
   CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'notification_batch_minutes_default setting',
+  CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='notification_batch_minutes_default') THEN 'PRESENT' ELSE 'MISSING' END
 ORDER BY object_name;
