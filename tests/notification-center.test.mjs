@@ -4,7 +4,7 @@ import { Miniflare } from 'miniflare';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { enqueueTelegramForNotification, processTelegramOutbox } from '../notification-center.mjs';
+import { enqueueTelegramForNotification, processTelegramOutbox, previewNotificationTemplate, sendTelegramTemplateTest } from '../notification-center.mjs';
 
 const migrations = [
   'migrations/0000_wallet_core.sql',
@@ -53,6 +53,17 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     const status=await response.json();
     assert.equal(status.linked,true);
     assert.equal(status.telegram_username,'pi_user');
+    response=await api('/api/center/notification-settings');
+    const defaults=await response.json();
+    assert.equal(defaults.delivery_mode,'batch');
+    assert.equal(defaults.batch_minutes,5);
+    response=await api('/api/center/notification-settings',{method:'PATCH',body:{delivery_mode:'daily',batch_minutes:10,daily_report_hour:8,timezone:'Asia/Ho_Chi_Minh',report_format:'detailed'}});
+    assert.equal(response.status,200);
+    const schedule=await response.json();
+    assert.equal(schedule.delivery_mode,'daily');
+    assert.equal(schedule.daily_report_hour,8);
+    response=await api('/api/center/admin/notification-templates');
+    assert.equal(response.status,403);
     response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:3,message:{text:'/start '+code,chat:{id:999999},from:{username:'attacker'}}}});
     assert.equal(response.status,200);
     const linked=await db.prepare('SELECT chat_id FROM pi_telegram_links WHERE uid=?').bind('member-1').first();
@@ -88,21 +99,40 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     const duplicate=await enqueueTelegramForNotification({DB:db},'event-1');
     assert.equal(first.queued,1);
     assert.equal(duplicate.queued,0);
-    let sentBody;
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update 2','Wallet body 2','info',?, 'event-1b')")
+      .bind(JSON.stringify({wallet_name:'Wallet Two',effects_inserted:1})).run();
+    assert.equal((await enqueueTelegramForNotification({DB:db},'event-1b')).queued,1);
+    await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE status='pending'").run();
+
+    const preview=previewNotificationTemplate({title_template:'Test title',body_template:'Ví: <b>{{wallet_name}}</b> — {{effects_inserted}}'});
+    assert.match(preview.preview,/Ví thử nghiệm/);
+    assert.throws(()=>previewNotificationTemplate({body_template:'{{private_key}}'}),/allowlist/);
+    let testBody;
+    const testSend=await sendTelegramTemplateTest({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},'member-1',1,async(url,options)=>{
+      testBody=JSON.parse(options.body);
+      return new Response(JSON.stringify({ok:true,result:{message_id:776}}),{status:200,headers:{'Content-Type':'application/json'}});
+    });
+    assert.equal(testSend.success,true);
+    assert.equal(testBody.chat_id,'123456');
+
+    let sentBody,sendCalls=0;
     const successFetch=async(url,options)=>{
-      sentBody=JSON.parse(options.body);
+      sentBody=JSON.parse(options.body);sendCalls++;
       return new Response(JSON.stringify({ok:true,result:{message_id:777}}),{status:200,headers:{'Content-Type':'application/json'}});
     };
     const sent=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},successFetch,10);
-    assert.equal(sent.processed,1);
+    assert.equal(sent.processed,2);
+    assert.equal(sendCalls,1);
     assert.equal(sentBody.chat_id,'123456');
-    assert.match(sentBody.text,/Ví: <b>&lt;Wallet &amp; One&gt;<\/b>/);
-    const delivered=await db.prepare("SELECT status,telegram_message_id FROM pi_telegram_outbox WHERE uid='member-1'").first();
+    assert.match(sentBody.text,/Ví: <b>&lt;Wallet &amp; One&gt;<\\/b>/);
+    assert.match(sentBody.text,/Wallet Two/);
+    const delivered=await db.prepare("SELECT status,telegram_message_id FROM pi_telegram_outbox WHERE uid='member-1' ORDER BY id LIMIT 1").first();
     assert.equal(delivered.status,'sent');
     assert.equal(delivered.telegram_message_id,'777');
 
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Retry','Retry','info','{}','event-2')").run();
     await enqueueTelegramForNotification({DB:db},'event-2');
+    await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE status='pending'").run();
     const failed=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>new Response(
       JSON.stringify({ok:false,error_code:429,description:'Too Many Requests',parameters:{retry_after:30}}),
       {status:429,headers:{'Content-Type':'application/json'}}),10);
