@@ -568,13 +568,16 @@ export default {
           const found=new Set((existing.results||[]).map(x=>Number(x.id)));
           if (walletIds.some(id=>!found.has(id))) return error('Có ví không tồn tại trong hệ thống.',400);
         }
+        const currentLinks=await env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all();
+        const previousWalletIds=(currentLinks.results||[]).map(x=>Number(x.wallet_id));
         const statements=[
           env.DB.prepare('DELETE FROM pi_member_wallet_access WHERE uid=?').bind(memberUid),
           ...walletIds.map(id=>env.DB.prepare('INSERT OR IGNORE INTO pi_member_wallet_access(uid,wallet_id) VALUES(?,?)').bind(memberUid,id))
         ];
         await env.DB.batch(statements);
-        await env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(?,?,"member.wallet_access.update","member",?,"success",?,?)')
-          .bind(actor.uid,actor.role,memberUid,JSON.stringify({wallet_ids:'previously_linked'}),
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+          VALUES(?,?,'member.wallet_access.update','member',?,'success',?,?)`)
+          .bind(actor.uid,actor.role,memberUid,JSON.stringify({wallet_ids:previousWalletIds}),
             JSON.stringify({wallet_ids:walletIds})).run();
         return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds});
       }
