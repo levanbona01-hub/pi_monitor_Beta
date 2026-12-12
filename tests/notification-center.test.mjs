@@ -154,7 +154,8 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     assert.equal(delivered.status,'sent');
     assert.equal(delivered.telegram_message_id,'777');
 
-    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Retry','Retry','info','{}','event-2')").run();
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Retry','Retry','info',?,'event-2')")
+      .bind(JSON.stringify({wallet_id:1,wallet_name:'Selected Wallet',effects_inserted:0})).run();
     await enqueueTelegramForNotification({DB:db},'event-2');
     await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE status='pending'").run();
     const failed=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>new Response(
