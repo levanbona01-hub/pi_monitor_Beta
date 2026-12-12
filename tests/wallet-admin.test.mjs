@@ -89,7 +89,7 @@ test('Wallet center exposes create, edit, detail, history, and sync-log controls
 
 test('Nexus inline JavaScript parses without syntax errors', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
-  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1]).filter(source => source.trim());
+  const scripts = html.split('<script').slice(1).map(part => part.slice(part.indexOf('>') + 1, part.indexOf('</script>'))).filter(source => source.trim());
   assert.ok(scripts.length > 0, 'Expected inline application script');
   for (const source of scripts) assert.doesNotThrow(() => new Function(source));
 });
