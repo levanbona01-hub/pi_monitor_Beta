@@ -109,7 +109,7 @@ function renderWalletDetail(){
  const search=$('walletHistoryType');if(search)search.onchange=()=>{walletHistoryType=search.value;walletDetail.history=[];walletHistoryCursor=null;walletHistoryMore=false;loadWalletDetail(false)};
  const asset=$('walletHistoryAsset');if(asset)asset.onchange=()=>{walletHistoryAsset=asset.value;walletDetail.history=[];walletHistoryCursor=null;walletHistoryMore=false;loadWalletDetail(false)};
 }
-async function openHistoryDetail(id){
+function openHistoryDetail(id){
  const h=(walletDetail?.history||[]).find(x=>Number(x.id)===Number(id));if(!h)return;
  const body='<div class="sectiongrid">'+
  '<div class="item"><small class="muted">Thời gian</small><div><b>'+esc(h.time_vn||h.time_utc||'—')+'</b></div></div>'+
@@ -126,7 +126,7 @@ async function openHistoryDetail(id){
  modal('Chi tiết giao dịch',h.change_type||h.effect_type||'Biến động',body,()=>closeModal());
  $('modalSave').textContent='Đóng';
 }
-function openMember(uid){
+async function openMember(uid){
  const m=members.find(x=>x.uid===uid);if(!m)return;
  let access=null,walletPanel='';
  if(!legacyAdmin){
