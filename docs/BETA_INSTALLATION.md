@@ -70,6 +70,7 @@ Telegram is opt-in. Migration 0007 seeds `telegram_enabled=false`; do not enable
 1. In Cloudflare Worker Settings → Variables and Secrets for `pi-monitoring-api`, add **Secrets** (never plain-text variables):
    - `TELEGRAM_BOT_TOKEN`: token issued by BotFather.
    - `TELEGRAM_WEBHOOK_SECRET`: a separately generated random secret, 1–256 characters, using only Telegram's accepted secret-token characters.
+   - Optional plain-text variable `TELEGRAM_BOT_USERNAME`: the BotFather username without `@`, so the Dashboard can show the correct bot link.
 2. Set the Telegram webhook to:
    `https://pi-monitoring-api.levanb01.workers.dev/api/telegram/webhook`
    Use Telegram Bot API `setWebhook` with the `secret_token` value matching `TELEGRAM_WEBHOOK_SECRET`. Do not paste the bot token or webhook secret into GitHub, Dashboard HTML, issue logs or chat.
