@@ -50,7 +50,7 @@ Completed and merged to `main`:
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 69 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
+- Latest automated suite: 69 passing tests, including an isolated Miniflare D1 integration test, plus the SQLite migration smoke test. These are not live remote Cloudflare D1 tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
