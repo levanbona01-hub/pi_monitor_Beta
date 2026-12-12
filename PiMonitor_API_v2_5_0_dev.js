@@ -152,7 +152,7 @@ export default {
         if (actor.role === 'owner') {
           const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
             FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id ORDER BY w.id DESC`).all();
-          return json({success:true,wallets:all.results||[]});
+          return json({success:true,wallets:all.results||[],can_manage:true});
         }
         let rows;
         if (actor.role === 'member') {
@@ -206,7 +206,8 @@ export default {
               AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT))))
             ORDER BY w.id DESC`).bind(actor.uid,actor.uid).all();
         }
-        return json({success:true,wallets:rows.results||[]});
+        const canManage=await centerAdminAllowed(actor,'wallets.manage');
+        return json({success:true,wallets:rows.results||[],can_manage:canManage});
       }
       const centerWalletMatch = url.pathname.match(/^\/api\/center\/wallets\/(\d+)$/);
       if (centerWalletMatch && method === 'GET') {
@@ -261,7 +262,7 @@ export default {
             ORDER BY time_utc DESC,id DESC LIMIT ?`)
             .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit).all(),
           env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
-          env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects,history_cursor FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
+          env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
         ]);
         const historyRows=history.results||[];
         const last=historyRows[historyRows.length-1];
