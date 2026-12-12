@@ -203,7 +203,7 @@ Mỗi trang Member/Staff/Admin cần có mẫu hướng dẫn nhất quán, phù
 -     Phân biệt rõ “đầy đủ trong giới hạn truy vấn” với “đã tải toàn bộ lịch sử có thể truy cập”.
 -     Chuyển partial sang full phải tải phần còn thiếu; chuyển full sang partial không xóa lịch sử đã lưu.
 -     Lỗi API tạm thời không đồng nghĩa địa chỉ ví không hợp lệ; giữ dữ liệu cũ và ghi trạng thái không khả dụng.
-## 8. Node Monitor
+## 8. Node Monitor — HOÃN GIAI ĐOẠN NODE
 -     Theo dõi trạng thái, kết nối mạng, đồng bộ blockchain và các chỉ số CPU/RAM/disk/Docker nếu Agent hỗ
       trợ.
 -     Agent có định danh xác thực ổn định, khóa riêng, cơ chế thu hồi và luân chuyển thông tin xác thực.
@@ -719,7 +719,7 @@ rộng hệ thống, không phải tính năng phụ.
 
 
 <PARSED TEXT FOR PAGE: 17 / 19>
-## 38. Kết nối nhiều Node Mainnet và đồng bộ sổ cái dự phòng
+## 38. Kết nối nhiều Node Mainnet và đồng bộ sổ cái dự phòng — HOÃN GIAI ĐOẠN NODE
 Mục tiêu: Pi Monitor hỗ trợ kết nối nhiều Pi Mainnet Node/Horizon endpoint để lấy dữ liệu ledger. Khi nguồn
 Node chính mất kết nối, chậm bất thường hoặc không còn đáp ứng tiêu chí tin cậy, hệ thống có thể tự động
 chuyển sang Node dự phòng đủ điều kiện. Đây là dự phòng nguồn dữ liệu blockchain, khác với cơ chế phân
