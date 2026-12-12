@@ -66,7 +66,7 @@ A brand-new empty D1 database can now receive the wallet-focused baseline and Pi
 
 ## 5. First Owner bootstrap
 
-1. Open `Nexus_Monitor_Centers_v1.html` in Pi Browser.
+1. Open the site root (`index.html`) in Pi Browser; it redirects to the authenticated Nexus Center (`Nexus_Monitor_Centers_v1.html`).
 2. Enter the Worker `ADMIN_KEY` in the transitional administration section.
 3. Use **Khởi tạo Owner lần đầu** and approve Pi authentication.
 4. Bootstrap is one-time; the Worker rejects a second Owner bootstrap.
