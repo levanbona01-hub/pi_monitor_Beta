@@ -755,7 +755,7 @@ export default {
           const sortOrder=b.sort_order===undefined?Number(old.sort_order):Number(b.sort_order);
           const featuresJson=b.features===undefined?String(old.features_json||'{}'):JSON.stringify(b.features);
           if (!name) return error('Tên gói không được để trống.',400);
-          if (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,8})?$/.test(price)||currency!=='PI') return error('Giá phải là số Pi hợp lệ.',400);
+          if (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,8})?$/.test(price)||!['PI','POINTS'].includes(currency)) return error('Giá phải là số Pi hợp lệ.',400);
           if (!['monthly','yearly','lifetime'].includes(period)) return error('Chu kỳ gói không hợp lệ.',400);
           if (!Number.isSafeInteger(walletLimit)||walletLimit<0||walletLimit>10000||
               !Number.isSafeInteger(historyLimit)||historyLimit<1||historyLimit>1000000||
