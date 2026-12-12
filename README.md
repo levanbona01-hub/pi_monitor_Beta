@@ -17,6 +17,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 ## v1.5 requirements baseline
 
+- [Pi Monitor v1.5 — master specification (organized R1)](docs/PI_MONITOR_SPEC_V1_5.md) — full organized specification, with Node scope explicitly deferred.
 - [Requirements traceability and Beta scope baseline](docs/V1_5_REQUIREMENTS_TRACEABILITY.md) — mandatory checklist for feature work, pull requests, milestones, and acceptance reviews.
 - The user's explicit scope decision defers all Pi Node work in v1.5 sections 37 and 38 to a later phase. These are not Wallet Beta acceptance blockers.
 
@@ -39,6 +40,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 - [Beta completion plan](docs/BETA_COMPLETION_PLAN.md)
 - [Beta installation and safety guide](docs/BETA_INSTALLATION.md)
 - [Read-only D1 schema/data preflight SQL](docs/D1_PREFLIGHT.sql)
+- [v1.5 master specification](docs/PI_MONITOR_SPEC_V1_5.md)
 - [v1.5 requirements traceability](docs/V1_5_REQUIREMENTS_TRACEABILITY.md)
 
 ## Automated validation
