@@ -80,7 +80,7 @@ Verify configuration and administration capabilities required by v1.5, including
 - Sync schedules and operational settings.
 - Telegram/notification configuration and templates.
 - System parameters, feature flags, configuration validation and change history.
-- Plans/settings PR #47: implementation in progress; plan catalog and non-secret settings are API/UI-backed, but payment, subscription activation and live acceptance are not complete.
+- Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
 - Audit log access, search/filtering and traceability.
 
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
