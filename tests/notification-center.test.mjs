@@ -62,6 +62,13 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     const schedule=await response.json();
     assert.equal(schedule.delivery_mode,'daily');
     assert.equal(schedule.daily_report_hour,8);
+    response=await api('/api/center/notification-preferences');
+    const memberPrefs=await response.json();
+    assert.equal(memberPrefs.wallet_scope,'all');
+    response=await api('/api/center/notification-preferences',{method:'PATCH',body:{event_preferences:{'wallet.activity':false}}});
+    assert.equal(response.status,200);
+    response=await api('/api/center/notification-preferences',{method:'PATCH',body:{wallet_scope:'selected',wallet_ids:[999]}});
+    assert.equal(response.status,403);
     response=await api('/api/center/admin/notification-templates');
     assert.equal(response.status,403);
     response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:3,message:{text:'/start '+code,chat:{id:999999},from:{username:'attacker'}}}});
@@ -92,9 +99,13 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id,telegram_username) VALUES('member-1','123456','pi_user')").run();
     await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-1','telegram',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('member-1','wallet.activity',0)").run();
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update','Wallet body','info',?, 'event-1')")
       .bind(JSON.stringify({wallet_name:'<Wallet & One>',effects_inserted:3})).run();
+    const suppressed=await enqueueTelegramForNotification({DB:db},'event-1');
+    assert.equal(suppressed.queued,0);
+    await db.prepare("UPDATE pi_member_notification_event_preferences SET enabled=1 WHERE uid='member-1' AND event_type='wallet.activity'").run();
     const first=await enqueueTelegramForNotification({DB:db},'event-1');
     const duplicate=await enqueueTelegramForNotification({DB:db},'event-1');
     assert.equal(first.queued,1);
