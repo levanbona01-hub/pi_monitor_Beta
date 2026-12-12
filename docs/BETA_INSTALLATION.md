@@ -27,6 +27,7 @@ If the Worker is deployed under another hostname, update this value before publi
    - Database: the existing Pi Monitor database (the Worker header currently documents `pi-monitoring-db`).
 5. In Worker Settings → Variables and Secrets:
    - Add plain-text variable `PI_AUTH_ENABLED` with value `true` when ready to use Pi authentication.
+   - Add plain-text variable `PI_NETWORK` with exactly `testnet` or `mainnet`, matching the network selected for the Pi Developer Portal app.
    - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and transitional legacy administration.
 6. Confirm the Worker can access Pi Platform verification (`https://api.minepi.com/v2/me`) and Pi Horizon.
 
@@ -56,9 +57,10 @@ A brand-new empty D1 database can now receive the wallet-focused baseline and Pi
 
 ## 4. Pi Developer configuration
 
-- The current Nexus UI has `PI_SANDBOX=true` with a source comment saying the Pi Developer Portal app is registered for Testnet.
-- The Worker currently reads wallet activity from Pi Mainnet Horizon.
-- Verify the intended Pi app environment and wallet network together before accepting real users. Do not assume that changing the SDK sandbox flag also changes the Horizon network.
+- The current Nexus UI has `PI_SANDBOX=true`, which enables the Pi Sandbox development environment. Pi documentation states Sandbox uses Pi Testnet; the Worker now selects Horizon from `PI_NETWORK`.
+- For sandbox/testnet evaluation, set Worker `PI_NETWORK=testnet` and keep `PI_SANDBOX=true`.
+- For a production Mainnet app, set Worker `PI_NETWORK=mainnet` and change the UI SDK setting to `PI_SANDBOX=false`.
+- The Pi Developer Portal app network is fixed when the app is registered. Confirm the portal app network, SDK sandbox flag, and Worker `PI_NETWORK` all match before using wallet data.
 - Pi login is verified server-side against Pi Platform. The Worker trusts only the UID and username returned by Pi's verification endpoint.
 - New Pi accounts are created as `pending`. Owner/Admin must activate them before they can use a session.
 
