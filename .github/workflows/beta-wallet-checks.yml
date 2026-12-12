@@ -5,6 +5,7 @@ on:
       - feature/beta-wallet-completion
       - feature/beta-member-wallet-access
       - feature/beta-wallet-list-polish
+      - feature/beta-wallet-edit-hardening
   pull_request:
     branches:
       - main
