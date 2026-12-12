@@ -13,6 +13,7 @@ on:
       - feature/beta-staff-assignment-lifecycle
       - feature/beta-staff-wallet-scope-hardening
       - feature/beta-permission-scope-ui
+      - feature/beta-live-sync-progress
   pull_request:
     branches:
       - main
