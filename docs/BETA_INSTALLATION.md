@@ -83,14 +83,16 @@ Do not share the Owner session or `ADMIN_KEY`.
 
 - In **partial** mode, the initial scan limit is capped at 1,000 effects per wallet. This matches the Worker’s bounded five-page scan and prevents a larger configured value from being silently only partially fetched.
 - Choose **all history** mode when the goal is to continue scanning the wallet’s full history in bounded sync runs. The Worker fetches history incrementally and preserves previously stored rows.
+- Manual wallet sync uses an atomic D1 lock. A second concurrent request receives HTTP 409; a lock left by a terminated Worker can be reclaimed after 30 minutes.
+- Manual history enrichment is blocked while a wallet sync is actively running.
 
-## 6. Cron / history enrichment
+## 7. Cron / history enrichment
 
 The Worker implements a `scheduled()` handler for bounded history-enrichment work. Configure a Cloudflare Cron Trigger for the Worker after reviewing the expected D1/Horizon request volume. Each invocation processes a bounded batch; the trigger frequency should be chosen based on the size of the monitored wallet set and Cloudflare plan limits.
 
 The Worker also creates/updates the additive `wallet_history_enrich_state` helper table and adds enrichment tracking columns to `wallet_history` when the scheduled enrichment path runs. Back up and inspect the existing schema before enabling Cron for the first time.
 
-## 7. Smoke test before inviting users
+## 8. Smoke test before inviting users
 
 - [ ] `GET /api/health` succeeds and reports expected tables.
 - [ ] Owner can sign in through Pi Browser.

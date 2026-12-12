@@ -39,6 +39,36 @@ async function statusAs(role, options = {}) {
   return worker.fetch(request, { PI_AUTH_ENABLED: 'true', DB: new FakeD1(role, options) });
 }
 
+class SyncLockConflictD1 {
+  prepare(sql) {
+    let values = [];
+    return {
+      bind(...args) { values = args; return this; },
+      async first() {
+        if (sql.includes('FROM pi_auth_sessions')) return { uid: 'owner-1', username: 'owner', role: 'owner', status: 'active' };
+        if (sql.includes('SELECT * FROM wallets WHERE id=?')) return { id: Number(values[0]), wallet_name: 'Locked Wallet', address: 'G' + 'A'.repeat(55), history_mode: 'all', history_limit: 400, enabled: 1 };
+        if (sql.includes('SELECT sync_status FROM wallet_sync_state')) return { sync_status: 'idle' };
+        return null;
+      },
+      async run() {
+        if (sql.includes('INSERT INTO wallet_sync_state')) return { success: true, meta: { changes: 0 } };
+        return { success: true, meta: { changes: 1 } };
+      },
+      async all() { return { results: [] }; }
+    };
+  }
+}
+
+test('A competing wallet sync receives HTTP 409 when the atomic D1 lock is already held', async () => {
+  const request = new Request('https://worker.test/api/center/wallets/9/sync', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer test-session' }
+  });
+  const response = await worker.fetch(request, { PI_AUTH_ENABLED: 'true', DB: new SyncLockConflictD1() });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /đang được đồng bộ/i);
+});
+
 test('Owner can read staged wallet sync progress', async () => {
   const response = await statusAs('owner');
   assert.equal(response.status, 200);

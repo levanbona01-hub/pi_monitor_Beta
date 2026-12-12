@@ -4,6 +4,7 @@ import { Miniflare } from 'miniflare';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { acquireWalletSyncLock } from '../PiMonitor_API_v2_5_0_dev.js';
 
 const root = new URL('../', import.meta.url);
 const migrations = [
@@ -85,6 +86,19 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       .bind(walletId).run();
     await db.prepare("INSERT INTO wallet_sync_progress(wallet_id,progress,stage,message,started_at) VALUES(?,100,'completed','Đồng bộ hoàn tất.',CURRENT_TIMESTAMP)")
       .bind(walletId).run();
+
+    // Sync acquisition is an atomic D1 compare-and-set: only one concurrent caller wins.
+    const syncLocks = await Promise.all([
+      acquireWalletSyncLock({ DB: db }, { id: walletId, history_mode: 'all', history_limit: 400 }),
+      acquireWalletSyncLock({ DB: db }, { id: walletId, history_mode: 'all', history_limit: 400 })
+    ]);
+    assert.equal(syncLocks.filter(Boolean).length, 1);
+    await db.prepare("UPDATE wallet_sync_state SET sync_status='success',last_sync_at=CURRENT_TIMESTAMP WHERE wallet_id=?").bind(walletId).run();
+
+    // A lock left behind by a crashed Worker can be reclaimed after the stale threshold.
+    await db.prepare("UPDATE wallet_sync_state SET sync_status='running',last_sync_at=datetime('now','-31 minutes') WHERE wallet_id=?").bind(walletId).run();
+    assert.equal(await acquireWalletSyncLock({ DB: db }, { id: walletId, history_mode: 'all', history_limit: 400 }), true);
+    await db.prepare("UPDATE wallet_sync_state SET sync_status='success',last_sync_at=CURRENT_TIMESTAMP WHERE wallet_id=?").bind(walletId).run();
     await db.prepare('INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES(?,?)').bind('member-1', walletId).run();
 
     // Owner list, wallet detail, history paging and sync progress use real D1 SQL.
