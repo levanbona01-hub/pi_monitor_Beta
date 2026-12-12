@@ -108,10 +108,11 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - [ ] Wallet disable/enable does not delete history.
 - [ ] Logout revokes the current application session.
 
-## 8. Known release blockers / limitations
+## 9. Known release blockers / limitations
 
 - The baseline migration has a SQLite smoke test, but it has not yet been applied to a real Cloudflare D1 database. Existing D1 schemas still require column-by-column preflight.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
-- The current route tests use mocked D1. The migration smoke test uses SQLite and verifies idempotence/data preservation; neither is a live Cloudflare D1 integration test or full browser end-to-end test.
+- Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
+- The latest repository CI run passes 78 automated tests across the Beta Wallet and RBAC workflows.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
