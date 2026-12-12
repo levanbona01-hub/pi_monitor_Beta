@@ -1123,6 +1123,7 @@ async function syncWallet(env,wallet) {
         ON CONFLICT(wallet_id) DO UPDATE SET sync_status='running',last_sync_at=CURRENT_TIMESTAMP,last_error=NULL,updated_at=CURRENT_TIMESTAMP`).bind(id,wallet.history_mode,wallet.history_limit).run();
   await setWalletSyncProgress(env,id,0,'starting','Đang kết nối Pi Horizon.');
   try {
+    if(historyMode(wallet.history_mode)==='partial'&&historyLimit(wallet.history_limit)>MAX_PARTIAL_HISTORY_LIMIT)throw new Error('Giới hạn lịch sử của ví đang vượt mức an toàn 1.000 biến động cho chế độ quét giới hạn. Hãy chỉnh cấu hình ví hoặc chọn Toàn bộ lịch sử.');
     const account=await horizon(`/accounts/${encodeURIComponent(wallet.address)}`,5,env);
     await setWalletSyncProgress(env,id,15,'account','Đã tải dữ liệu tài khoản Pi.');
     if (!Array.isArray(account?.balances)) throw new Error('Pi Horizon không trả về account/balances hợp lệ.');
