@@ -476,6 +476,9 @@ export default {
         }
       }
       if (url.pathname === '/api/admin/pi-owner/bootstrap' && method === 'POST') {
+        const bootstrapAuth = authorize(request, env);
+        if (bootstrapAuth) return bootstrapAuth;
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật. Hãy bật PI_AUTH_ENABLED=true trước khi khởi tạo Owner.', 503);
         const existing=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE role='owner' LIMIT 1").first();
         if (existing) return error('Owner đã được khởi tạo. Không thể chạy lại quy trình bootstrap.',409);
         const body=await readJson(request), accessToken=String(body.access_token||'').trim();
