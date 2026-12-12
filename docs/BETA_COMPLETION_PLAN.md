@@ -16,7 +16,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Existing legacy admin UI: `PiMonitor_Admin_Dashboard_v1.html`.
 - Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
-- Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker.
+- Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker. Pi SDK initialization is awaited before authentication, and Horizon network selection is controlled by `PI_NETWORK`.
 - Automated coverage includes mocked wallet/RBAC route tests, UI syntax/marker tests, and an in-memory SQLite migration smoke test; it is not live Cloudflare D1 or full browser end-to-end evidence.
 - The multi-center UI still renders unfinished modules as generic "COMING SOON".
 - The current Pi SDK configuration sets `PI_SANDBOX=true`; verify intended environment before release.
@@ -30,7 +30,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0003 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#24)
+## Implementation status (after PRs #7–#26)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries.
@@ -44,7 +44,7 @@ Completed and merged to `main`:
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 66 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
+- Latest automated suite: 67 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
