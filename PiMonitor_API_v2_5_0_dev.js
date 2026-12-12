@@ -103,6 +103,43 @@ export default {
         const prefs=await env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all();
         return json({success:true,preferences:prefs.results||[]});
       }
+      const centerWalletSyncMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync$/);
+      if (centerWalletSyncMatch && method === 'POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const walletId=Number(centerWalletSyncMatch[1]);
+        const wallet=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
+        if (!wallet) return error('Không tìm thấy ví.',404);
+        if (!wallet.enabled) return error('Ví đang tắt theo dõi.',400);
+        let allowed=false;
+        if (actor.role==='owner') allowed=true;
+        else if (actor.role==='member') {
+          const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
+          allowed=!!link;
+        } else {
+          const permission=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+            WHERE g.uid=? AND g.permission_code='wallets.manage' AND g.effect='allow'
+              AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+              AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT)))
+              AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code
+                AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1`)
+            .bind(actor.uid,walletId,walletId).first();
+          if (actor.role==='staff') {
+            const assigned=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_staff_member_assignments a
+              JOIN pi_member_wallet_access x ON x.uid=a.member_uid
+              WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1`)
+              .bind(actor.uid,walletId).first();
+            allowed=!!permission&&!!assigned;
+          } else allowed=!!permission;
+        }
+        if (!allowed) return error('Bạn không có quyền đồng bộ ví này.',403);
+        const state=await env.DB.prepare('SELECT sync_status FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first();
+        if (state?.sync_status==='running') return error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.',409);
+        const result=await syncWallet(env,wallet);
+        return json({success:true,message:'Đã hoàn thành lượt đồng bộ.',result});
+      }
       // Member/Staff wallet APIs: all records are scoped in SQL, never filtered in the browser.
       if (url.pathname === '/api/center/wallets' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
