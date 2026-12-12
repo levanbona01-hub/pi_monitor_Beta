@@ -257,10 +257,10 @@ export default {
           env.DB.prepare(`SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
             FROM wallet_history WHERE wallet_id=?
               AND (?='' OR change_type=? OR effect_type=?)
-              AND (?='' OR asset_code=? OR asset_type=?)
+              AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
               AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
             ORDER BY time_utc DESC,id DESC LIMIT ?`)
-            .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit).all(),
+            .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit).all(),
           env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
           env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
         ]);
