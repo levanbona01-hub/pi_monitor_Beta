@@ -156,6 +156,24 @@ test('Partial history mode enforces the 1,000-effect bounded initial scan limit'
   assert.ok(html.includes("limit.max=e.target.value==='partial'?'1000':'100000'"));
 });
 
+test('Legacy ADMIN_KEY wallet endpoints also reject oversized partial history scans', async () => {
+  const create = new Request('https://worker.test/api/wallets', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer test-admin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...wallet, history_mode: 'partial', history_limit: 1001 })
+  });
+  const createResponse = await worker.fetch(create, { ADMIN_KEY: 'test-admin', DB: new FakeD1('owner') });
+  assert.equal(createResponse.status, 400);
+
+  const update = new Request('https://worker.test/api/wallets/1', {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer test-admin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ history_mode: 'partial', history_limit: 1001 })
+  });
+  const updateResponse = await worker.fetch(update, { ADMIN_KEY: 'test-admin', DB: new FakeD1('owner') });
+  assert.equal(updateResponse.status, 400);
+});
+
 test('Nexus inline JavaScript parses without syntax errors', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   const scripts = html.split('<script').slice(1).map(part => part.slice(part.indexOf('>') + 1, part.indexOf('</script>'))).filter(source => source.trim());
