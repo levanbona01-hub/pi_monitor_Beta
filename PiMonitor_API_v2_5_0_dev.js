@@ -5,7 +5,7 @@
  */
 import {
   createTelegramLinkCode, getTelegramLinkStatus, unlinkTelegram,
-  getNotificationSettings, saveNotificationSettings,
+  getNotificationSettings, saveNotificationSettings, getDailyReportSnapshots,
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
   listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
   sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport
@@ -119,6 +119,12 @@ export default {
         }
         const prefs=await env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all();
         return json({success:true,preferences:prefs.results||[]});
+      }
+      if (url.pathname === '/api/center/reports/daily' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        return json({success:true,reports:await getDailyReportSnapshots(env,actor.uid,url.searchParams.get('limit')||30)});
       }
       if (url.pathname === '/api/center/notification-settings' && (method === 'GET' || method === 'PATCH')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
