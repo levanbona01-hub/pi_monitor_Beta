@@ -33,10 +33,10 @@ function validateTemplate(value) {
 }
 function renderTemplate(template, data, notification) {
   const values = {
-    wallet_name: escapeHtml(data.wallet_name || 'Wallet'),
+    wallet_name: escapeHtml(String(data.wallet_name || 'Wallet').slice(0,120)),
     effects_inserted: String(Math.max(0,Math.floor(Number(data.effects_inserted)||0))),
     notification_title: escapeHtml(notification.title || ''),
-    notification_body: escapeHtml(notification.body || ''),
+    notification_body: escapeHtml(String(notification.body || '').slice(0,500)),
     created_at: escapeHtml(notification.created_at || '')
   };
   return String(template || '').replace(/{{\s*([a-z_]+)\s*}}/g,(_,key)=>values[key] ?? '');
@@ -193,7 +193,7 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
   let queued=0;
   for(const row of candidates.results||[]){
     let due=sqliteTimestamp();
-    if(row.delivery_mode==='batch')due=sqliteTimestamp(Date.now()+Math.max(1,Math.min(60,Number(row.batch_minutes)||5))*60000);
+    if(row.delivery_mode==='batch'){const interval=Math.max(1,Math.min(60,Number(row.batch_minutes)||5))*60000;due=sqliteTimestamp(Math.ceil((Date.now()+1)/interval)*interval);}
     if(row.delivery_mode==='daily'){
       const timezone=validTimeZone(row.timezone)?row.timezone:'Asia/Ho_Chi_Minh';
       due=nextDailyAt(timezone,Math.max(0,Math.min(23,Number(row.daily_report_hour)||0)));
@@ -223,7 +223,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
     ORDER BY q.chat_id,q.template_id,q.id LIMIT ?`).bind(Math.max(1,Math.min(50,Number(limit)||20))).all();
   const groups=new Map();
   for(const row of rows.results||[]){
-    const key=row.chat_id+'|'+row.template_id;
+    const key=row.chat_id+'|'+row.template_id+'|'+row.attempts;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
   }
