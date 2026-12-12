@@ -305,14 +305,14 @@ export default {
               AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
               AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
             ORDER BY time_utc DESC,id DESC LIMIT ?`)
-            .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit).all(),
+            .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1).all(),
           env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
           env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT progress,stage,message,started_at,updated_at FROM wallet_sync_progress WHERE wallet_id=?').bind(walletId).first()
         ]);
-        const historyRows=history.results||[];
+        const historyRows=(history.results||[]).slice(0,limit);
+        const hasMore=(history.results||[]).length>limit;
         const last=historyRows[historyRows.length-1];
-        const hasMore=historyRows.length===limit;
         return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],
           history:historyRows,logs:logs.results||[],sync_state:state||null,sync_progress:progress||null,history_page:{limit,has_more:hasMore,
             next_cursor:hasMore&&last?{time_utc:last.time_utc,id:last.id}:null}});
