@@ -178,18 +178,18 @@ export default {
         const actor = await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (actor.role === 'owner') {
-          const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+          const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id ORDER BY w.id DESC`).all();
           return json({success:true,wallets:all.results||[],can_manage:true});
         }
         let rows;
         if (actor.role === 'member') {
-          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id
             LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id
             WHERE x.uid=? ORDER BY w.id DESC`).bind(actor.uid).all();
         } else if (actor.role === 'staff') {
-          rows = await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+          rows = await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM pi_auth_staff_member_assignments x
             JOIN pi_auth_members mb ON mb.uid=x.member_uid AND mb.role='member' AND mb.status='active'
             JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
@@ -203,7 +203,7 @@ export default {
                 AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
                 AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT)) OR (d.scope_type='member' AND d.scope_id=x.member_uid)))
             ORDER BY w.id DESC`).bind(actor.uid,actor.uid,actor.uid).all();
-          const teamRows=await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+          const teamRows=await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM pi_auth_staff_team_members mine
             JOIN pi_auth_staff_teams t ON t.id=mine.team_id AND t.is_active=1
             JOIN pi_auth_staff_team_members peers ON peers.team_id=t.id
@@ -228,7 +228,7 @@ export default {
           const seen=new Set((rows.results||[]).map(x=>x.id));
           rows.results=[...(rows.results||[]),...(teamRows.results||[]).filter(x=>!seen.has(x.id))];
         } else {
-          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
+          rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id
             WHERE EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
               AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
@@ -704,7 +704,7 @@ export default {
           if (!await centerAdminAllowed(actor,'members.view') || !await centerAdminAllowed(actor,'wallets.view'))
             return error('Bạn không có quyền xem phân quyền Wallet của thành viên.',403);
           const [walletRows,accessRows]=await Promise.all([
-            env.DB.prepare('SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id ORDER BY w.wallet_name,w.id').all(),
+            env.DB.prepare('SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id ORDER BY w.wallet_name,w.id').all(),
             env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all()
           ]);
           const canManage=await centerAdminAllowed(actor,'members.manage') && await centerAdminAllowed(actor,'wallets.manage');
