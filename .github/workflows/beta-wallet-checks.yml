@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/beta-wallet-completion
+      - feature/beta-member-wallet-access
   pull_request:
     branches:
       - main
