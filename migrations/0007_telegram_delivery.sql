@@ -62,7 +62,8 @@ INSERT OR IGNORE INTO pi_notification_templates
   (template_key,channel,version,title_template,body_template,variables_json,is_active)
 VALUES
   ('wallet.activity','telegram',1,'Biến động Wallet mới',
-   'Ví: <b>{{wallet_name}}</b>\nĐã ghi nhận {{effects_inserted}} biến động mới.',
+   'Ví: <b>{{wallet_name}}</b>
+Đã ghi nhận {{effects_inserted}} biến động mới.',
    '["wallet_name","effects_inserted"]',1);
 
 -- Delivery remains opt-in until an Owner enables it in Admin Configuration.
