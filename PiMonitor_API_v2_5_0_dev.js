@@ -552,7 +552,8 @@ export default {
             env.DB.prepare('SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id ORDER BY w.wallet_name,w.id').all(),
             env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all()
           ]);
-          return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id))});
+          const canManage=await centerAdminAllowed(actor,'members.manage') && await centerAdminAllowed(actor,'wallets.manage');
+          return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
         }
         if (!await centerAdminAllowed(actor,'members.manage') || !await centerAdminAllowed(actor,'wallets.manage'))
           return error('Cần đồng thời quyền members.manage và wallets.manage để thay đổi quyền truy cập ví.',403);
