@@ -74,7 +74,7 @@ Telegram is opt-in. Migration 0007 seeds `telegram_enabled=false`; do not enable
    `https://pi-monitoring-api.levanb01.workers.dev/api/telegram/webhook`
    Use Telegram Bot API `setWebhook` with the `secret_token` value matching `TELEGRAM_WEBHOOK_SECRET`. Do not paste the bot token or webhook secret into GitHub, Dashboard HTML, issue logs or chat.
 3. Confirm the existing API Worker Cron Trigger is enabled. The Telegram sender uses the same `scheduled()` handler as bounded history enrichment; it processes at most 20 due outbox rows per invocation.
-4. Apply migration 0007 only after backup and the usual preflight. Run new read-only Query 8 and confirm all eight objects report `PRESENT`. Query 8 intentionally does not inspect or assume the schema of legacy `telegram_queue`.
+4. Apply migration 0007 only after backup and the usual preflight. Run new read-only Query 8 and confirm all eleven objects report `PRESENT`. Query 8 intentionally does not inspect or assume the schema of legacy `telegram_queue`.
 5. Sign in as Owner, open Notification Center and enable the non-secret `telegram_enabled` setting in Admin Configuration. Members must separately link their Telegram Chat ID with the one-time code and opt in to the Telegram channel.
 6. Use Template Designer to preview the current template and send a test only to the linked Chat ID of the signed-in administrator. Configure instant, fixed-window batch (default 5 minutes) or daily digest and the IANA timezone per member. Keep Telegram disabled until a test account completes link → wallet activity event → grouped/daily delivery. Verify retry/dead-letter and delivery history before enabling for other members.
 
