@@ -33,7 +33,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 - Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
 - It uses `CREATE TABLE/INDEX IF NOT EXISTS` only; it does not alter existing tables or delete records.
-- `tests/migration-smoke.py` applies migrations 0000–0003 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
+- `tests/migration-smoke.py` applies migrations 0000–0004 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
 ## Implementation status (after PRs #7–#27)
@@ -50,11 +50,11 @@ Completed and merged to `main`:
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 68 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
+- Latest automated suite: 69 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
-- Broader D1-backed tests for history cursor/filter SQL, duplicate sync races, and real role-isolation joins.
+- Remaining D1-backed gap: duplicate sync race/concurrency coverage and a more exhaustive matrix of role, scope, expiry, and deny combinations. History cursor/filter SQL and core Member/Staff/Admin isolation already run against Miniflare D1.
 - Complete audit of all role/scope/deny/expiry combinations across every Worker route.
 
 ### 1. Wallet Monitor — highest priority
