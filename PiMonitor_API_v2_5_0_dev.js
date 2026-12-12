@@ -611,12 +611,13 @@ export default {
         if (actor.role!=='owner') return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403);
         const body=await readJson(request), uid=String(body.uid||''), permission=String(body.permission_code||'');
         const effect=String(body.effect||'allow'), scopeType=String(body.scope_type||'global'), scopeId=String(body.scope_id||'*');
-        if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet','node','ticket'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ.',400);
+        if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ hoặc phạm vi chưa được hỗ trợ trong Beta.',400);
         const [target,perm]=await Promise.all([
           env.DB.prepare('SELECT uid,role FROM pi_auth_members WHERE uid=?').bind(uid).first(),
           env.DB.prepare('SELECT permission_code FROM pi_auth_permissions WHERE permission_code=?').bind(permission).first()
         ]);
         if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
+        if (!['system','members','staff','wallets','notifications','audit','reports'].includes(permission.split('.')[0])) return error('Nhóm quyền này chưa được triển khai trong Wallet Beta.',400);
         if (scopeType==='global' && scopeId!=='*') return error('Quyền toàn cục phải dùng scope_id là *.',400);
         if (scopeType==='team') {
           if (target.role!=='staff' || !/^\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
