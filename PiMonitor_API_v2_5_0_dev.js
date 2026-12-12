@@ -82,7 +82,7 @@ export default {
           FROM pi_member_notifications n WHERE uid=? AND NOT EXISTS (
             SELECT 1 FROM pi_member_notification_preferences p WHERE p.uid=n.uid AND p.channel='in_app' AND p.enabled=0
           ) AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=n.uid AND ep.event_type=n.notification_type),1)=1
-          AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+          AND (n.notification_type='wallet.digest' OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
             OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
               AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
           ORDER BY created_at DESC,id DESC LIMIT ?`).bind(actor.uid,limit).all();
@@ -90,7 +90,7 @@ export default {
           FROM pi_member_notifications n WHERE uid=? AND NOT EXISTS (
             SELECT 1 FROM pi_member_notification_preferences p WHERE p.uid=n.uid AND p.channel='in_app' AND p.enabled=0
           ) AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=n.uid AND ep.event_type=n.notification_type),1)=1
-          AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+          AND (n.notification_type='wallet.digest' OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
             OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
               AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))`).bind(actor.uid).first();
         return json({success:true,notifications:rows.results||[],total:Number(counts?.total||0),unread:Number(counts?.unread||0)});
