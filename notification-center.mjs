@@ -15,10 +15,10 @@ function cleanText(value, max=500) {
 }
 function validateTemplate(value) {
   const body = String(value ?? '');
-  if (!body.trim() || body.length > 3500) throw new Error('Nội dung mẫu phải có 1–3.500 ký tự.');
-  const placeholders = [...body.matchAll(/{{\\s*([a-z_]+)\\s*}}/g)].map(x=>x[1]);
+  if (!body.trim() || body.length > 3000) throw new Error('Nội dung mẫu phải có 1–3.000 ký tự.');
+  const placeholders = [...body.matchAll(/{{\s*([a-z_]+)\s*}}/g)].map(x=>x[1]);
   if (placeholders.some(x=>!TEMPLATE_VARIABLES.has(x))) throw new Error('Mẫu chứa biến không nằm trong allowlist.');
-  if (/[{}]/.test(body.replace(/{{\\s*[a-z_]+\\s*}}/g,''))) throw new Error('Cú pháp biến trong mẫu không hợp lệ.');
+  if (/[{}]/.test(body.replace(/{{\s*[a-z_]+\s*}}/g,''))) throw new Error('Cú pháp biến trong mẫu không hợp lệ.');
   const stripped = body.replace(ALLOWED_TAGS,'');
   if (/[<>]/.test(stripped)) throw new Error('Mẫu chỉ được dùng các thẻ định dạng Telegram được hỗ trợ: b, i, u, s, code, pre.');
   const stack=[];
@@ -51,6 +51,38 @@ function json(data,status=200) {
 }
 function isEnabled(value) {
   return ['1','true','yes','on'].includes(String(value ?? '').trim().toLowerCase());
+}
+
+function sqliteTimestamp(ms=Date.now()) {
+  return new Date(ms).toISOString().slice(0,19).replace('T',' ');
+}
+function localDateParts(ms,timeZone) {
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms));
+  return Object.fromEntries(parts.filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
+}
+function utcForLocalDate(year,month,day,hour,timeZone) {
+  const target=Date.UTC(year,month-1,day,hour,0,0);
+  let guess=target;
+  for(let i=0;i<3;i++){
+    const p=localDateParts(guess,timeZone);
+    const represented=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
+    guess+=target-represented;
+  }
+  return guess;
+}
+function nextDailyAt(timeZone,hour) {
+  const now=Date.now();
+  const p=localDateParts(now,timeZone);
+  let target=utcForLocalDate(p.year,p.month,p.day,hour,timeZone);
+  if(target<=now){
+    const next=new Date(Date.UTC(p.year,p.month-1,p.day+1));
+    target=utcForLocalDate(next.getUTCFullYear(),next.getUTCMonth()+1,next.getUTCDate(),hour,timeZone);
+  }
+  return sqliteTimestamp(target);
+}
+function validTimeZone(value) {
+  try { new Intl.DateTimeFormat('en-US',{timeZone:value}).format(new Date()); return true; }
+  catch { return false; }
 }
 
 export async function createTelegramLinkCode(env, uid) {
@@ -117,75 +149,138 @@ export async function handleTelegramWebhook(request, env) {
   return json({ok:true});
 }
 
+export async function getNotificationSettings(env,uid) {
+  const row=await env.DB.prepare('SELECT delivery_mode,batch_minutes,daily_report_hour,timezone,report_format,updated_at FROM pi_member_notification_settings WHERE uid=?').bind(uid).first();
+  const global=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='notification_batch_minutes_default'").first();
+  const defaultBatch=Math.max(1,Math.min(60,Number(global?.setting_value)||5));
+  return row||{delivery_mode:'batch',batch_minutes:defaultBatch,daily_report_hour:9,timezone:'Asia/Ho_Chi_Minh',report_format:'compact',updated_at:null};
+}
+export async function saveNotificationSettings(env,uid,input) {
+  const current=await getNotificationSettings(env,uid);
+  const mode=input.delivery_mode===undefined?current.delivery_mode:String(input.delivery_mode);
+  const batch= input.batch_minutes===undefined?Number(current.batch_minutes):Number(input.batch_minutes);
+  const hour= input.daily_report_hour===undefined?Number(current.daily_report_hour):Number(input.daily_report_hour);
+  const timezone=input.timezone===undefined?String(current.timezone):String(input.timezone);
+  const format=input.report_format===undefined?String(current.report_format):String(input.report_format);
+  if(!['instant','batch','daily'].includes(mode))return {error:'Kiểu lịch gửi không hợp lệ.',status:400};
+  if(!Number.isInteger(batch)||batch<1||batch>60)return {error:'Khoảng gom nhóm phải từ 1 đến 60 phút.',status:400};
+  if(!Number.isInteger(hour)||hour<0||hour>23)return {error:'Giờ báo cáo phải từ 0 đến 23.',status:400};
+  if(!validTimeZone(timezone))return {error:'Múi giờ IANA không hợp lệ.',status:400};
+  if(!['compact','detailed'].includes(format))return {error:'Định dạng báo cáo không hợp lệ.',status:400};
+  await env.DB.prepare(`INSERT INTO pi_member_notification_settings(uid,delivery_mode,batch_minutes,daily_report_hour,timezone,report_format,updated_at)
+    VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(uid) DO UPDATE SET delivery_mode=excluded.delivery_mode,batch_minutes=excluded.batch_minutes,
+      daily_report_hour=excluded.daily_report_hour,timezone=excluded.timezone,report_format=excluded.report_format,updated_at=CURRENT_TIMESTAMP`)
+    .bind(uid,mode,batch,hour,timezone,format).run();
+  return {success:true,...await getNotificationSettings(env,uid)};
+}
+
 export async function enqueueTelegramForNotification(env, sourceKey) {
   const setting = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
   if (!isEnabled(setting?.setting_value)) return {queued:0};
-  const result = await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
-    SELECT n.uid,n.id,l.chat_id,t.id,'pending',CURRENT_TIMESTAMP
+  const candidates=await env.DB.prepare(`SELECT n.uid,n.id AS notification_id,l.chat_id,t.id AS template_id,
+      COALESCE(s.delivery_mode,'batch') AS delivery_mode,
+      COALESCE(s.batch_minutes,CAST((SELECT setting_value FROM app_settings WHERE setting_key='notification_batch_minutes_default') AS INTEGER),5) AS batch_minutes,
+      COALESCE(s.daily_report_hour,9) AS daily_report_hour,
+      COALESCE(s.timezone,'Asia/Ho_Chi_Minh') AS timezone
     FROM pi_member_notifications n
     INNER JOIN pi_telegram_links l ON l.uid=n.uid
     INNER JOIN pi_member_notification_preferences p ON p.uid=n.uid AND p.channel='telegram' AND p.enabled=1
     INNER JOIN pi_auth_members m ON m.uid=n.uid AND m.status='active'
     INNER JOIN pi_notification_templates t ON t.template_key=n.notification_type AND t.channel='telegram' AND t.is_active=1
-    WHERE n.source_key=?`).bind(sourceKey).run();
-  return {queued:Number(result.meta?.changes||0)};
+    LEFT JOIN pi_member_notification_settings s ON s.uid=n.uid
+    WHERE n.source_key=?`).bind(sourceKey).all();
+  let queued=0;
+  for(const row of candidates.results||[]){
+    let due=sqliteTimestamp();
+    if(row.delivery_mode==='batch')due=sqliteTimestamp(Date.now()+Math.max(1,Math.min(60,Number(row.batch_minutes)||5))*60000);
+    if(row.delivery_mode==='daily'){
+      const timezone=validTimeZone(row.timezone)?row.timezone:'Asia/Ho_Chi_Minh';
+      due=nextDailyAt(timezone,Math.max(0,Math.min(23,Number(row.daily_report_hour)||0)));
+    }
+    const result=await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
+      VALUES(?,?,?,?,'pending',?)`).bind(row.uid,row.notification_id,row.chat_id,row.template_id,due).run();
+    queued+=Number(result.meta?.changes||0);
+  }
+  return {queued};
 }
 
 export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
-  const token = String(env.TELEGRAM_BOT_TOKEN || '');
-  if (!token) return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured'};
-  const setting = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
-  if (!isEnabled(setting?.setting_value)) return {processed:0,skipped:'Telegram delivery is disabled'};
-  const rows = await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,
+  const token=String(env.TELEGRAM_BOT_TOKEN||'');
+  if(!token)return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured'};
+  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
+  if(!isEnabled(setting?.setting_value))return {processed:0,skipped:'Telegram delivery is disabled'};
+  await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Expired after 48 hours; suppressed to prevent recovery burst'
+    WHERE status IN ('pending','retry','sending') AND created_at<datetime('now','-48 hours')`).run();
+  const rows=await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,
       t.title_template,t.body_template
     FROM pi_telegram_outbox q
     JOIN pi_member_notifications n ON n.id=q.notification_id AND n.uid=q.uid
     JOIN pi_notification_templates t ON t.id=q.template_id
-    WHERE (q.status IN ('pending','retry') AND q.next_attempt_at<=CURRENT_TIMESTAMP)
-       OR (q.status='sending' AND q.locked_until<=CURRENT_TIMESTAMP)
-    ORDER BY q.id ASC LIMIT ?`).bind(Math.max(1,Math.min(50,Number(limit)||20))).all();
+    WHERE ((q.status IN ('pending','retry') AND q.next_attempt_at<=CURRENT_TIMESTAMP)
+       OR (q.status='sending' AND q.locked_until<=CURRENT_TIMESTAMP))
+      AND q.created_at>=datetime('now','-48 hours')
+    ORDER BY q.chat_id,q.template_id,q.id LIMIT ?`).bind(Math.max(1,Math.min(50,Number(limit)||20))).all();
+  const groups=new Map();
+  for(const row of rows.results||[]){
+    const key=row.chat_id+'|'+row.template_id;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
   let processed=0;
-  for (const row of rows.results||[]) {
-    const claim = await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sending',attempts=attempts+1,
-      locked_until=datetime('now','+2 minutes'),last_error=NULL
-      WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=CURRENT_TIMESTAMP)
-        OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP))`).bind(row.id).run();
-    if (Number(claim.meta?.changes||0)!==1) continue;
-    processed++;
-    const data = (()=>{try{return JSON.parse(row.data_json||'{}')}catch{return {}}})();
-    const title = renderTemplate(row.title_template,data,row);
-    const body = renderTemplate(row.body_template,data,row);
-    const message = (title ? '<b>'+title+'</b>\n' : '') + body;
-    try {
-      const response = await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
+  for(const group of groups.values()){
+    const candidates=[];
+    let combined='';
+    for(const row of group.slice(0,10)){
+      const data=(()=>{try{return JSON.parse(row.data_json||'{}')}catch{return {}}})();
+      const title=escapeHtml(row.title_template||'');
+      const body=renderTemplate(row.body_template,data,row);
+      const message=(title?'<b>'+title+'</b>\n':'')+body;
+      const next=combined?(combined+'\n\n'+message):message;
+      if(candidates.length&&next.length>3900)break;
+      combined=next.slice(0,3900);
+      candidates.push(row);
+    }
+    const claimed=[];
+    for(const row of candidates){
+      const claim=await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sending',attempts=attempts+1,
+        locked_until=datetime('now','+2 minutes'),last_error=NULL
+        WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=CURRENT_TIMESTAMP)
+          OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP))`).bind(row.id).run();
+      if(Number(claim.meta?.changes||0)===1)claimed.push(row);
+    }
+    if(!claimed.length)continue;
+    processed+=claimed.length;
+    const ids=claimed.map(x=>x.id),marks=ids.map(()=>'?').join(',');
+    try{
+      const response=await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({chat_id:row.chat_id,text:message,parse_mode:'HTML',disable_web_page_preview:true})
+        body:JSON.stringify({chat_id:claimed[0].chat_id,text:combined,parse_mode:'HTML',disable_web_page_preview:true})
       });
-      let payload={}; try{payload=await response.json()}catch{}
-      if (response.ok && payload.ok) {
+      let payload={};try{payload=await response.json()}catch{}
+      if(response.ok&&payload.ok){
         await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sent',sent_at=CURRENT_TIMESTAMP,
-          telegram_message_id=?,locked_until=NULL,last_error=NULL WHERE id=? AND status='sending'`)
-          .bind(String(payload.result?.message_id||''),row.id).run();
-      } else {
+          telegram_message_id=?,locked_until=NULL,last_error=NULL WHERE status='sending' AND id IN (${marks})`)
+          .bind(String(payload.result?.message_id||''),...ids).run();
+      }else{
         const code=Number(payload.error_code||response.status||0);
-        const retryAfterRaw=Number(payload.parameters?.retry_after)||0;
-        const attempts=Number(row.attempts||0)+1;
-        const permanent=[400,401,403,404].includes(code);
-        const dead=permanent||attempts>=8;
-        const delay=retryAfterRaw>0?Math.max(1,Math.min(3600,retryAfterRaw)):Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
+        const retryAfter=Number(payload.parameters?.retry_after)||0;
+        const attempts=Math.max(...claimed.map(x=>Number(x.attempts||0)+1));
+        const dead=[400,401,403,404].includes(code)||attempts>=8;
+        const delay=retryAfter>0?Math.max(1,Math.min(3600,retryAfter)):Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
         await env.DB.prepare(`UPDATE pi_telegram_outbox SET status=?,next_attempt_at=datetime('now',?),locked_until=NULL,last_error=?
-          WHERE id=? AND status='sending'`)
-          .bind(dead?'dead':'retry','+'+delay+' seconds',cleanText(payload.description||('Telegram HTTP '+code),500),row.id).run();
+          WHERE status='sending' AND id IN (${marks})`)
+          .bind(dead?'dead':'retry','+'+delay+' seconds',cleanText(payload.description||('Telegram HTTP '+code),500),...ids).run();
       }
-    } catch (error) {
-      const attempts=Number(row.attempts||0)+1, dead=attempts>=8;
-      const delay=Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
+    }catch(error){
+      const attempts=Math.max(...claimed.map(x=>Number(x.attempts||0)+1));
+      const dead=attempts>=8,delay=Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
       await env.DB.prepare(`UPDATE pi_telegram_outbox SET status=?,next_attempt_at=datetime('now',?),locked_until=NULL,last_error=?
-        WHERE id=? AND status='sending'`)
-        .bind(dead?'dead':'retry','+'+delay+' seconds',cleanText(error?.message||error,500),row.id).run();
+        WHERE status='sending' AND id IN (${marks})`)
+        .bind(dead?'dead':'retry','+'+delay+' seconds',cleanText(error?.message||error,500),...ids).run();
     }
   }
-  return {processed};
+  return {processed,groups:groups.size};
 }
 
 export async function listNotificationTemplates(env) {
@@ -197,7 +292,7 @@ export async function saveNotificationTemplate(env, actor, input) {
   const key=cleanText(input.template_key,80);
   if (!/^[a-z][a-z0-9_.-]{2,79}$/i.test(key)) return {error:'Mã mẫu không hợp lệ.',status:400};
   const validated=validateTemplate(input.body_template);
-  const title=cleanText(input.title_template,200);
+  const title=cleanText(input.title_template,100);\n  if(/[{}<>]/.test(title))throw new Error('Tiêu đề mẫu chỉ nhận văn bản thuần.');
   const latest=await env.DB.prepare("SELECT MAX(version) AS version FROM pi_notification_templates WHERE template_key=? AND channel='telegram'").bind(key).first();
   const version=Number(latest?.version||0)+1;
   const results=await env.DB.batch([
@@ -207,6 +302,39 @@ export async function saveNotificationTemplate(env, actor, input) {
       .bind(key,version,title,validated.body,JSON.stringify(validated.placeholders),actor.uid)
   ]);
   return {template_id:Number(results[1]?.meta?.last_row_id||0),version};
+}
+
+export function previewNotificationTemplate(input) {
+  const validated=validateTemplate(input.body_template);
+  const title=cleanText(input.title_template,100);
+  if(/[{}<>]/.test(title))throw new Error('Tiêu đề mẫu chỉ nhận văn bản thuần.');
+  const sample={wallet_name:'Ví thử nghiệm',effects_inserted:3};
+  const notification={title:'Thông báo mẫu',body:'Nội dung mẫu',created_at:sqliteTimestamp()};
+  const rendered=(title?'<b>'+escapeHtml(title)+'</b>\n':'')+renderTemplate(validated.body,sample,notification);
+  return {preview:rendered,variables:validated.placeholders};
+}
+export async function sendTelegramTemplateTest(env,uid,templateId,fetcher=fetch) {
+  const token=String(env.TELEGRAM_BOT_TOKEN||'');
+  if(!token)return {error:'Telegram Bot chưa được cấu hình.',status:503};
+  const link=await env.DB.prepare('SELECT chat_id FROM pi_telegram_links WHERE uid=?').bind(uid).first();
+  if(!link)return {error:'Bạn cần liên kết Telegram của chính tài khoản quản trị trước khi gửi thử.',status:409};
+  const template=await env.DB.prepare("SELECT title_template,body_template FROM pi_notification_templates WHERE id=? AND channel='telegram'").bind(templateId).first();
+  if(!template)return {error:'Không tìm thấy phiên bản mẫu.',status:404};
+  let validated;
+  try{validated=validateTemplate(template.body_template)}catch(e){return {error:e.message,status:400}}
+  const data={wallet_name:'Ví thử nghiệm',effects_inserted:2};
+  const notification={title:'Thông báo thử',body:'Đây là tin nhắn kiểm tra mẫu Telegram.',created_at:sqliteTimestamp()};
+  const title=escapeHtml(template.title_template||'');
+  const message=(title?'<b>'+title+'</b>\n':'')+renderTemplate(validated.body,data,notification);
+  try{
+    const response=await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({chat_id:link.chat_id,text:message,parse_mode:'HTML',disable_web_page_preview:true})
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok||!payload.ok)return {error:cleanText(payload.description||'Telegram từ chối tin nhắn thử.',300),status:502};
+    return {success:true,message_id:String(payload.result?.message_id||'')};
+  }catch(e){return {error:cleanText(e?.message||e,300),status:502}}
 }
 
 export async function activateNotificationTemplate(env, id) {
