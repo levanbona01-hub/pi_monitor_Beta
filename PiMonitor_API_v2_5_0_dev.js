@@ -433,7 +433,7 @@ export default {
         ]);
         if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
         if (scopeType==='team') {
-          if (target.role!=='staff' || !/^\\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
+          if (target.role!=='staff' || !/^\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
           const teamScope=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(Number(scopeId)).first();
           if (!teamScope) return error('Không tìm thấy nhóm được cấp quyền.',404);
         }
