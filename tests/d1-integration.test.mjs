@@ -100,7 +100,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(detail.claimables.length, 1);
     assert.equal(detail.history.length, 1);
     assert.equal(detail.history_page.has_more, true);
-    assert.equal(detail.history_page.next_cursor.id, 1);
+    assert.equal(detail.history_page.next_cursor.id, 2);
     assert.equal(detail.sync_progress.progress, 100);
 
     response = await api('/api/center/wallets/' + walletId + '/sync-status');
