@@ -110,6 +110,7 @@ export default {
         if (method === 'PATCH') {
           const body=await readJson(request);
           for (const channel of ['in_app','telegram']) if (body[channel] !== undefined) {
+            if (typeof body[channel] !== 'boolean') return error('Tùy chọn thông báo phải là true hoặc false.',400);
             await env.DB.prepare(`INSERT INTO pi_member_notification_preferences(uid,channel,enabled,updated_at)
               VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid,channel) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
               .bind(actor.uid,channel,body[channel]?1:0).run();
@@ -122,6 +123,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) return error('Telegram Bot chưa được cấu hình đầy đủ ở phía máy chủ.',503);
         const result=await createTelegramLinkCode(env,actor.uid);
         if (result.error) return error(result.error,result.status||400);
         return json({success:true,code:result.code,expires_at:result.expires_at,
