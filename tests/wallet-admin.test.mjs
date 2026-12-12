@@ -80,7 +80,7 @@ test('Wallet center exposes create, edit, detail, history, and sync-log controls
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   for (const marker of [
     'data-action="create-wallet"', 'data-wallet-open=', 'data-wallet-edit=',
-    'data-wallet-toggle=', 'data-wallet-tab=', 'data-wallet-history-more',
+    'data-wallet-toggle=', 'data-wallet-tab=', 'data-wallet-history-more', 'data-wallet-page=', 'walletListBody', 'walletSort',
     '/api/center/admin/wallets', '/api/center/wallets/'
   ]) {
     assert.ok(html.includes(marker), 'Missing wallet UI marker: ' + marker);
