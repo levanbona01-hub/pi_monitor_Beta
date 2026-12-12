@@ -61,6 +61,48 @@ export default {
           .bind(await sha256Hex(token)).run();
         return json({success:true,message:'Đã đăng xuất phiên hiện tại.'});
       }
+      // Personal in-app Notification Center. Each query is strictly bound to the authenticated UID.
+      if (url.pathname === '/api/center/notifications' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor = await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const limit = Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit')||30))));
+        const rows = await env.DB.prepare(`SELECT id,notification_type,title,body,severity,data_json,created_at,read_at
+          FROM pi_member_notifications WHERE uid=? ORDER BY created_at DESC,id DESC LIMIT ?`).bind(actor.uid,limit).all();
+        const counts = await env.DB.prepare('SELECT COUNT(*) AS total,SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread FROM pi_member_notifications WHERE uid=?').bind(actor.uid).first();
+        return json({success:true,notifications:rows.results||[],total:Number(counts?.total||0),unread:Number(counts?.unread||0)});
+      }
+      const notificationReadMatch = url.pathname.match(/^\/api\/center\/notifications\/(\d+)\/read$/);
+      if (notificationReadMatch && method === 'POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor = await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const id=Number(notificationReadMatch[1]);
+        const result=await env.DB.prepare('UPDATE pi_member_notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND uid=? AND read_at IS NULL').bind(id,actor.uid).run();
+        return json({success:true,updated:Number(result.meta?.changes||0)});
+      }
+      if (url.pathname === '/api/center/notifications/read-all' && method === 'POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor = await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const result=await env.DB.prepare('UPDATE pi_member_notifications SET read_at=CURRENT_TIMESTAMP WHERE uid=? AND read_at IS NULL').bind(actor.uid).run();
+        return json({success:true,updated:Number(result.meta?.changes||0)});
+      }
+      if (url.pathname === '/api/center/notification-preferences' && (method === 'GET' || method === 'PATCH')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor = await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (method === 'PATCH') {
+          const body=await readJson(request);
+          for (const channel of ['in_app','telegram']) if (body[channel] !== undefined) {
+            await env.DB.prepare(`INSERT INTO pi_member_notification_preferences(uid,channel,enabled,updated_at)
+              VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid,channel) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
+              .bind(actor.uid,channel,body[channel]?1:0).run();
+          }
+        }
+        const prefs=await env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all();
+        return json({success:true,preferences:prefs.results||[]});
+      }
       // Member/Staff wallet APIs: all records are scoped in SQL, never filtered in the browser.
       if (url.pathname === '/api/center/wallets' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
