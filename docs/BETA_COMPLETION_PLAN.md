@@ -13,7 +13,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ## Current handoff status (2026-12-12)
 
 - The `main` baseline now includes PR #46 (secure Pi Owner transfer) and PR #47 (Plans/System Settings), both merged on 2026-12-12. Automated tests pass; live Cloudflare deployment and acceptance remain pending.
-- Latest baseline CI evidence on `main`: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. PR #46 passed Beta Wallet/RBAC. PR #47's final CI passed both workflows (Beta Wallet run #151 and RBAC run #117): 80/80 JavaScript tests, plans/settings and Owner-transfer D1 integration scenarios, and migration smoke test for migrations 0000–0006.
+- Latest validated code on `main`: 80/80 JavaScript tests pass in the Beta Wallet workflow; RBAC workflow also passes. PR #47 final runs: Beta Wallet #151 and RBAC #117, including plans/settings and Owner-transfer D1 integration scenarios and migration smoke for 0000–0006.
 - The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
 - The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
 - After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
