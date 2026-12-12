@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Miniflare } from 'miniflare';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { enqueueTelegramForNotification, processTelegramOutbox } from '../notification-center.js';
+
+const migrations = [
+  'migrations/0000_wallet_core.sql',
+  'migrations/0001_pi_auth.sql',
+  'migrations/0002_rbac_audit.sql',
+  'migrations/0003_notification_center.sql',
+  'migrations/0004_wallet_sync_progress.sql',
+  'migrations/0005_owner_transfer.sql',
+  'migrations/0006_plans_settings.sql',
+  'migrations/0007_telegram_delivery.sql'
+];
+
+test('Telegram link codes are one-time, private to the Pi session and webhook-secret protected', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-telegram-link'},
+    bindings:{PI_AUTH_ENABLED:'true',PI_NETWORK:'testnet',TELEGRAM_BOT_TOKEN:'test-bot-token',TELEGRAM_WEBHOOK_SECRET:'test-webhook-secret'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const path of migrations) await db.exec(await readFile(new URL('../'+path,import.meta.url),'utf8'));
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
+    const token='telegram-member-session';
+    const hash=createHash('sha256').update(token).digest('hex');
+    await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,'member-1').run();
+    async function api(path,{method='GET',body,headers={}}={}) {
+      return mf.dispatchFetch('https://pi-monitor-test.local'+path,{method,headers:{
+        Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'}),...headers
+      },body:body===undefined?undefined:JSON.stringify(body)});
+    }
+    let response=await api('/api/center/telegram/link-code',{method:'POST'});
+    assert.equal(response.status,201);
+    const code=(await response.json()).code;
+    assert.match(code,/^[A-HJ-NP-Z2-9]{12}$/);
+    response=await api('/api/telegram/webhook',{method:'POST',body:{update_id:1,message:{text:'/start '+code,chat:{id:123456},from:{username:'pi_user'}}}});
+    assert.equal(response.status,401);
+    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:2,message:{text:'/start '+code,chat:{id:123456},from:{username:'pi_user'}}}});
+    assert.equal(response.status,200);
+    response=await api('/api/center/telegram/link-status');
+    const status=await response.json();
+    assert.equal(status.linked,true);
+    assert.equal(status.telegram_username,'pi_user');
+    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:3,message:{text:'/start '+code,chat:{id:999999},from:{username:'attacker'}}}});
+    assert.equal(response.status,200);
+    const linked=await db.prepare('SELECT chat_id FROM pi_telegram_links WHERE uid=?').bind('member-1').first();
+    assert.equal(linked.chat_id,'123456');
+    response=await api('/api/center/telegram/link',{method:'DELETE'});
+    assert.equal(response.status,200);
+    response=await api('/api/center/telegram/link-status');
+    assert.equal((await response.json()).linked,false);
+  } finally { await mf.dispose(); }
+});
+
+test('Telegram outbox is idempotent, escapes template variables, and retries transient failures', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-telegram-outbox'},
+    bindings:{PI_AUTH_ENABLED:'true',TELEGRAM_BOT_TOKEN:'test-bot-token'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const path of migrations) await db.exec(await readFile(new URL('../'+path,import.meta.url),'utf8'));
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id,telegram_username) VALUES('member-1','123456','pi_user')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-1','telegram',1)").run();
+    await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('telegram_enabled','true')").run();
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update','Wallet body','info',?, 'event-1')")
+      .bind(JSON.stringify({wallet_name:'<Wallet & One>',effects_inserted:3})).run();
+    const first=await enqueueTelegramForNotification({DB:db},'event-1');
+    const duplicate=await enqueueTelegramForNotification({DB:db},'event-1');
+    assert.equal(first.queued,1);
+    assert.equal(duplicate.queued,0);
+    let sentBody;
+    const successFetch=async(url,options)=>{
+      sentBody=JSON.parse(options.body);
+      return new Response(JSON.stringify({ok:true,result:{message_id:777}}),{status:200,headers:{'Content-Type':'application/json'}});
+    };
+    const sent=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},successFetch,10);
+    assert.equal(sent.processed,1);
+    assert.equal(sentBody.chat_id,'123456');
+    assert.match(sentBody.text,/Ví: <b>&lt;Wallet &amp; One&gt;<\/b>/);
+    const delivered=await db.prepare("SELECT status,telegram_message_id FROM pi_telegram_outbox WHERE uid='member-1'").first();
+    assert.equal(delivered.status,'sent');
+    assert.equal(delivered.telegram_message_id,'777');
+
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Retry','Retry','info','{}','event-2')").run();
+    await enqueueTelegramForNotification({DB:db},'event-2');
+    const failed=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>new Response(
+      JSON.stringify({ok:false,error_code:429,description:'Too Many Requests',parameters:{retry_after:30}}),
+      {status:429,headers:{'Content-Type':'application/json'}}),10);
+    assert.equal(failed.processed,1);
+    const retry=await db.prepare("SELECT status,attempts,last_error FROM pi_telegram_outbox WHERE uid='member-1' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key='event-2')").first();
+    assert.equal(retry.status,'retry');
+    assert.equal(retry.attempts,1);
+    assert.match(retry.last_error,/Too Many Requests/);
+  } finally { await mf.dispose(); }
+});
