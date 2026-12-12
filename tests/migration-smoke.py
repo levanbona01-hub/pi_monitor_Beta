@@ -7,6 +7,7 @@ MIGRATIONS = [
     "migrations/0001_pi_auth.sql",
     "migrations/0002_rbac_audit.sql",
     "migrations/0003_notification_center.sql",
+    "migrations/0004_wallet_sync_progress.sql",
 ]
 
 def apply_all(db):
@@ -24,7 +25,7 @@ def main():
     required = {
         "wallets", "wallet_accounts", "wallet_tokens", "wallet_claimables",
         "wallet_balance_history", "wallet_history", "wallet_effects",
-        "wallet_sync_state", "wallet_sync_logs", "wallet_history_enrich_state",
+        "wallet_sync_state", "wallet_sync_logs", "wallet_history_enrich_state", "wallet_sync_progress",
         "pi_auth_members", "pi_auth_sessions", "pi_member_wallet_access",
         "pi_auth_permissions", "pi_auth_permission_grants", "pi_auth_audit_log",
         "pi_auth_staff_teams", "pi_auth_staff_team_members",

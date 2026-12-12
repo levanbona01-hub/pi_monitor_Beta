@@ -26,6 +26,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 | Pi authentication | `migrations/0001_pi_auth.sql` |
 | RBAC and audit | `migrations/0002_rbac_audit.sql` |
 | In-app notifications | `migrations/0003_notification_center.sql` |
+| Wallet sync progress | `migrations/0004_wallet_sync_progress.sql` |
 
 ## Documentation
 

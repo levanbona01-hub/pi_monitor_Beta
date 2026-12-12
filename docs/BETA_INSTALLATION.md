@@ -46,6 +46,7 @@ Before applying migrations to an existing database:
    - `migrations/0001_pi_auth.sql`
    - `migrations/0002_rbac_audit.sql`
    - `migrations/0003_notification_center.sql`
+   - `migrations/0004_wallet_sync_progress.sql`
 5. Verify `/api/health` reports the expected tables.
 6. Keep the backup until the first Beta acceptance test succeeds.
 
