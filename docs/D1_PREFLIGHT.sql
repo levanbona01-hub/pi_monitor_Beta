@@ -77,7 +77,8 @@ WITH required(table_name, column_name) AS (
   ('pi_auth_staff_member_assignments','staff_uid'),('pi_auth_staff_member_assignments','member_uid'),('pi_auth_staff_member_assignments','assigned_by_uid'),('pi_auth_staff_member_assignments','created_at'),('pi_auth_staff_member_assignments','expires_at'),
   ('pi_auth_audit_log','id'),('pi_auth_audit_log','actor_uid'),('pi_auth_audit_log','actor_role'),('pi_auth_audit_log','action'),('pi_auth_audit_log','target_type'),('pi_auth_audit_log','target_id'),('pi_auth_audit_log','scope_type'),('pi_auth_audit_log','scope_id'),('pi_auth_audit_log','request_id'),('pi_auth_audit_log','outcome'),('pi_auth_audit_log','reason'),('pi_auth_audit_log','before_json'),('pi_auth_audit_log','after_json'),('pi_auth_audit_log','created_at'),
   ('pi_member_notifications','id'),('pi_member_notifications','uid'),('pi_member_notifications','notification_type'),('pi_member_notifications','title'),('pi_member_notifications','body'),('pi_member_notifications','severity'),('pi_member_notifications','data_json'),('pi_member_notifications','source_key'),('pi_member_notifications','created_at'),('pi_member_notifications','read_at'),
-  ('pi_member_notification_preferences','uid'),('pi_member_notification_preferences','channel'),('pi_member_notification_preferences','enabled'),('pi_member_notification_preferences','updated_at')
+  ('pi_member_notification_preferences','uid'),('pi_member_notification_preferences','channel'),('pi_member_notification_preferences','enabled'),('pi_member_notification_preferences','updated_at'),
+  ('pi_owner_transfer_requests','id'),('pi_owner_transfer_requests','current_owner_uid'),('pi_owner_transfer_requests','target_uid'),('pi_owner_transfer_requests','status'),('pi_owner_transfer_requests','created_at'),('pi_owner_transfer_requests','expires_at'),('pi_owner_transfer_requests','responded_at'),('pi_owner_transfer_requests','accepted_by_uid')
 ),
 actual(table_name, column_name) AS (
   SELECT 'wallets', name FROM pragma_table_info('wallets')
@@ -103,6 +104,7 @@ actual(table_name, column_name) AS (
   UNION ALL SELECT 'pi_auth_audit_log', name FROM pragma_table_info('pi_auth_audit_log')
   UNION ALL SELECT 'pi_member_notifications', name FROM pragma_table_info('pi_member_notifications')
   UNION ALL SELECT 'pi_member_notification_preferences', name FROM pragma_table_info('pi_member_notification_preferences')
+  UNION ALL SELECT 'pi_owner_transfer_requests', name FROM pragma_table_info('pi_owner_transfer_requests')
 ),
 missing AS (
   SELECT r.table_name, r.column_name
@@ -134,7 +136,8 @@ UNION ALL SELECT 'pi_member_wallet_access', COUNT(*) FROM pi_member_wallet_acces
 UNION ALL SELECT 'pi_auth_staff_roles', COUNT(*) FROM pi_auth_staff_roles
 UNION ALL SELECT 'pi_auth_permission_grants', COUNT(*) FROM pi_auth_permission_grants
 UNION ALL SELECT 'pi_auth_audit_log', COUNT(*) FROM pi_auth_audit_log
-UNION ALL SELECT 'pi_member_notifications', COUNT(*) FROM pi_member_notifications;
+UNION ALL SELECT 'pi_member_notifications', COUNT(*) FROM pi_member_notifications
+UNION ALL SELECT 'pi_owner_transfer_requests', COUNT(*) FROM pi_owner_transfer_requests;
 
 -- QUERY 5: Confirm critical indexes exist.
 SELECT name FROM sqlite_master
@@ -158,7 +161,10 @@ WHERE type='index' AND name IN (
   'idx_pi_auth_audit_actor',
   'idx_pi_auth_audit_target',
   'idx_pi_member_notifications_dedupe',
-  'idx_pi_member_notifications_inbox'
+  'idx_pi_member_notifications_inbox',
+  'idx_pi_owner_transfer_one_pending',
+  'idx_pi_owner_transfer_current_owner',
+  'idx_pi_owner_transfer_target'
 )
 ORDER BY name;
 
