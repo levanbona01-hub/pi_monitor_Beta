@@ -33,6 +33,8 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
       for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Accessible Wallet','GTEST-WALLET-1')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('member-1',1)").run();
     const token='telegram-member-session';
     const hash=createHash('sha256').update(token).digest('hex');
     await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,'member-1').run();
@@ -97,12 +99,16 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
       for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Selected Wallet','GTEST-WALLET-1'),('Excluded Wallet','GTEST-WALLET-2')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('member-1',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('member-1','selected')").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallets(uid,wallet_id,enabled) VALUES('member-1',1,1)").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id,telegram_username) VALUES('member-1','123456','pi_user')").run();
     await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-1','telegram',1)").run();
     await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('member-1','wallet.activity',0)").run();
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update','Wallet body','info',?, 'event-1')")
-      .bind(JSON.stringify({wallet_name:'<Wallet & One>',effects_inserted:3})).run();
+      .bind(JSON.stringify({wallet_id:1,wallet_name:'<Wallet & One>',effects_inserted:3})).run();
     const suppressed=await enqueueTelegramForNotification({DB:db},'event-1');
     assert.equal(suppressed.queued,0);
     await db.prepare("UPDATE pi_member_notification_event_preferences SET enabled=1 WHERE uid='member-1' AND event_type='wallet.activity'").run();
@@ -111,8 +117,11 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     assert.equal(first.queued,1);
     assert.equal(duplicate.queued,0);
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update 2','Wallet body 2','info',?, 'event-1b')")
-      .bind(JSON.stringify({wallet_name:'Wallet Two',effects_inserted:1})).run();
-    assert.equal((await enqueueTelegramForNotification({DB:db},'event-1b')).queued,1);
+      .bind(JSON.stringify({wallet_id:2,wallet_name:'Wallet Two',effects_inserted:1})).run();
+    assert.equal((await enqueueTelegramForNotification({DB:db},'event-1b')).queued,0);
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update selected','Wallet body selected','info',?, 'event-1c')")
+      .bind(JSON.stringify({wallet_id:1,wallet_name:'Wallet Selected Two',effects_inserted:1})).run();
+    assert.equal((await enqueueTelegramForNotification({DB:db},'event-1c')).queued,1);
     await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE status='pending'").run();
 
     const preview=previewNotificationTemplate({title_template:'Test title',body_template:'Ví: <b>{{wallet_name}}</b> — {{effects_inserted}}'});
