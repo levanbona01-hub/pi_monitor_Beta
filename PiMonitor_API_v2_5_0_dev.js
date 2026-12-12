@@ -304,7 +304,8 @@ export default {
             COUNT(m.uid) AS staff_count
             FROM pi_auth_staff_teams t LEFT JOIN pi_auth_staff_team_members m ON m.team_id=t.id
             GROUP BY t.id ORDER BY t.id DESC`).all();
-          return json({success:true,teams:rows.results||[]});
+          const canManage=await centerAdminAllowed(actor,'staff.manage');
+          return json({success:true,teams:rows.results||[],permissions:{manage:canManage}});
         }
         const body=await readJson(request), code=String(body.team_code||'').trim().toUpperCase();
         const name=clean(body.team_name,120);
