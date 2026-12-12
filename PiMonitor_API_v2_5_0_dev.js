@@ -8,7 +8,7 @@ import {
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
   listNotificationTemplates, saveNotificationTemplate, activateNotificationTemplate,
   notificationDeliveryReport
-} from './notification-center.js';
+} from './notification-center.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
