@@ -4,7 +4,7 @@ import { Miniflare } from 'miniflare';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { enqueueTelegramForNotification, processTelegramOutbox, previewNotificationTemplate, sendTelegramTemplateTest } from '../notification-center.mjs';
+import { enqueueTelegramForNotification, processTelegramOutbox, previewNotificationTemplate, sendTelegramTemplateTest, createDailyDigests, getDailyReportSnapshots } from '../notification-center.mjs';
 
 const migrations = [
   'migrations/0000_wallet_core.sql',
@@ -141,5 +141,21 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     assert.equal(retry.status,'retry');
     assert.equal(retry.attempts,1);
     assert.match(retry.last_error,/Too Many Requests/);
+
+    await db.prepare(`INSERT INTO pi_member_notification_settings(uid,delivery_mode,batch_minutes,daily_report_hour,timezone,report_format)
+      VALUES('member-1','daily',5,0,'UTC','detailed')`).run();
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Daily event','Daily body','info',?,'event-3')")
+      .bind(JSON.stringify({wallet_name:'Daily Wallet',effects_inserted:4})).run();
+    const digest=await createDailyDigests({DB:db});
+    assert.equal(digest.created,1);
+    const reports=await getDailyReportSnapshots({DB:db},'member-1');
+    assert.equal(reports.length,1);
+    assert.equal(reports[0].total_events,4);
+    assert.equal(reports[0].total_effects,8);
+    const digestSend=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>new Response(
+      JSON.stringify({ok:true,result:{message_id:778}}),{status:200,headers:{'Content-Type':'application/json'}}),10);
+    assert.equal(digestSend.processed,1);
+    const saved=await db.prepare("SELECT delivered_at FROM pi_notification_report_snapshots WHERE uid='member-1'").first();
+    assert.ok(saved.delivered_at);
   } finally { await mf.dispose(); }
 });
