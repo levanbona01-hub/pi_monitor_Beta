@@ -59,7 +59,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 ## Automated validation
 
-The latest feature branch passed 78 JavaScript tests, including an isolated Miniflare D1 integration test, plus the SQLite migration smoke test. Run the suite with Node 22:
+Baseline on `main` passed 78 JavaScript tests before the Owner-transfer change. PR #46 adds new Owner-transfer integration scenarios; its CI must pass before this feature can be called tested. Run the suite with Node 22:
 
 ```sh
 npm install --no-save miniflare@3
