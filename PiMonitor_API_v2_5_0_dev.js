@@ -134,6 +134,13 @@ export default {
             allowed=!!permission&&!!assigned;
           } else allowed=!!permission;
         }
+        if (actor.role==='staff' && !allowed) {
+          const assigned=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_staff_member_assignments a
+            JOIN pi_member_wallet_access x ON x.uid=a.member_uid
+            WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1`)
+            .bind(actor.uid,walletId).first();
+          allowed=!!assigned && await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
+        }
         if (!allowed) return error('Bạn không có quyền đồng bộ ví này.',403);
         const state=await env.DB.prepare('SELECT sync_status FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first();
         if (state?.sync_status==='running') return error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.',409);
@@ -205,7 +212,7 @@ export default {
               AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
               AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(ma.wallet_id AS TEXT)) OR (d.scope_type='member' AND d.scope_id=x.member_uid)))
             LIMIT 1`).bind(actor.uid,walletId,actor.uid,actor.uid).first();
-          allowed = !!link;
+          allowed = !!link || await staffTeamWalletAllowed(actor.uid,'wallets.view',walletId);
         } else {
           const grant = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view'
             AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
@@ -339,7 +346,7 @@ export default {
           await env.DB.prepare('DELETE FROM pi_auth_staff_team_members WHERE team_id=? AND uid=?').bind(teamId,uid).run();
         }
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,after_json)
-          VALUES(?,?,'staff_team.member_'||?,'staff','?','team',?,'success',?)`).bind(actor.uid,actor.role,method==='POST'?'add':'remove',uid,String(teamId),JSON.stringify({uid})).run();
+          VALUES(?,?,'staff_team.member_'||?,'staff',?,'team',?,'success',?)`).bind(actor.uid,actor.role,method==='POST'?'add':'remove',uid,String(teamId),JSON.stringify({uid})).run();
         return json({success:true,message:method==='POST'?'Đã thêm nhân viên vào nhóm.':'Đã xóa nhân viên khỏi nhóm.'});
       }
       if (url.pathname === '/api/center/admin/members' && method === 'GET') {
