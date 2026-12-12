@@ -233,7 +233,7 @@ function modal(title,desc,body,save){$('modalTitle').textContent=title;$('modalD
 async function handleAction(action){try{
  if(action==='telegram-link-code'){
   const r=await req('/api/center/telegram/link-code',{method:'POST'});
-  modal('Mã liên kết Telegram','Mở Telegram và gửi lệnh sau cho Bot của Pi Monitor. Mã chỉ dùng một lần và hết hạn lúc '+r.expires_at,
+  modal('Mã liên kết Telegram',(r.bot_username?'Mở Telegram Bot @'+esc(r.bot_username)+'. ':'Mở Bot Telegram của Pi Monitor. ')+'Gửi lệnh sau. Mã chỉ dùng một lần và hết hạn lúc '+r.expires_at,
    '<div class="field"><label>Lệnh cần gửi trong Telegram</label><code style="display:block;padding:12px;word-break:break-all">/start '+esc(r.code)+'</code></div><p class="hint">Không chia sẻ mã liên kết với bất kỳ ai.</p>',async()=>closeModal());
   return;
  }
