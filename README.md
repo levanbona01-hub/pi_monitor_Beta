@@ -36,7 +36,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 ## Automated validation
 
-The latest feature branch passed 65 JavaScript tests plus the SQLite migration smoke test. Run the suite with Node 22:
+The latest feature branch passed 66 JavaScript tests plus the SQLite migration smoke test. Run the suite with Node 22:
 
 ```sh
 node --experimental-default-type=module --check PiMonitor_API_v2_5_0_dev.js
