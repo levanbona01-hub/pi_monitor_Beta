@@ -886,7 +886,12 @@ export default {
           }
 
           if (transferAction==='accept') {
-            if (actor.uid!==transfer.target_uid) return error('Chỉ đúng tài khoản Pi được chỉ định mới có thể chấp thuận.',403);
+            const body=await readJson(request),accessToken=String(body.access_token||'').trim();
+            if (!accessToken || accessToken.length>4096) return error('Cần xác thực lại bằng Pi trước khi chấp thuận chuyển nhượng.',400);
+            const verified=await verifyPiAccessToken(accessToken);
+            if (!verified) return error('Không xác minh được phiên xác thực Pi mới. Vui lòng đăng nhập Pi lại.',401);
+            if (verified.uid!==actor.uid || actor.uid!==transfer.target_uid)
+              return error('Chỉ đúng tài khoản Pi được chỉ định mới có thể chấp thuận.',403);
             const owner=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE uid=? AND role='owner' AND status='active'").bind(transfer.current_owner_uid).first();
             const recipient=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE uid=? AND status='active' AND role IN ('member','staff','admin')").bind(actor.uid).first();
             if (!owner || !recipient) return error('Owner hiện tại hoặc người nhận không còn đủ điều kiện chuyển nhượng.',409);
