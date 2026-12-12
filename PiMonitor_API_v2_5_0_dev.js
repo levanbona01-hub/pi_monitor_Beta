@@ -731,12 +731,15 @@ export default {
           if (!features||typeof features!=='object'||Array.isArray(features)||JSON.stringify(features).length>8000) return error('Quyền lợi gói phải là object JSON hợp lệ và tối đa 8 KB.',400);
           const after={plan_code:code,plan_name:name,price_amount:price,price_currency:currency,billing_period:period,wallet_limit:walletLimit,node_limit:0,history_limit:historyLimit,is_active:b.is_active===true,is_public:b.is_public===true,sort_order:sortOrder};
           try {
-            const created=await env.DB.prepare(`INSERT INTO plans(plan_code,plan_name,description,price_amount,price_currency,billing_period,wallet_limit,node_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at)
-              VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,CURRENT_TIMESTAMP)`)
-              .bind(code,name,clean(b.description,500),price,currency,period,walletLimit,historyLimit,JSON.stringify(features),after.is_active?1:0,after.is_public?1:0,sortOrder).run();
-            const id=Number(created.meta?.last_row_id||0);
-            await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
-              VALUES(?,?,'plan.create','plan',?,'success',?)`).bind(actor.uid,actor.role,String(id),JSON.stringify(after)).run();
+            const created=await env.DB.batch([
+              env.DB.prepare(`INSERT INTO plans(plan_code,plan_name,description,price_amount,price_currency,billing_period,wallet_limit,node_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at)
+                VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,CURRENT_TIMESTAMP)`)
+                .bind(code,name,clean(b.description,500),price,currency,period,walletLimit,historyLimit,JSON.stringify(features),after.is_active?1:0,after.is_public?1:0,sortOrder),
+              env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+                SELECT ?,?,'plan.create','plan',CAST(last_insert_rowid() AS TEXT),'success',? WHERE (SELECT changes())=1`)
+                .bind(actor.uid,actor.role,JSON.stringify(after))
+            ]);
+            const id=Number(created[0]?.meta?.last_row_id||0);
             return json({success:true,plan_id:id,message:'Đã tạo gói dịch vụ ở trạng thái cấu hình.'},201);
           } catch(e) {
             if (/unique/i.test(String(e.message))) return error('Mã gói đã tồn tại.',409);
@@ -764,10 +767,14 @@ export default {
           const isActive=b.is_active===undefined?Number(old.is_active):b.is_active===true?1:0;
           const isPublic=b.is_public===undefined?Number(old.is_public):b.is_public===true?1:0;
           const after={plan_code:old.plan_code,plan_name:name,price_amount:price,price_currency:currency,billing_period:period,wallet_limit:walletLimit,node_limit:Number(old.node_limit||0),history_limit:historyLimit,is_active:isActive===1,is_public:isPublic===1,sort_order:sortOrder};
-          await env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency=?,billing_period=?,wallet_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-            .bind(name,clean(b.description??old.description,500),price,currency,period,walletLimit,historyLimit,featuresJson,isActive,isPublic,sortOrder,planId).run();
-          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
-            VALUES(?,?,'plan.update','plan',?,'success',?,?)`).bind(actor.uid,actor.role,String(planId),JSON.stringify(old),JSON.stringify(after)).run();
+          const updated=await env.DB.batch([
+            env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency=?,billing_period=?,wallet_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+              .bind(name,clean(b.description??old.description,500),price,currency,period,walletLimit,historyLimit,featuresJson,isActive,isPublic,sortOrder,planId),
+            env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+              SELECT ?,?,'plan.update','plan',?,'success',?,? WHERE (SELECT changes())=1`)
+              .bind(actor.uid,actor.role,String(planId),JSON.stringify(old),JSON.stringify(after))
+          ]);
+          if (Number(updated[0]?.meta?.changes||0)!==1) return error('Gói dịch vụ vừa thay đổi hoặc không còn tồn tại.',409);
           return json({success:true,message:'Đã cập nhật cấu hình gói dịch vụ.'});
         }
         return error('Phương thức không được hỗ trợ cho gói dịch vụ.',405);
