@@ -239,6 +239,21 @@ export default {
         const canManage=await centerAdminAllowed(actor,'wallets.manage');
         return json({success:true,wallets:rows.results||[],can_manage:canManage});
       }
+      const centerWalletStatusMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync-status$/);
+      if (centerWalletStatusMatch && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const walletId=Number(centerWalletStatusMatch[1]);
+        const wallet=await env.DB.prepare('SELECT id FROM wallets WHERE id=?').bind(walletId).first();
+        if (!wallet) return error('Không tìm thấy ví.',404);
+        if (!await centerWalletViewAllowed(actor,walletId)) return error('Bạn không có quyền xem trạng thái đồng bộ của ví này.',403);
+        const [state,progress]=await Promise.all([
+          env.DB.prepare('SELECT sync_status,last_sync_at,last_success_at,last_error,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first(),
+          env.DB.prepare('SELECT progress,stage,message,started_at,updated_at FROM wallet_sync_progress WHERE wallet_id=?').bind(walletId).first()
+        ]);
+        return json({success:true,sync_state:state||null,progress:progress||{progress:0,stage:'idle',message:'Chưa có trạng thái đồng bộ.'}});
+      }
       const centerWalletMatch = url.pathname.match(/^\/api\/center\/wallets\/(\d+)$/);
       if (centerWalletMatch && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
@@ -280,7 +295,7 @@ export default {
         const beforeId=Math.max(0,Math.floor(Number(url.searchParams.get('before_id')||0)));
         const typeFilter=clean(url.searchParams.get('type'),80);
         const assetFilter=clean(url.searchParams.get('asset'),20);
-        const [account,tokens,claimables,history,logs,state] = await Promise.all([
+        const [account,tokens,claimables,history,logs,state,progress] = await Promise.all([
           env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(walletId).all(),
           env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 100').bind(walletId).all(),
@@ -292,14 +307,31 @@ export default {
             ORDER BY time_utc DESC,id DESC LIMIT ?`)
             .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit).all(),
           env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
-          env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first()
+          env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first(),
+          env.DB.prepare('SELECT progress,stage,message,started_at,updated_at FROM wallet_sync_progress WHERE wallet_id=?').bind(walletId).first()
         ]);
         const historyRows=history.results||[];
         const last=historyRows[historyRows.length-1];
         const hasMore=historyRows.length===limit;
         return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],
-          history:historyRows,logs:logs.results||[],sync_state:state||null,history_page:{limit,has_more:hasMore,
+          history:historyRows,logs:logs.results||[],sync_state:state||null,sync_progress:progress||null,history_page:{limit,has_more:hasMore,
             next_cursor:hasMore&&last?{time_utc:last.time_utc,id:last.id}:null}});
+      }
+      async function centerWalletViewAllowed(actor,walletId) {
+        if (actor.role==='owner') return true;
+        if (actor.role==='member') {
+          const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
+          return !!link;
+        }
+        if (actor.role==='staff') {
+          return await staffDirectWalletAllowed(actor.uid,'wallets.view',walletId) ||
+            await staffTeamWalletAllowed(actor.uid,'wallets.view',walletId);
+        }
+        if (actor.role==='admin') {
+          const grant=await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view' AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT))) AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1").bind(actor.uid,walletId,walletId).first();
+          return !!grant;
+        }
+        return false;
       }
       // Staff direct grants can be global, wallet-scoped, or scoped to the assigned Member.
       async function staffDirectWalletAllowed(uid, permission, walletId) {
