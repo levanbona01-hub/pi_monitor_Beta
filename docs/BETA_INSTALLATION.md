@@ -41,15 +41,18 @@ Before applying migrations to an existing database:
 
 1. Take a D1 backup/export.
 2. Inspect the current schema and confirm the wallet tables exist.
-3. Confirm the existing wallet/history tables contain the expected columns used by the Worker.
-4. Apply migrations in order:
+3. Run the read-only queries in `docs/D1_PREFLIGHT.sql` (Query 1 and Query 2) and save the output as the pre-migration baseline.
+4. Confirm Query 1 reports no missing columns. If any required column is missing, stop and reconcile the existing schema before deploying; `CREATE TABLE IF NOT EXISTS` will not retrofit it.
+5. Apply migrations in order:
    - `migrations/0000_wallet_core.sql` (creates missing wallet-core tables; does not alter existing tables)
    - `migrations/0001_pi_auth.sql`
    - `migrations/0002_rbac_audit.sql`
    - `migrations/0003_notification_center.sql`
    - `migrations/0004_wallet_sync_progress.sql`
-5. Verify `/api/health` reports the expected tables.
-6. Keep the backup until the first Beta acceptance test succeeds.
+6. Rerun Query 1 and Query 2 from `docs/D1_PREFLIGHT.sql`; confirm no required columns are missing and existing wallet/history row counts have not decreased.
+7. Run Query 4 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
+8. Verify `/api/health` reports the expected tables.
+9. Keep the backup until the first Beta acceptance test succeeds.
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
@@ -110,7 +113,7 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 
 ## 9. Known release blockers / limitations
 
-- The baseline migration has a SQLite smoke test, but it has not yet been applied to a real Cloudflare D1 database. Existing D1 schemas still require column-by-column preflight.
+- The baseline migration has a SQLite smoke test and a read-only Cloudflare D1 preflight script at `docs/D1_PREFLIGHT.sql`, but it has not yet been applied to a real Cloudflare D1 database. Run the preflight against the user's actual database before applying migrations.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
