@@ -279,6 +279,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(preferences.preferences.find(x => x.channel === 'in_app').enabled, 0);
     assert.equal(preferences.preferences.find(x => x.channel === 'telegram').enabled, 1);
 
+    // Expired sessions are rejected even when the Member account remains active.
+    const expiredSessionHash = createHash('sha256').update('unlinked-integration-token').digest('hex');
+    await db.prepare("UPDATE pi_auth_sessions SET expires_at='2020-01-01T00:00:00.000Z' WHERE session_hash=?")
+      .bind(expiredSessionHash).run();
+    assert.equal((await api('/api/auth/me', { token: unlinkedToken })).status, 401);
+
     // Pending/suspended accounts cannot use an otherwise valid session; Owner controls activation.
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES(? ,?,'member','pending')")
       .bind('pending-1', 'pending-one').run();
