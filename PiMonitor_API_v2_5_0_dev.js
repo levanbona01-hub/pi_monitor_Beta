@@ -530,10 +530,30 @@ export default {
           env.DB.prepare("SELECT uid,role FROM pi_auth_members WHERE uid=? AND status='active'").bind(memberUid).first()
         ]);
         if (!staff || staff.role!=='staff' || !member || member.role!=='member') return error('Nhân viên hoặc thành viên chưa hợp lệ/đang hoạt động.',400);
-        await env.DB.prepare('INSERT OR REPLACE INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid) VALUES(?,?,?)').bind(staffUid,memberUid,actor.uid).run();
+        let expiresAt=null;
+        if (body.expires_at) {
+          const expiry=new Date(body.expires_at);
+          if (!Number.isFinite(expiry.getTime()) || expiry.getTime()<=Date.now()) return error('Thời điểm hết hạn phải là thời gian hợp lệ trong tương lai.',400);
+          expiresAt=expiry.toISOString();
+        }
+        await env.DB.prepare('INSERT OR REPLACE INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid,expires_at) VALUES(?,?,?,?)').bind(staffUid,memberUid,actor.uid,expiresAt).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
-          VALUES(?,?,'staff.assign_member','member',?,'success',?)`).bind(actor.uid,actor.role,memberUid,JSON.stringify({staff_uid:staffUid})).run();
-        return json({success:true,message:'Đã phân công thành viên cho nhân viên.'},201);
+          VALUES(?,?,'staff.assign_member','member',?,'success',?)`).bind(actor.uid,actor.role,memberUid,JSON.stringify({staff_uid:staffUid,expires_at:expiresAt})).run();
+        return json({success:true,message:'Đã phân công thành viên cho nhân viên.',expires_at:expiresAt},201);
+      }
+      const staffAssignmentDeleteMatch=url.pathname.match(/^\/api\/center\/admin\/staff-assignments\/([^/]+)\/([^/]+)$/);
+      if (staffAssignmentDeleteMatch && method==='DELETE') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền gỡ phân công nhân viên.',403);
+        const staffUid=decodeURIComponent(staffAssignmentDeleteMatch[1]),memberUid=decodeURIComponent(staffAssignmentDeleteMatch[2]);
+        const assignment=await env.DB.prepare('SELECT staff_uid,member_uid,expires_at FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?').bind(staffUid,memberUid).first();
+        if (!assignment) return error('Không tìm thấy phân công.',404);
+        await env.DB.prepare('DELETE FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?').bind(staffUid,memberUid).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json)
+          VALUES(?,?,'staff.unassign_member','member',?,'success',?)`).bind(actor.uid,actor.role,memberUid,JSON.stringify({staff_uid:staffUid,expires_at:assignment.expires_at})).run();
+        return json({success:true,message:'Đã gỡ phân công.'});
       }
       if (url.pathname === '/api/center/admin/permission-grants' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
