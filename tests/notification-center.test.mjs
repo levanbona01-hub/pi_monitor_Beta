@@ -28,7 +28,7 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
   try {
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
-      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^\\s*--.*$/gm,'').trim();
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^\s*--.*$/gm,'').trim();
       for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
@@ -74,7 +74,7 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
   try {
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
-      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^\\s*--.*$/gm,'').trim();
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^\s*--.*$/gm,'').trim();
       for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
