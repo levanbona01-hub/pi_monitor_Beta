@@ -50,6 +50,9 @@ def main():
     wallet_id = scalar(db, "SELECT id FROM wallets WHERE address=?", (address,))
     db.execute("INSERT INTO wallet_history(wallet_id,effect_id,asset_amount) VALUES(?,?,?)", (wallet_id, "effect-1", 12.5))
     db.execute("INSERT INTO wallet_sync_state(wallet_id) VALUES(?)", (wallet_id,))
+    # Simulate an existing legacy Telegram queue with an unknown legacy schema.
+    db.execute("CREATE TABLE telegram_queue (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+    db.execute("INSERT INTO telegram_queue(payload) VALUES('legacy-payload-preserved')")
     db.commit()
 
     queries = preflight_queries(db)
@@ -83,6 +86,8 @@ def main():
         "idx_pi_owner_transfer_one_pending_per_owner", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key"
     }
     assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
+    assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
+    assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
