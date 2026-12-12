@@ -9,6 +9,7 @@ on:
       - feature/beta-disable-wallet-hard-delete
       - feature/beta-history-enrichment
       - feature/beta-wallet-baseline-schema
+      - feature/beta-permission-grant-management
   pull_request:
     branches:
       - main
