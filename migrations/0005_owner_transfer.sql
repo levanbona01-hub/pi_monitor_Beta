@@ -15,8 +15,8 @@ CREATE TABLE IF NOT EXISTS pi_owner_transfer_requests (
   FOREIGN KEY (target_uid) REFERENCES pi_auth_members(uid),
   FOREIGN KEY (accepted_by_uid) REFERENCES pi_auth_members(uid)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_pi_owner_transfer_one_pending
-  ON pi_owner_transfer_requests(status) WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pi_owner_transfer_one_pending_per_owner
+  ON pi_owner_transfer_requests(current_owner_uid) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_pi_owner_transfer_current_owner
   ON pi_owner_transfer_requests(current_owner_uid, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pi_owner_transfer_target
