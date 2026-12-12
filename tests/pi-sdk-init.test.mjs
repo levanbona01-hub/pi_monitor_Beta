@@ -59,3 +59,72 @@ test('Pi logout without a bearer token does not update any session', async () =>
   assert.equal(DB.updates, 0);
   assert.equal(DB.revokedHash, null);
 });
+
+class PiLoginD1 {
+  constructor() { this.member = null; this.memberWrites = 0; this.sessionWrites = 0; }
+  prepare(sql) {
+    const db = this;
+    let values = [];
+    return {
+      bind(...args) { values = args; return this; },
+      async run() {
+        if (sql.includes('INSERT INTO pi_auth_members')) {
+          db.member = { uid: values[0], username: values[1], role: 'member', status: 'pending' };
+          db.memberWrites++;
+        }
+        if (sql.includes('INSERT INTO pi_auth_sessions')) db.sessionWrites++;
+        return { success: true, meta: { changes: 1 } };
+      },
+      async first() {
+        if (sql.includes('SELECT uid,username,role,status FROM pi_auth_members')) return db.member;
+        return null;
+      }
+    };
+  }
+}
+
+test('Pi login trusts UID and username only from the Pi Platform verification response', async () => {
+  const originalFetch = globalThis.fetch;
+  const DB = new PiLoginD1();
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), 'https://api.minepi.com/v2/me');
+    assert.equal(options.headers.Authorization, 'Bearer valid-pi-access-token');
+    return new Response(JSON.stringify({ uid: 'verified-pi-uid', username: 'verified-pi-user' }), {
+      status: 200, headers: { 'Content-Type': 'application/json' }
+    });
+  };
+  try {
+    const request = new Request('https://worker.test/api/auth/pi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ access_token: 'valid-pi-access-token', uid: 'attacker-uid', username: 'attacker-name' })
+    });
+    const response = await worker.fetch(request, { PI_AUTH_ENABLED: 'true', DB });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).account_status, 'pending');
+    assert.deepEqual(DB.member, { uid: 'verified-pi-uid', username: 'verified-pi-user', role: 'member', status: 'pending' });
+    assert.equal(DB.memberWrites, 1);
+    assert.equal(DB.sessionWrites, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Pi login rejects an access token that Pi Platform does not verify', async () => {
+  const originalFetch = globalThis.fetch;
+  const DB = new PiLoginD1();
+  globalThis.fetch = async () => new Response('unauthorized', { status: 401 });
+  try {
+    const request = new Request('https://worker.test/api/auth/pi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ access_token: 'invalid-pi-access-token', uid: 'attacker-uid', username: 'attacker-name' })
+    });
+    const response = await worker.fetch(request, { PI_AUTH_ENABLED: 'true', DB });
+    assert.equal(response.status, 401);
+    assert.equal(DB.memberWrites, 0);
+    assert.equal(DB.sessionWrites, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
