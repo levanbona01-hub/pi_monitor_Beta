@@ -14,10 +14,10 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Main multi-center UI: `Nexus_Monitor_Centers_v1.html`.
 - Existing wallet-first UI and detailed wallet interactions: `index.html`.
 - Existing legacy admin UI: `PiMonitor_Admin_Dashboard_v1.html`.
-- Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`.
+- Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`, `0004_wallet_sync_progress.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
 - Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker. Pi SDK initialization is awaited before authentication, and Horizon network selection is controlled by `PI_NETWORK`.
-- Automated coverage includes mocked wallet/RBAC route tests, UI syntax/marker tests, and an in-memory SQLite migration smoke test; it is not live Cloudflare D1 or full browser end-to-end evidence.
+- Automated coverage includes mocked route/unit tests, UI syntax/marker tests, an isolated Miniflare D1 integration scenario that runs the Worker against local D1, and an in-memory SQLite migration smoke test. It is not a live remote Cloudflare D1 test or full browser end-to-end evidence.
 - The multi-center UI still renders unfinished modules as generic "COMING SOON".
 - The current Pi SDK configuration sets `PI_SANDBOX=true`; verify intended environment before release.
 
@@ -26,7 +26,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ### D1 integration validation
 
 - `tests/d1-integration.test.mjs` runs the actual Worker module inside Miniflare with a disposable local D1 database.
-- The test applies migrations 0000–0004, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access, Staff assignment and Member-scoped grants, deny precedence, manual enrichment, Owner grant listing, and legacy hard-delete protection.
+- The test applies migrations 0000–0004, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access, Staff assignment and Member-scoped grants, team-scoped access with member/wallet/team deny and expiry cases, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended account sessions, Owner protection/bootstrap-once behavior, audit access, and legacy hard-delete protection.
 - This is a local D1 integration test using Miniflare's D1 runtime, not a live remote Cloudflare D1 test. Production D1 still requires backup and schema preflight.
 
 ### Database baseline
@@ -36,10 +36,10 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0004 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#27)
+## Implementation status (after PRs #7–#35)
 
 Completed and merged to `main`:
-- Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries.
+- Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries. Partial history scans are capped at 1,000 effects to match bounded Horizon pagination; all-history mode continues in bounded sync runs.
 - Wallet list search, sorting, and 20-item pagination.
 - Wallet detail tabs for account overview, Tokens, claimables, transaction history, and sync logs.
 - History paging and filters by effect type and asset; transaction detail view.
@@ -47,14 +47,15 @@ Completed and merged to `main`:
 - Wallet addresses and transaction identifiers are shortened in the UI and copy the full value when clicked.
 - Root `index.html` now opens the authenticated Nexus Center by default; the previous wallet-first page is preserved as `legacy-wallet-first.html`.
 - Manual history enrichment is available in the authenticated Wallet History tab, oldest-first, bounded to at most 10 records per request, cursor-continuable, and logged per batch.
+- Wallet sync uses an atomic D1 lock, returns HTTP 409 for concurrent runs, and can reclaim a stale lock after 30 minutes.
+- Pi logout revokes the server-side session hash before clearing the local browser session.
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 76 passing tests, including an isolated Miniflare D1 integration test, plus the SQLite migration smoke test. These are not live remote Cloudflare D1 tests or full browser end-to-end evidence.
+- Latest automated suite: 76 passing tests, including the isolated Miniflare D1 integration scenario, plus the SQLite migration smoke test. These are not live remote Cloudflare D1 tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
-- Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
-- Remaining D1-backed gap: a more exhaustive matrix of role, scope, expiry, and deny combinations. History cursor/filter SQL, core Member/Staff/Admin isolation, and concurrent/stale sync-lock behavior already run against Miniflare D1.
+- Remaining D1-backed gap: a more exhaustive route-by-route matrix of role, scope, expiry, and deny combinations. Core Member/Staff/Admin isolation, team scope, cross-scope deny precedence, history cursor/filter SQL, and concurrent/stale sync-lock behavior already run against Miniflare D1.
 - Complete audit of all role/scope/deny/expiry combinations across every Worker route.
 
 ### 1. Wallet Monitor — highest priority
@@ -69,15 +70,16 @@ Still open in the wallet workstream:
 - [x] Acquire an atomic D1 per-wallet lock before manual sync; concurrent requests receive HTTP 409 and stale locks are recoverable after 30 minutes.
 - [x] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
 - [x] Implement explicit Member-to-Wallet assignment and retain scoped Staff access through assigned members/teams; enforce authorization in SQL/API, never only in UI.
-- [ ] Verify all wallet reads and mutations for Owner/Admin/Staff/Member, including allow/deny precedence, scope, expiry, assignment, and team scope.
+- [ ] Finish the route-by-route audit of all wallet reads and mutations for Owner/Admin/Staff/Member, including every allow/deny precedence, scope, expiry, assignment, and team-scope combination. Core D1 scenarios now cover Owner, Admin default-deny, Member isolation, Staff direct assignment, and Staff team access.
 
 ### 2. Identity, account and access foundation
 
-- [ ] Audit Pi login against Pi Platform verification; trust only verified UID/username.
-- [ ] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner.
-- [ ] Complete member activation, suspension, role changes, session expiry/revocation, and logout.
+- [ ] Complete the Pi Platform login audit and negative-token test; the Worker currently trusts only UID/username returned by Pi's verification endpoint.
+- [x] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner. D1 tests cover repeat bootstrap and Owner demotion/suspension denial.
+- [x] Verify pending/active/suspended account session gating and server-side Pi logout revocation.
+- [ ] Verify session expiry and complete the role-change transition matrix.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
-- [ ] Verify member-to-wallet links and staff/team assignments cannot expose another member's data.
+- [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
 - [ ] Remove legacy ADMIN_KEY UI access only after Pi-authenticated Admin flows and regression tests pass.
 
@@ -92,7 +94,7 @@ Still open in the wallet workstream:
 ### 4. Notifications and reports
 
 - [ ] Connect wallet/sync/security domain events to deduplicated in-app notifications.
-- [ ] Verify per-user notification ownership, read/read-all, and preferences.
+- [x] Verify per-user notification ownership, read/read-all, and preferences against Miniflare D1.
 - [ ] Preserve existing Telegram queue and delivery behavior; do not break current workflows.
 - [ ] Add useful wallet and operational reports with permission-checked CSV export.
 - [ ] Verify notification retry, deduplication, and error handling.
@@ -109,7 +111,8 @@ Still open in the wallet workstream:
 
 - [ ] Audit every Worker route for authentication, authorization, input validation, rate limits, CORS, and safe error handling.
 - [x] Add tests for wallet CRUD, history paging/enrichment, duplicate sync locking, core role/scope isolation, grants/denies, and additive migration behavior.
-- [ ] Expand the remaining matrix for notification ownership, account-status transitions, Owner protection, and all role/scope/expiry/deny combinations.
+- [x] Add D1 coverage for notification ownership/read/preferences, account-status transitions, Owner protection/bootstrap-once, team-scope grants/denies/expiry, and wallet history preservation.
+- [ ] Expand the remaining route-by-route matrix for all role/scope/expiry/deny combinations and add full browser end-to-end role scenarios.
 - [x] Add isolated Miniflare D1 integration tests for migrations and Worker wallet/RBAC routes. A live remote Cloudflare D1 preflight is still required before release.
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
