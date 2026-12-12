@@ -101,6 +101,15 @@ test('Adding a staff member to a team requires staff.manage', async () => {
   assert.equal((await callAs('member', ['staff.manage'], options)).status, 403);
 });
 
+test('Staff directory requires staff.view and is not exposed to Staff or Member', async () => {
+  const path = '/api/center/admin/staff-directory';
+  assert.equal((await callAs('owner', [], { path })).status, 200);
+  assert.equal((await callAs('admin', ['staff.view'], { path })).status, 200);
+  assert.equal((await callAs('admin', [], { path })).status, 403);
+  assert.equal((await callAs('staff', ['staff.view'], { path })).status, 403);
+  assert.equal((await callAs('member', ['staff.view'], { path })).status, 403);
+});
+
 test('Nexus Admin Center exposes team management controls', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   for (const marker of ['Quản lý nhóm nhân viên', 'data-team-add', 'data-team-remove', 'data-team-toggle', 'data-team-delete', '/api/center/admin/staff-teams']) {
