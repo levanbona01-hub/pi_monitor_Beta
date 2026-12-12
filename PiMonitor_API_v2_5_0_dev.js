@@ -228,6 +228,28 @@ export default {
         ]);
         return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],history:history.results||[],sync_state:state||null});
       }
+      // Staff-team scoped wallet authorization. Team grants apply only to active staff in that team,
+      // and only to wallets belonging to members assigned to at least one staff member of that team.
+      async function staffTeamWalletAllowed(uid, permission, walletId) {
+        const row = await env.DB.prepare(`SELECT 1 AS ok
+          FROM pi_auth_staff_team_members mine
+          JOIN pi_auth_staff_teams t ON t.id=mine.team_id AND t.is_active=1
+          JOIN pi_auth_staff_team_members peers ON peers.team_id=t.id
+          JOIN pi_auth_staff_member_assignments a ON a.staff_uid=peers.uid
+          JOIN pi_member_wallet_access ma ON ma.uid=a.member_uid
+          JOIN pi_auth_permission_grants g ON g.uid=mine.uid AND g.permission_code=? AND g.scope_type='team'
+            AND g.scope_id=CAST(t.id AS TEXT) AND g.effect='allow'
+            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+          WHERE mine.uid=? AND ma.wallet_id=?
+            AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP)
+            AND NOT EXISTS (
+              SELECT 1 FROM pi_auth_permission_grants d
+              WHERE d.uid=mine.uid AND d.permission_code=? AND d.scope_type='team'
+                AND d.scope_id=CAST(t.id AS TEXT) AND d.effect='deny'
+                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+            ) LIMIT 1`).bind(permission,uid,walletId,permission).first();
+        return !!row;
+      }
       // Pi-session Admin Center APIs. Admin actions require explicit permission grants; Owner is the sole global authority.
       async function centerAdminAllowed(actor, permission) {
         if (actor.role === 'owner') return true;
@@ -241,6 +263,84 @@ export default {
               AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
               AND d.scope_type='global' AND d.scope_id='*') LIMIT 1`).bind(actor.uid,permission).first();
         return !!grant;
+      }
+      // Staff team management. Only Owner or an Admin with the matching global permission may manage teams.
+      if (url.pathname === '/api/center/admin/staff-teams' && (method === 'GET' || method === 'POST')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const permission=method==='GET'?'staff.view':'staff.manage';
+        if (!await centerAdminAllowed(actor,permission)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
+        if (method==='GET') {
+          const rows=await env.DB.prepare(`SELECT t.id,t.team_code,t.team_name,t.is_active,t.created_by_uid,t.created_at,t.updated_at,
+            COUNT(m.uid) AS staff_count
+            FROM pi_auth_staff_teams t LEFT JOIN pi_auth_staff_team_members m ON m.team_id=t.id
+            GROUP BY t.id ORDER BY t.id DESC`).all();
+          return json({success:true,teams:rows.results||[]});
+        }
+        const body=await readJson(request), code=String(body.team_code||'').trim().toUpperCase();
+        const name=clean(body.team_name,120);
+        if (!/^[A-Z0-9_-]{2,40}$/.test(code) || !name) return error('Mã nhóm hoặc tên nhóm không hợp lệ.',400);
+        try {
+          const result=await env.DB.prepare(`INSERT INTO pi_auth_staff_teams(team_code,team_name,is_active,created_by_uid)
+            VALUES(?,?,1,?)`).bind(code,name,actor.uid).run();
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+            VALUES(?,?,'staff_team.create','staff_team',?,'success',?)`).bind(actor.uid,actor.role,String(result.meta.last_row_id),JSON.stringify({team_code:code,team_name:name})).run();
+          return json({success:true,team_id:result.meta.last_row_id,team_code:code,team_name:name},201);
+        } catch(e) { if (String(e.message||e).toLowerCase().includes('unique')) return error('Mã nhóm đã tồn tại.',409); throw e; }
+      }
+      const staffTeamMatch=url.pathname.match(/^\\/api\\/center\\/admin\\/staff-teams\\/(\\d+)$/);
+      if (staffTeamMatch && (method==='PATCH' || method==='DELETE')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
+        const teamId=Number(staffTeamMatch[1]);
+        const current=await env.DB.prepare('SELECT * FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
+        if (!current) return error('Không tìm thấy nhóm nhân viên.',404);
+        if (method==='DELETE') {
+          await env.DB.prepare('DELETE FROM pi_auth_staff_teams WHERE id=?').bind(teamId).run();
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json)
+            VALUES(?,?,'staff_team.delete','staff_team',?,'success',?)`).bind(actor.uid,actor.role,String(teamId),JSON.stringify(current)).run();
+          return json({success:true,message:'Đã xóa nhóm nhân viên.'});
+        }
+        const body=await readJson(request);
+        const name=body.team_name===undefined?current.team_name:clean(body.team_name,120);
+        const active=body.is_active===undefined?Number(current.is_active):(body.is_active?1:0);
+        if (!name || ![0,1].includes(active)) return error('Tên nhóm hoặc trạng thái không hợp lệ.',400);
+        await env.DB.prepare('UPDATE pi_auth_staff_teams SET team_name=?,is_active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,active,teamId).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+          VALUES(?,?,'staff_team.update','staff_team',?,'success',?,?)`).bind(actor.uid,actor.role,String(teamId),JSON.stringify(current),JSON.stringify({team_name:name,is_active:active})).run();
+        return json({success:true,team:{id:teamId,team_name:name,is_active:active}});
+      }
+      const staffTeamMembersMatch=url.pathname.match(/^\\/api\\/center\\/admin\\/staff-teams\\/(\\d+)\\/members$/);
+      if (staffTeamMembersMatch && (method==='GET' || method==='POST' || method==='DELETE')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const permission=method==='GET'?'staff.view':'staff.manage';
+        if (!await centerAdminAllowed(actor,permission)) return error('Bạn không có quyền quản lý thành viên nhóm.',403);
+        const teamId=Number(staffTeamMembersMatch[1]);
+        const team=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
+        if (!team) return error('Không tìm thấy nhóm nhân viên.',404);
+        if (method==='GET') {
+          const rows=await env.DB.prepare(`SELECT m.uid,m.username,m.status,t.created_at AS added_at
+            FROM pi_auth_staff_team_members t JOIN pi_auth_members m ON m.uid=t.uid
+            WHERE t.team_id=? ORDER BY m.username`).bind(teamId).all();
+          return json({success:true,members:rows.results||[]});
+        }
+        const body=await readJson(request), uid=String(body.uid||'').trim();
+        if (!uid || uid.length>200) return error('UID nhân viên không hợp lệ.',400);
+        if (method==='POST') {
+          const staff=await env.DB.prepare(`SELECT uid FROM pi_auth_members WHERE uid=? AND role='staff' AND status='active'`).bind(uid).first();
+          if (!staff) return error('Chỉ thêm được tài khoản nhân viên đang hoạt động.',400);
+          await env.DB.prepare('INSERT OR IGNORE INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(?,?,?)').bind(teamId,uid,actor.uid).run();
+        } else {
+          await env.DB.prepare('DELETE FROM pi_auth_staff_team_members WHERE team_id=? AND uid=?').bind(teamId,uid).run();
+        }
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,after_json)
+          VALUES(?,?,'staff_team.member_'||?,'staff','?','team',?,'success',?)`).bind(actor.uid,actor.role,method==='POST'?'add':'remove',uid,String(teamId),JSON.stringify({uid})).run();
+        return json({success:true,message:method==='POST'?'Đã thêm nhân viên vào nhóm.':'Đã xóa nhân viên khỏi nhóm.'});
       }
       if (url.pathname === '/api/center/admin/members' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
