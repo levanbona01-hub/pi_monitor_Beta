@@ -297,6 +297,25 @@ export default {
           VALUES(?,?,'staff.assign_member','member',?,'success',?)`).bind(actor.uid,actor.role,memberUid,JSON.stringify({staff_uid:staffUid})).run();
         return json({success:true,message:'Đã phân công thành viên cho nhân viên.'},201);
       }
+      if (url.pathname === '/api/center/admin/permission-grants' && method === 'POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (actor.role!=='owner') return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403);
+        const body=await readJson(request), uid=String(body.uid||''), permission=String(body.permission_code||'');
+        const effect=String(body.effect||'allow'), scopeType=String(body.scope_type||'global'), scopeId=String(body.scope_id||'*');
+        if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet','node','ticket'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ.',400);
+        const [target,perm]=await Promise.all([
+          env.DB.prepare('SELECT uid,role FROM pi_auth_members WHERE uid=?').bind(uid).first(),
+          env.DB.prepare('SELECT permission_code FROM pi_auth_permissions WHERE permission_code=?').bind(permission).first()
+        ]);
+        if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
+        const result=await env.DB.prepare(`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason,expires_at)
+          VALUES(?,?,?,?,?,?,?,?)`).bind(uid,permission,effect,scopeType,scopeId,actor.uid,clean(body.reason,500),body.expires_at||null).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,after_json)
+          VALUES(?,'owner','permission.grant','member',?,?,?,'success',?)`).bind(actor.uid,uid,scopeType,scopeId,JSON.stringify({permission,effect})).run();
+        return json({success:true,grant_id:result.meta.last_row_id},201);
+      }
       if (url.pathname === '/api/center/admin/audit' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
