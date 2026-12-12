@@ -93,20 +93,20 @@ Do not share the Owner session or `ADMIN_KEY`.
 - Do not bootstrap an Owner again after the first Owner exists. Do not test this workflow against live D1 until migration 0005 has passed backup and schema preflight.
 
 
-## 6. Wallet history scan limits
+## 7. Wallet history scan limits
 
 - In **partial** mode, the initial scan limit is capped at 1,000 effects per wallet. This matches the Worker’s bounded five-page scan and prevents a larger configured value from being silently only partially fetched.
 - Choose **all history** mode when the goal is to continue scanning the wallet’s full history in bounded sync runs. The Worker fetches history incrementally and preserves previously stored rows.
 - Manual wallet sync uses an atomic D1 lock. A second concurrent request receives HTTP 409; a lock left by a terminated Worker can be reclaimed after 30 minutes.
 - Manual history enrichment is blocked while a wallet sync is actively running.
 
-## 7. Cron / history enrichment
+## 8. Cron / history enrichment
 
 The Worker implements a `scheduled()` handler for bounded history-enrichment work. Configure a Cloudflare Cron Trigger for the Worker after reviewing the expected D1/Horizon request volume. Each invocation processes a bounded batch; the trigger frequency should be chosen based on the size of the monitored wallet set and Cloudflare plan limits.
 
 The Worker also creates/updates the additive `wallet_history_enrich_state` helper table and adds enrichment tracking columns to `wallet_history` when the scheduled enrichment path runs. Back up and inspect the existing schema before enabling Cron for the first time.
 
-## 8. Smoke test before inviting users
+## 9. Smoke test before inviting users
 
 - [ ] `GET /api/health` succeeds and reports expected tables.
 - [ ] Owner can sign in through Pi Browser.
@@ -122,7 +122,7 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - [ ] Wallet disable/enable does not delete history.
 - [ ] Logout revokes the current application session.
 
-## 9. Known release blockers / limitations
+## 10. Known release blockers / limitations
 
 - The baseline migration has a SQLite smoke test and a read-only Cloudflare D1 preflight script at `docs/D1_PREFLIGHT.sql`, but it has not yet been applied to a real Cloudflare D1 database. Run the preflight against the user's actual database before applying migrations.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
