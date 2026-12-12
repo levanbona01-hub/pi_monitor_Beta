@@ -853,7 +853,7 @@ export default {
                 FROM pi_owner_transfer_requests WHERE id=? AND status='expired' AND (SELECT changes())=1`).bind(JSON.stringify(oldRequest),oldRequest.id)
             ]);
           }
-          const pending=await env.DB.prepare("SELECT id FROM pi_owner_transfer_requests WHERE status='pending' LIMIT 1").first();
+          const pending=await env.DB.prepare("SELECT id FROM pi_owner_transfer_requests WHERE current_owner_uid=? AND status='pending' LIMIT 1").bind(actor.uid).first();
           if (pending) return error('Đang có một yêu cầu chuyển nhượng Owner chờ xử lý. Hãy chờ người nhận phản hồi hoặc hủy yêu cầu hiện tại.',409);
           const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
           try {
