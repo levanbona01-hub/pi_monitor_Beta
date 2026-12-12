@@ -11,7 +11,7 @@ on:
       - feature/beta-wallet-baseline-schema
       - feature/beta-permission-grant-management
       - feature/beta-staff-assignment-lifecycle
-      - feature/beta-staff-wallet-scope-hardening
+      - feature/beta-staff-wallet-scope-hardening\n      - feature/beta-permission-scope-ui
   pull_request:
     branches:
       - main
