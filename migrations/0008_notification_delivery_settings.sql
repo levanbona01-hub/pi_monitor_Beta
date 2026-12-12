@@ -36,5 +36,6 @@ INSERT OR IGNORE INTO pi_notification_templates
   (template_key,channel,version,title_template,body_template,variables_json,is_active)
 VALUES
   ('wallet.digest','telegram',1,'Báo cáo Wallet hằng ngày',
-   '📊 Tổng hợp: {{total_events}} sự kiện, {{total_effects}} biến động.\n{{wallet_summary}}',
+   '📊 Tổng hợp: {{total_events}} sự kiện, {{total_effects}} biến động.
+{{wallet_summary}}',
    '["total_events","total_effects","wallet_summary"]',1);
