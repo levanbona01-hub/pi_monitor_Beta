@@ -131,6 +131,13 @@ test('Wallet center exposes create, edit, detail, history, and sync-log controls
   }
 });
 
+test('Root index opens authenticated Nexus Center and legacy UI is preserved', async () => {
+  const root = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const legacy = await readFile(new URL('../legacy-wallet-first.html', import.meta.url), 'utf8');
+  assert.ok(root.includes('Nexus_Monitor_Centers_v1.html'));
+  assert.ok(legacy.includes('wallet'));
+});
+
 test('Nexus inline JavaScript parses without syntax errors', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   const scripts = html.split('<script').slice(1).map(part => part.slice(part.indexOf('>') + 1, part.indexOf('</script>'))).filter(source => source.trim());
