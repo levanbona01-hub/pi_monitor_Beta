@@ -8,6 +8,14 @@ Prepare the first complete, testable Pi Monitor Beta for Owner, Admin, Staff, an
 
 This checklist is an engineering acceptance plan, not a claim that unchecked features are implemented.
 
+## Current handoff status (2026-12-12)
+
+- The wallet-focused Beta candidate is consolidated on `main`; the latest PR sequence through #42 is merged and there are no open pull requests.
+- Latest CI evidence: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. This includes mocked route/unit tests, an isolated Miniflare D1 integration scenario, and the SQLite migration/preflight smoke test.
+- The candidate has **not** been deployed to Cloudflare and no live D1 database has been migrated. Before the first install, take a D1 backup and run the read-only `docs/D1_PREFLIGHT.sql` queries against the target database.
+- After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
+- Node Monitor remains explicitly deferred until the wallet Beta has been installed, tested, and accepted.
+
 ## Confirmed repository baseline
 
 - Worker: `PiMonitor_API_v2_5_0_dev.js`.
@@ -36,7 +44,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0004 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#39)
+## Implementation status (after PRs #7–#41)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries. Partial history scans are capped at 1,000 effects to match bounded Horizon pagination; all-history mode continues in bounded sync runs.
