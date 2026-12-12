@@ -139,7 +139,7 @@ export default {
             JOIN pi_member_wallet_access x ON x.uid=a.member_uid
             WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1`)
             .bind(actor.uid,walletId).first();
-          allowed=!!assigned && await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
+          allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
         }
         if (!allowed) return error('Bạn không có quyền đồng bộ ví này.',403);
         const state=await env.DB.prepare('SELECT sync_status FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first();
@@ -177,6 +177,24 @@ export default {
                 AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
                 AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(w.id AS TEXT)) OR (d.scope_type='member' AND d.scope_id=x.member_uid)))
             ORDER BY w.id DESC`).bind(actor.uid,actor.uid,actor.uid).all();
+          const teamRows=await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
+            FROM pi_auth_staff_team_members mine
+            JOIN pi_auth_staff_teams t ON t.id=mine.team_id AND t.is_active=1
+            JOIN pi_auth_staff_team_members peers ON peers.team_id=t.id
+            JOIN pi_auth_staff_member_assignments x ON x.staff_uid=peers.uid
+            JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
+            JOIN wallets w ON w.id=ma.wallet_id
+            LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
+            JOIN pi_auth_permission_grants g ON g.uid=mine.uid AND g.permission_code='wallets.view' AND g.effect='allow'
+              AND g.scope_type='team' AND g.scope_id=CAST(t.id AS TEXT)
+              AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            WHERE mine.uid=? AND (x.expires_at IS NULL OR x.expires_at>CURRENT_TIMESTAMP)
+              AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=mine.uid
+                AND d.permission_code='wallets.view' AND d.effect='deny' AND d.scope_type='team'
+                AND d.scope_id=CAST(t.id AS TEXT) AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP))
+            ORDER BY w.id DESC`).bind(actor.uid).all();
+          const seen=new Set((rows.results||[]).map(x=>x.id));
+          rows.results=[...(rows.results||[]),...(teamRows.results||[]).filter(x=>!seen.has(x.id))];
         } else {
           rows = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
             FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
