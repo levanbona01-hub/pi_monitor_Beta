@@ -434,14 +434,18 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
   // last_id is retained only as telemetry/backward compatibility, never as a
   // filter. Explicit afterId remains available for manual paginated requests.
   const cursor=automatic?0:Math.max(0,Math.floor(Number(afterId)||0));
+  const newest=priority==='newest';
+  const cursorOperator=newest && cursor>0?'<':'>';
+  const cursorEnabled=cursor>0;
   const rows=await env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history
-    WHERE wallet_id=? AND id>? AND (
+    WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'}) AND (
       COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
       ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
         AND COALESCE(enrich_status,'')<>'address_unavailable')
     ) AND (${ENRICH_RETRY_SQL})
       AND COALESCE(effect_operation_transaction_json,'')<>''
-    ORDER BY id ${priority==='newest'?'DESC':'ASC'} LIMIT ?`).bind(wallet.id,cursor,batchLimit).all();
+    ORDER BY id ${newest?'DESC':'ASC'} LIMIT ?`);
+  const rows=(cursorEnabled?await rows.bind(wallet.id,cursor,batchLimit).all():await rows.bind(wallet.id,batchLimit).all());
   const items=rows.results||[];
   const wrapped=false;
 
