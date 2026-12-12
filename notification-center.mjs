@@ -187,7 +187,13 @@ export async function createDailyDigests(env, now=Date.now()) {
     INNER JOIN pi_member_notification_preferences p ON p.uid=s.uid AND p.channel='telegram' AND p.enabled=1
     INNER JOIN pi_auth_members m ON m.uid=s.uid AND m.status='active'
     INNER JOIN pi_notification_templates t ON t.template_key='wallet.digest' AND t.channel='telegram' AND t.is_active=1
-    WHERE s.delivery_mode='daily'`).all();
+    WHERE s.delivery_mode='daily'
+      AND NOT EXISTS (SELECT 1 FROM pi_member_notification_event_preferences ep
+        WHERE ep.uid=s.uid AND ep.event_type='wallet.activity' AND ep.enabled=0)
+      AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=s.uid),'all')='all'
+        OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=s.uid
+          AND nw.wallet_id IN (SELECT CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER)
+            FROM pi_member_notifications n WHERE n.uid=s.uid AND n.notification_type='wallet.activity') AND nw.enabled=1))`).all();
   let created=0;
   for(const user of users.results||[]){
     const timezone=validTimeZone(user.timezone)?user.timezone:'Asia/Ho_Chi_Minh';
@@ -199,7 +205,11 @@ export async function createDailyDigests(env, now=Date.now()) {
     const previous=await env.DB.prepare('SELECT MAX(last_notification_id) AS last_id FROM pi_notification_report_snapshots WHERE uid=?').bind(user.uid).first();
     const events=await env.DB.prepare(`SELECT id,title,body,data_json,created_at FROM pi_member_notifications
       WHERE uid=? AND notification_type='wallet.activity' AND id>COALESCE(?,0)
-        AND created_at>=datetime('now','-48 hours') ORDER BY id ASC LIMIT 500`).bind(user.uid,previous?.last_id||0).all();
+        AND created_at>=datetime('now','-48 hours')
+        AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=pi_member_notifications.uid),'all')='all'
+          OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=pi_member_notifications.uid
+            AND nw.wallet_id=CAST(json_extract(pi_member_notifications.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
+      ORDER BY id ASC LIMIT 500`).bind(user.uid,previous?.last_id||0).all();
     if(!(events.results||[]).length)continue;
     const wallets=new Map();let totalEffects=0;
     for(const event of events.results){
@@ -256,7 +266,11 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
     INNER JOIN pi_auth_members m ON m.uid=n.uid AND m.status='active'
     INNER JOIN pi_notification_templates t ON t.template_key=n.notification_type AND t.channel='telegram' AND t.is_active=1
     LEFT JOIN pi_member_notification_settings s ON s.uid=n.uid
-    WHERE n.source_key=?`).bind(sourceKey).all();
+    LEFT JOIN pi_member_notification_event_preferences ep ON ep.uid=n.uid AND ep.event_type=n.notification_type
+    WHERE n.source_key=? AND COALESCE(ep.enabled,1)=1
+      AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+        OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
+          AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))`).bind(sourceKey).all();
   let queued=0;
   for(const row of candidates.results||[]){
     let due=sqliteTimestamp();
