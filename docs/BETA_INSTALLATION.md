@@ -1,13 +1,13 @@
 # Nexus Monitor — Wallet Beta Installation
 
-> This guide documents the current repository state. It does not claim that a production Worker or D1 database has been deployed by this development work.
+> The repository candidate `PiMonitor_API_v2_5_0_dev.js` is not yet deployed to the user's Cloudflare Worker. The previously observed Worker is v2.4.4 and does not contain the current Pi Auth/Admin Center routes. Do not use v2.4.4 for Pi login, Bootstrap Owner, or Owner transfer.
 
 ## 1. Components
 
 - Worker source: `PiMonitor_API_v2_5_0_dev.js`
 - Wallet-first authenticated UI: `Nexus_Monitor_Centers_v1.html`
 - Pi Browser SDK: loaded from `https://sdk.minepi.com/pi-sdk.js`
-- Wallet data source: Pi Horizon Mainnet (`https://api.mainnet.minepi.com`)
+- Wallet data source: Pi Horizon selected by Worker `PI_NETWORK` (`testnet` or `mainnet`)
 - Database: Cloudflare D1, Worker binding name `DB`
 - Pi-authenticated login is enabled only when Worker variable `PI_AUTH_ENABLED=true`.
 
@@ -49,6 +49,7 @@ Before applying migrations to an existing database:
    - `migrations/0002_rbac_audit.sql`
    - `migrations/0003_notification_center.sql`
    - `migrations/0004_wallet_sync_progress.sql`
+   - `migrations/0005_owner_transfer.sql` (adds the Owner transfer request table; no existing wallet/member rows are deleted)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
@@ -57,7 +58,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive the wallet-focused baseline and Pi-auth migrations; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0005; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
@@ -82,6 +83,15 @@ A brand-new empty D1 database can receive the wallet-focused baseline and Pi-aut
 9. Assign Staff to Members with an optional expiry. Staff wallet access additionally requires the appropriate `wallets.view` / `wallets.manage` grants and respects deny precedence.
 
 Do not share the Owner session or `ADMIN_KEY`.
+
+## 6. Owner transfer
+
+- Only the currently authenticated Owner can initiate a request, using the recipient's Pi UID.
+- The recipient must already have an active Pi account and must sign in with that same Pi account to accept or reject.
+- Requests expire after 24 hours; only one pending transfer may exist at a time. The current Owner may cancel a pending request.
+- Ownership changes only after recipient acceptance. The D1 transaction demotes the previous Owner to Admin and promotes the recipient to Owner; the database keeps the single-Owner constraint and the action is audited.
+- Do not bootstrap an Owner again after the first Owner exists. Do not test this workflow against live D1 until migration 0005 has passed backup and schema preflight.
+
 
 ## 6. Wallet history scan limits
 
