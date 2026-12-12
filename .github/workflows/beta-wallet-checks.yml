@@ -17,6 +17,7 @@ on:
       - feature/beta-history-pagination-correctness
       - feature/pi-network-environment
       - fix/wallet-sync-progress-start-time
+      - feature/beta-default-entrypoint
   pull_request:
     branches:
       - main
