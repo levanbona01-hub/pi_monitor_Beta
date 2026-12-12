@@ -188,6 +188,7 @@ export async function createDailyDigests(env, now=Date.now()) {
     INNER JOIN pi_auth_members m ON m.uid=s.uid AND m.status='active'
     INNER JOIN pi_notification_templates t ON t.template_key='wallet.digest' AND t.channel='telegram' AND t.is_active=1
     WHERE s.delivery_mode='daily'
+      AND COALESCE((SELECT enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=s.uid AND ep.event_type='wallet.digest'),1)=1
       AND NOT EXISTS (SELECT 1 FROM pi_member_notification_event_preferences ep
         WHERE ep.uid=s.uid AND ep.event_type='wallet.activity' AND ep.enabled=0)
       AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=s.uid),'all')='all'
