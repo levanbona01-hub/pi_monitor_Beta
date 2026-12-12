@@ -21,12 +21,24 @@ class FakeD1 {
         if (sql.includes('FROM pi_auth_permission_grants g')) {
           return db.grants.includes(values[1]) ? { ok: 1 } : null;
         }
+        if (sql.includes('SELECT * FROM wallets WHERE id=?')) {
+          return { id: Number(values[0]), wallet_name: 'Existing Wallet', address: 'G' + 'B'.repeat(55), history_mode: 'partial', history_limit: 400, enabled: 1 };
+        }
         return null;
       },
       async all() { return { results: [] }; },
       async run() { return { success: true, meta: { last_row_id: 73, changes: 1 } }; }
     };
   }
+}
+
+async function updateWallet(role, grants = [], { body, validSession = true, method = 'PATCH' } = {}) {
+  const request = new Request('https://worker.test/api/center/admin/wallets/1', {
+    method,
+    headers: { Authorization: 'Bearer test-session', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  return worker.fetch(request, { PI_AUTH_ENABLED: 'true', DB: new FakeD1(role, grants, validSession) });
 }
 
 async function createWallet(role, grants = [], { body, validSession = true } = {}) {
@@ -64,6 +76,27 @@ test('Admin needs global wallets.manage permission to add a wallet', async () =>
 test('Staff and Member cannot create global wallets', async () => {
   assert.equal((await createWallet('staff', ['wallets.manage'], { body: wallet })).status, 403);
   assert.equal((await createWallet('member', ['wallets.manage'], { body: wallet })).status, 403);
+});
+
+test('Owner can update wallet settings without changing its address', async () => {
+  const response = await updateWallet('owner', [], { body: { wallet_name: 'Renamed Wallet', history_mode: 'all', history_limit: 900, enabled: false } });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).success, true);
+});
+
+test('Wallet address is immutable to protect historical records', async () => {
+  const response = await updateWallet('owner', [], { body: { address: validAddress } });
+  assert.equal(response.status, 400);
+});
+
+test('Admin needs global wallets.manage permission to update a wallet', async () => {
+  assert.equal((await updateWallet('admin', ['wallets.manage'], { body: { wallet_name: 'Admin Update' } })).status, 200);
+  assert.equal((await updateWallet('admin', ['wallets.view'], { body: { wallet_name: 'Denied Update' } })).status, 403);
+});
+
+test('Staff and Member cannot update global wallet settings', async () => {
+  assert.equal((await updateWallet('staff', ['wallets.manage'], { body: { wallet_name: 'Denied' } })).status, 403);
+  assert.equal((await updateWallet('member', ['wallets.manage'], { body: { wallet_name: 'Denied' } })).status, 403);
 });
 
 test('Wallet creation rejects invalid public addresses', async () => {
