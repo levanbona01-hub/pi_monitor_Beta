@@ -204,65 +204,6 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(preservedWallet.address, walletAddress);
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
 
-    // Owner transfer requires a two-party confirmation, expires safely, and preserves exactly one Owner.
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'owner-1' } });
-    assert.equal(response.status, 400);
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'pending-1' } });
-    assert.equal(response.status, 400); // Suspended accounts cannot receive ownership.
-    const targetOwnerToken = await addSession('member-2', 'member-two-owner-transfer-token');
-
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
-    assert.equal(response.status, 201);
-    let transfer = await response.json();
-    const rejectedTransferId = transfer.request.id;
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-1' } });
-    assert.equal(response.status, 409);
-    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/accept', { method: 'POST', token: memberToken });
-    assert.equal(response.status, 403);
-    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/reject', { method: 'POST', token: targetOwnerToken });
-    assert.equal(response.status, 200);
-    assert.equal((await db.prepare('SELECT status FROM pi_owner_transfer_requests WHERE id=?').bind(rejectedTransferId).first()).status, 'rejected');
-
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
-    assert.equal(response.status, 201);
-    transfer = await response.json();
-    const cancelledTransferId = transfer.request.id;
-    response = await api('/api/center/admin/owner-transfer/' + cancelledTransferId + '/cancel', { method: 'POST', token: targetOwnerToken });
-    assert.equal(response.status, 403);
-    response = await api('/api/center/admin/owner-transfer/' + cancelledTransferId + '/cancel', { method: 'POST' });
-    assert.equal(response.status, 200);
-    assert.equal((await db.prepare('SELECT status FROM pi_owner_transfer_requests WHERE id=?').bind(cancelledTransferId).first()).status, 'cancelled');
-
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
-    assert.equal(response.status, 201);
-    transfer = await response.json();
-    const expiredTransferId = transfer.request.id;
-    await db.prepare("UPDATE pi_owner_transfer_requests SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").bind(expiredTransferId).run();
-    response = await api('/api/center/admin/owner-transfer/' + expiredTransferId + '/accept', { method: 'POST', token: targetOwnerToken });
-    assert.equal(response.status, 410);
-    assert.equal((await db.prepare('SELECT role FROM pi_auth_members WHERE uid=?').bind('owner-1').first()).role, 'owner');
-
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
-    assert.equal(response.status, 201);
-    transfer = await response.json();
-    const acceptedTransferId = transfer.request.id;
-    response = await api('/api/center/admin/owner-transfer', { token: targetOwnerToken });
-    assert.equal((await response.json()).requests.some(x => x.id === acceptedTransferId), true);
-    response = await api('/api/center/admin/owner-transfer/' + acceptedTransferId + '/accept', { method: 'POST', token: targetOwnerToken });
-    assert.equal(response.status, 200);
-    const previousOwner = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('owner-1').first();
-    const newOwner = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('member-2').first();
-    assert.equal(previousOwner.role, 'admin');
-    assert.equal(previousOwner.status, 'active');
-    assert.equal(newOwner.role, 'owner');
-    assert.equal(newOwner.status, 'active');
-    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_members WHERE role='owner' AND status='active'").first()).n, 1);
-    assert.equal((await api('/api/center/admin/audit', { token: targetOwnerToken })).status, 200);
-    assert.equal((await api('/api/center/admin/audit', { token: ownerToken })).status, 403);
-    response = await api('/api/center/admin/owner-transfer', { method: 'POST', token: ownerToken, body: { target_uid: 'member-1' } });
-    assert.equal(response.status, 403);
-    const transferAudit = await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE action LIKE 'owner.transfer.%'").first();
-    assert.ok(Number(transferAudit.n) >= 5);
     response = await api('/api/center/admin/wallets/' + walletId, {
       method: 'PATCH', body: { address: 'G' + 'F'.repeat(55) }
     });
@@ -406,6 +347,65 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal((await response.json()).wallets.length, 0);
     assert.equal((await api('/api/center/wallets/' + walletId, { token: memberToken })).status, 403);
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
+    // Owner transfer requires a two-party confirmation, expires safely, and preserves exactly one Owner.
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'owner-1' } });
+    assert.equal(response.status, 400);
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'pending-1' } });
+    assert.equal(response.status, 400); // Suspended accounts cannot receive ownership.
+    const targetOwnerToken = await addSession('member-2', 'member-two-owner-transfer-token');
+
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 201);
+    let transfer = await response.json();
+    const rejectedTransferId = transfer.request.id;
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-1' } });
+    assert.equal(response.status, 409);
+    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/accept', { method: 'POST', token: memberToken });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/reject', { method: 'POST', token: targetOwnerToken });
+    assert.equal(response.status, 200);
+    assert.equal((await db.prepare('SELECT status FROM pi_owner_transfer_requests WHERE id=?').bind(rejectedTransferId).first()).status, 'rejected');
+
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 201);
+    transfer = await response.json();
+    const cancelledTransferId = transfer.request.id;
+    response = await api('/api/center/admin/owner-transfer/' + cancelledTransferId + '/cancel', { method: 'POST', token: targetOwnerToken });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/admin/owner-transfer/' + cancelledTransferId + '/cancel', { method: 'POST' });
+    assert.equal(response.status, 200);
+    assert.equal((await db.prepare('SELECT status FROM pi_owner_transfer_requests WHERE id=?').bind(cancelledTransferId).first()).status, 'cancelled');
+
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 201);
+    transfer = await response.json();
+    const expiredTransferId = transfer.request.id;
+    await db.prepare("UPDATE pi_owner_transfer_requests SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").bind(expiredTransferId).run();
+    response = await api('/api/center/admin/owner-transfer/' + expiredTransferId + '/accept', { method: 'POST', token: targetOwnerToken });
+    assert.equal(response.status, 410);
+    assert.equal((await db.prepare('SELECT role FROM pi_auth_members WHERE uid=?').bind('owner-1').first()).role, 'owner');
+
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 201);
+    transfer = await response.json();
+    const acceptedTransferId = transfer.request.id;
+    response = await api('/api/center/admin/owner-transfer', { token: targetOwnerToken });
+    assert.equal((await response.json()).requests.some(x => x.id === acceptedTransferId), true);
+    response = await api('/api/center/admin/owner-transfer/' + acceptedTransferId + '/accept', { method: 'POST', token: targetOwnerToken });
+    assert.equal(response.status, 200);
+    const previousOwner = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('owner-1').first();
+    const newOwner = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('member-2').first();
+    assert.equal(previousOwner.role, 'admin');
+    assert.equal(previousOwner.status, 'active');
+    assert.equal(newOwner.role, 'owner');
+    assert.equal(newOwner.status, 'active');
+    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_members WHERE role='owner' AND status='active'").first()).n, 1);
+    assert.equal((await api('/api/center/admin/audit', { token: targetOwnerToken })).status, 200);
+    assert.equal((await api('/api/center/admin/audit', { token: ownerToken })).status, 403);
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', token: ownerToken, body: { target_uid: 'member-1' } });
+    assert.equal(response.status, 403);
+    const transferAudit = await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE action LIKE 'owner.transfer.%'").first();
+    assert.ok(Number(transferAudit.n) >= 5);
   } finally {
     await mf.dispose();
   }
