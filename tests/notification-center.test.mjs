@@ -14,7 +14,8 @@ const migrations = [
   'migrations/0004_wallet_sync_progress.sql',
   'migrations/0005_owner_transfer.sql',
   'migrations/0006_plans_settings.sql',
-  'migrations/0007_telegram_delivery.sql'
+  'migrations/0007_telegram_delivery.sql',
+  'migrations/0008_notification_delivery_settings.sql'
 ];
 
 test('Telegram link codes are one-time, private to the Pi session and webhook-secret protected', async () => {
