@@ -77,7 +77,7 @@ export async function unlinkTelegram(env, uid) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM pi_telegram_links WHERE uid=?').bind(uid),
     env.DB.prepare('UPDATE pi_telegram_link_codes SET invalidated_at=CURRENT_TIMESTAMP WHERE uid=? AND consumed_at IS NULL AND invalidated_at IS NULL').bind(uid),
-    env.DB.prepare("UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Telegram link removed by account owner' WHERE uid=? AND status IN ('pending','retry')").bind(uid)
+    env.DB.prepare("UPDATE pi_telegram_outbox SET status='dead',chat_id='',locked_until=NULL,last_error='Telegram link removed by account owner' WHERE uid=? AND status IN ('pending','retry')").bind(uid)
   ]);
   return {success:true};
 }
@@ -153,7 +153,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
     if (Number(claim.meta?.changes||0)!==1) continue;
     processed++;
     const data = (()=>{try{return JSON.parse(row.data_json||'{}')}catch{return {}}})();
-    const message = renderTemplate(row.body_template,data,row);
+    const title = renderTemplate(row.title_template,data,row);\n    const body = renderTemplate(row.body_template,data,row);\n    const message = (title ? '<b>'+title+'</b>\\n' : '') + body;
     try {
       const response = await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
         method:'POST',headers:{'Content-Type':'application/json'},
@@ -166,11 +166,11 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
           .bind(String(payload.result?.message_id||''),row.id).run();
       } else {
         const code=Number(payload.error_code||response.status||0);
-        const retryAfter=Math.max(1,Math.min(3600,Number(payload.parameters?.retry_after)||0));
+        const retryAfterRaw=Number(payload.parameters?.retry_after)||0;
         const attempts=Number(row.attempts||0)+1;
         const permanent=[400,401,403,404].includes(code);
         const dead=permanent||attempts>=8;
-        const delay=retryAfter||Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
+        const delay=retryAfterRaw>0?Math.max(1,Math.min(3600,retryAfterRaw)):Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
         await env.DB.prepare(`UPDATE pi_telegram_outbox SET status=?,next_attempt_at=datetime('now',?),locked_until=NULL,last_error=?
           WHERE id=? AND status='sending'`)
           .bind(dead?'dead':'retry','+'+delay+' seconds',cleanText(payload.description||('Telegram HTTP '+code),500),row.id).run();
