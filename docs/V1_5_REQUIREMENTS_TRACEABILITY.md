@@ -3,7 +3,7 @@
 **Status:** Governing engineering checklist  
 **Baseline:** Pi Monitor — Đặc tả tổng thể v1.5 (2026-12-11)  
 **Repository:** `levanbona01-hub/pi_monitor_Beta`  
-**Last reviewed:** 2026-12-12
+**Last reviewed:** 2026-12-13
 
 This document is the persistent implementation and acceptance checklist for work in this repository. The complete organized master specification is [PI_MONITOR_SPEC_V1_5.md](PI_MONITOR_SPEC_V1_5.md). Use both documents together; the original source file is preserved separately in the user's Library and this organized copy retains the numbered requirements for reference.
 
@@ -64,6 +64,8 @@ Verify the full event-to-delivery workflow:
 - Wallet PI and Token activity events and other in-scope operational/security events.
 - In-app notification ownership, unread/read state, read-all, user preferences.
 - Telegram integration, bot configuration, templates, formatting, routing, delivery result, retries, and error handling as specified.
+- PR #51 (draft, branch `feature/notification-center-telegram`): Telegram one-time Chat ID linking with webhook-secret verification; separate additive outbox (legacy `telegram_queue` untouched); event idempotency; server-only Bot secrets; member channel/event/Wallet-resource preferences; instant, fixed-window batch and timezone-aware daily digest schedules; immutable daily report snapshots; versioned templates with allowlist/escaping, preview, test-send to the signed-in admin's own linked Chat ID, and rollback; bounded grouped sender, retry/backoff, dead-letter and 48-hour stale-queue suppression; delivery reporting and read-only D1 Query 8. Status: `TESTED — NEEDS ACCEPTANCE` on PR #51 (both CI workflows 82/82, 0 failed; migration smoke passes). Not merged, deployed, or applied to live D1.
+- Remaining Notification Center gaps: Push delivery is not implemented; security-alert/system-announcement event producers are not yet wired; real Cloudflare webhook/Cron and Pi Browser end-to-end acceptance remain pending.
 - Deduplication/idempotency so repeated syncs or retries do not send duplicate notifications.
 - Notification history and delivery status/reporting.
 - Keep future channels (for example Push) behind explicit scope/configuration; do not claim them complete unless implemented and tested.
@@ -123,7 +125,7 @@ The repository currently contains a wallet-focused Beta candidate with:
 - Pi Platform authentication, Owner/Admin/Staff/Member RBAC, member-wallet assignments, Staff teams/assignments, grants/denies and audit records.
 - In-app notification center with per-user ownership, read/read-all and preferences.
 - Additive D1 migrations and read-only D1 preflight documentation.
-- 78 passing JavaScript tests reported by the latest CI baseline, including isolated Miniflare D1 integration scenarios and SQLite migration smoke checks.
+- Main baseline and open PRs must be distinguished: PR #51 currently passes 82/82 JavaScript tests in both CI workflows and SQLite migration smoke for migrations 0000–0008; these results apply to the PR branch, not yet to `main` or live Cloudflare D1.
 
 This baseline is **not** proof that every v1.5 requirement is complete. Known outstanding wallet-phase work includes the exhaustive route-by-route authorization matrix, complete end-to-end role scenarios, full browser testing, notification event/delivery/deduplication verification, Admin Configuration completeness, and target Cloudflare D1/Pi Browser acceptance. Check the current completion plan and CI before relying on these statements.
 
