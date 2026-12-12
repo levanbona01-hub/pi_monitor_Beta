@@ -26,6 +26,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 - Member-to-Wallet assignment and scoped Staff assignments/teams.
 - Owner permission grant/revoke manager with allow/deny, scope, expiry, and audit records.
 - In-app notification center and wallet activity notification hooks.
+- Two-party Pi Owner transfer with recipient confirmation, expiry, atomic role change, and audit trail.
 
 ## v1.5 requirements baseline
 
@@ -45,6 +46,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 | RBAC and audit | `migrations/0002_rbac_audit.sql` |
 | In-app notifications | `migrations/0003_notification_center.sql` |
 | Wallet sync progress | `migrations/0004_wallet_sync_progress.sql` |
+| Owner transfer workflow | `migrations/0005_owner_transfer.sql` |
 
 ## Documentation
 
