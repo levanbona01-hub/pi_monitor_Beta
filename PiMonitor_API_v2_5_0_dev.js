@@ -691,6 +691,134 @@ export default {
         const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
         return json({success:true,logs:rows.results||[]});
       }
+            // Owner transfer is a two-party Pi-authenticated workflow. The old Owner becomes Admin.
+      const ownerTransferMatch=url.pathname.match(/^\/api\/center\/admin\/owner-transfer(?:\/(\d+)\/(accept|reject|cancel))?$/);
+      if (ownerTransferMatch) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const transferId=ownerTransferMatch[1]?Number(ownerTransferMatch[1]):null;
+        const transferAction=ownerTransferMatch[2]||'';
+
+        if (!transferId && method==='GET') {
+          const rows=await env.DB.prepare(\`SELECT r.id,r.current_owner_uid,old.username AS current_owner_username,
+            r.target_uid,target.username AS target_username,
+            CASE WHEN r.status='pending' AND r.expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 'expired' ELSE r.status END AS status,
+            r.created_at,r.expires_at,r.responded_at
+            FROM pi_owner_transfer_requests r
+            LEFT JOIN pi_auth_members old ON old.uid=r.current_owner_uid
+            LEFT JOIN pi_auth_members target ON target.uid=r.target_uid
+            WHERE r.current_owner_uid=? OR r.target_uid=?
+            ORDER BY r.id DESC LIMIT 20\`).bind(actor.uid,actor.uid).all();
+          return json({success:true,requests:rows.results||[]});
+        }
+
+        if (!transferId && method==='POST') {
+          if (actor.role!=='owner') return error('Chỉ Owner hiện tại mới được khởi tạo chuyển nhượng.',403);
+          const body=await readJson(request),targetUid=clean(body.target_uid,200);
+          if (!targetUid || targetUid===actor.uid) return error('UID người nhận không hợp lệ.',400);
+          const target=await env.DB.prepare("SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?").bind(targetUid).first();
+          if (!target || target.status!=='active' || target.role==='owner') return error('Người nhận phải có tài khoản Pi đang hoạt động và chưa là Owner.',400);
+
+          const expired=await env.DB.prepare("SELECT id,current_owner_uid,target_uid FROM pi_owner_transfer_requests WHERE status='pending' AND expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')").all();
+          for (const oldRequest of expired.results||[]) {
+            await env.DB.batch([
+              env.DB.prepare("UPDATE pi_owner_transfer_requests SET status='expired',responded_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(oldRequest.id),
+              env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason,after_json)
+                SELECT NULL,'system','owner.transfer.expire','owner_transfer',CAST(id AS TEXT),'success','Transfer request expired',?
+                FROM pi_owner_transfer_requests WHERE id=? AND status='expired' AND (SELECT changes())=1\`).bind(JSON.stringify(oldRequest),oldRequest.id)
+            ]);
+          }
+          const pending=await env.DB.prepare("SELECT id FROM pi_owner_transfer_requests WHERE status='pending' LIMIT 1").first();
+          if (pending) return error('Đang có một yêu cầu chuyển nhượng Owner chờ xử lý. Hãy chờ người nhận phản hồi hoặc hủy yêu cầu hiện tại.',409);
+          const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
+          try {
+            const created=await env.DB.prepare("INSERT INTO pi_owner_transfer_requests(current_owner_uid,target_uid,status,expires_at) VALUES(?,?,'pending',?)")
+              .bind(actor.uid,targetUid,expiresAt).run();
+            const id=Number(created.meta?.last_row_id||0);
+            await env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+              VALUES(?,'owner','owner.transfer.request','owner_transfer',?,'success',?)\`)
+              .bind(actor.uid,String(id),JSON.stringify({target_uid:targetUid,expires_at:expiresAt})).run();
+            return json({success:true,message:'Đã gửi yêu cầu chuyển nhượng. Người nhận cần đăng nhập Pi và chấp thuận trong 24 giờ.',request:{id,target_uid:targetUid,target_username:target.username,status:'pending',expires_at:expiresAt}},201);
+          } catch(e) {
+            if (/unique/i.test(String(e.message))) return error('Đã có một yêu cầu chuyển nhượng Owner đang chờ xử lý.',409);
+            throw e;
+          }
+        }
+
+        if (transferId && method==='POST' && ['accept','reject','cancel'].includes(transferAction)) {
+          const transfer=await env.DB.prepare('SELECT * FROM pi_owner_transfer_requests WHERE id=?').bind(transferId).first();
+          if (!transfer) return error('Không tìm thấy yêu cầu chuyển nhượng.',404);
+          if (transfer.status!=='pending') return error('Yêu cầu chuyển nhượng không còn ở trạng thái chờ xử lý.',409);
+
+          if (transfer.expires_at<=new Date().toISOString()) {
+            await env.DB.batch([
+              env.DB.prepare("UPDATE pi_owner_transfer_requests SET status='expired',responded_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(transferId),
+              env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason,before_json)
+                SELECT NULL,'system','owner.transfer.expire','owner_transfer',CAST(id AS TEXT),'success','Transfer request expired',?
+                FROM pi_owner_transfer_requests WHERE id=? AND status='expired' AND (SELECT changes())=1\`).bind(JSON.stringify({current_owner_uid:transfer.current_owner_uid,target_uid:transfer.target_uid}),transferId)
+            ]);
+            return error('Yêu cầu chuyển nhượng đã hết hạn.',410);
+          }
+
+          if (transferAction==='accept') {
+            if (actor.uid!==transfer.target_uid) return error('Chỉ đúng tài khoản Pi được chỉ định mới có thể chấp thuận.',403);
+            const owner=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE uid=? AND role='owner' AND status='active'").bind(transfer.current_owner_uid).first();
+            const recipient=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE uid=? AND status='active' AND role IN ('member','staff','admin')").bind(actor.uid).first();
+            if (!owner || !recipient) return error('Owner hiện tại hoặc người nhận không còn đủ điều kiện chuyển nhượng.',409);
+            let result;
+            try {
+              result=await env.DB.batch([
+                env.DB.prepare(\`UPDATE pi_auth_members SET role='admin',updated_at=CURRENT_TIMESTAMP
+                  WHERE uid=(SELECT current_owner_uid FROM pi_owner_transfer_requests
+                    WHERE id=? AND target_uid=? AND status='pending'
+                    AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                  AND role='owner' AND status='active'\`).bind(transferId,actor.uid),
+                env.DB.prepare(\`UPDATE pi_auth_members SET role='owner',updated_at=CURRENT_TIMESTAMP
+                  WHERE uid=? AND role IN ('member','staff','admin') AND status='active'
+                    AND (SELECT changes())=1
+                    AND EXISTS (SELECT 1 FROM pi_owner_transfer_requests
+                      WHERE id=? AND target_uid=? AND status='pending'
+                        AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                        AND current_owner_uid IN (SELECT uid FROM pi_auth_members WHERE role='admin' AND status='active'))\`).bind(actor.uid,transferId,actor.uid),
+                env.DB.prepare(\`UPDATE pi_owner_transfer_requests
+                  SET status='accepted',accepted_by_uid=CASE WHEN (SELECT changes())=1 THEN ? ELSE NULL END,responded_at=CURRENT_TIMESTAMP
+                  WHERE id=? AND target_uid=? AND status='pending'
+                    AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    AND current_owner_uid IN (SELECT uid FROM pi_auth_members WHERE role='admin' AND status='active')
+                    AND EXISTS (SELECT 1 FROM pi_auth_members WHERE uid=? AND role='owner' AND status='active')\`).bind(actor.uid,transferId,actor.uid,actor.uid),
+                env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+                  SELECT ?,'owner','owner.transfer.accept','owner_transfer',CAST(id AS TEXT),'success',?,?
+                  FROM pi_owner_transfer_requests WHERE id=? AND status='accepted' AND accepted_by_uid=?\`)
+                  .bind(actor.uid,JSON.stringify({current_owner_uid:transfer.current_owner_uid,target_uid:transfer.target_uid}),
+                    JSON.stringify({new_owner_uid:actor.uid,previous_owner_role:'admin'}),transferId,actor.uid)
+              ]);
+            } catch(e) {
+              if (/constraint|unique/i.test(String(e.message))) return error('Không thể hoàn tất chuyển nhượng an toàn. Không có thay đổi quyền sở hữu nào được lưu.',409);
+              throw e;
+            }
+            if (Number(result[2]?.meta?.changes||0)!==1) return error('Yêu cầu đã được xử lý hoặc trạng thái Owner đã thay đổi. Hãy tải lại.',409);
+            return json({success:true,message:'Chuyển nhượng Owner thành công. Owner cũ đã chuyển thành Admin.',owner:{uid:actor.uid,role:'owner'},previous_owner:{uid:transfer.current_owner_uid,role:'admin'}});
+          }
+
+          if (transferAction==='reject') {
+            if (actor.uid!==transfer.target_uid) return error('Chỉ người nhận được chỉ định mới có thể từ chối yêu cầu.',403);
+          } else {
+            if (actor.uid!==transfer.current_owner_uid || actor.role!=='owner') return error('Chỉ Owner hiện tại mới có thể hủy yêu cầu.',403);
+          }
+          const nextStatus=transferAction==='reject'?'rejected':'cancelled';
+          const auditAction=transferAction==='reject'?'owner.transfer.reject':'owner.transfer.cancel';
+          const result=await env.DB.batch([
+            env.DB.prepare("UPDATE pi_owner_transfer_requests SET status=?,responded_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(nextStatus,transferId),
+            env.DB.prepare(\`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+              SELECT ?,?,?, 'owner_transfer',CAST(id AS TEXT),'success',?,?
+              FROM pi_owner_transfer_requests WHERE id=? AND status=? AND (SELECT changes())=1\`)
+              .bind(actor.uid,actor.role,auditAction,JSON.stringify({status:'pending'}),JSON.stringify({status:nextStatus}),transferId,nextStatus)
+          ]);
+          if (Number(result[0]?.meta?.changes||0)!==1) return error('Yêu cầu đã hết hạn hoặc vừa được xử lý ở phiên khác.',409);
+          return json({success:true,message:nextStatus==='rejected'?'Đã từ chối yêu cầu chuyển nhượng.':'Đã hủy yêu cầu chuyển nhượng.',status:nextStatus});
+        }
+      }
       // Explicit Member-to-Wallet linking. Wallet access is managed independently of wallet/history records.
       const centerMemberWalletMatch=url.pathname.match(/^\/api\/center\/admin\/members\/([^/]+)\/wallets$/);
       if (centerMemberWalletMatch && (method==='GET' || method==='PUT')) {
