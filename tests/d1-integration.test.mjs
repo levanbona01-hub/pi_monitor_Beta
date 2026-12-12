@@ -157,6 +157,30 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     response = await api('/api/center/wallets', { token: adminToken });
     assert.equal((await response.json()).wallets.length, 1);
 
+    // Wallet create/edit must reject duplicates and preserve the original history.
+    const newAddress = 'G' + 'E'.repeat(55);
+    response = await api('/api/center/admin/wallets', {
+      method: 'POST', body: { wallet_name: 'Second Wallet', address: newAddress, history_mode: 'all', history_limit: 200 }
+    });
+    assert.equal(response.status, 201);
+    response = await api('/api/center/admin/wallets', {
+      method: 'POST', body: { wallet_name: 'Duplicate Wallet', address: newAddress, history_mode: 'all', history_limit: 200 }
+    });
+    assert.equal(response.status, 409);
+    response = await api('/api/center/admin/wallets/' + walletId, {
+      method: 'PATCH', body: { wallet_name: 'Renamed Wallet', enabled: false }
+    });
+    assert.equal(response.status, 200);
+    const preservedWallet = await db.prepare('SELECT wallet_name,enabled,address FROM wallets WHERE id=?').bind(walletId).first();
+    assert.equal(preservedWallet.wallet_name, 'Renamed Wallet');
+    assert.equal(preservedWallet.enabled, 0);
+    assert.equal(preservedWallet.address, walletAddress);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
+    response = await api('/api/center/admin/wallets/' + walletId, {
+      method: 'PATCH', body: { address: 'G' + 'F'.repeat(55) }
+    });
+    assert.equal(response.status, 400);
+
     // Owner-only grant directory and legacy hard-delete protection.
     response = await api('/api/center/admin/permission-grants');
     assert.equal(response.status, 200);
