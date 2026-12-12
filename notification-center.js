@@ -21,7 +21,7 @@ function validateTemplate(value) {
   const stripped = body.replace(ALLOWED_TAGS,'');
   if (/[<>]/.test(stripped)) throw new Error('Mẫu chỉ được dùng các thẻ định dạng Telegram được hỗ trợ: b, i, u, s, code, pre.');
   const stack=[];
-  for (const tag of body.match(/<\\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre)>/gi)||[]) {
+  for (const tag of body.match(/<\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre)>/gi)||[]) {
     const name=tag.replace(/[<>/]/g,'').toLowerCase();
     if (tag.startsWith('</')) {
       if (stack.pop()!==name) throw new Error('Thẻ định dạng trong mẫu chưa được đóng đúng.');
