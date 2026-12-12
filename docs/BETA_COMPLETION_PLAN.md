@@ -1,5 +1,7 @@
 # Pi Monitor Beta — Completion Plan
 
+> **v1.5 source of truth:** Follow [V1_5_REQUIREMENTS_TRACEABILITY.md](V1_5_REQUIREMENTS_TRACEABILITY.md) before every feature, PR, milestone and acceptance review. The user's explicit decision defers all Node work in v1.5 sections 37 and 38 to a later phase; these sections are not Wallet Beta blockers.
+
 ## Goal and release scope
 
 Prepare the first complete, testable Pi Monitor Beta for Owner, Admin, Staff, and Member, with wallet management as the primary product capability.
@@ -97,7 +99,7 @@ Still open in the wallet workstream:
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
-- [ ] Complete system settings, plans, notification templates, and server registry only where they support the wallet-focused Beta; do not present an unimplemented server registry as Node monitoring.
+- [ ] Complete system settings, plans/packages, notification templates, sync configuration, feature flags, and configuration change history required by v1.5. Node server registry is deferred with sections 37/38 and is not part of Wallet Beta.
 
 ### 4. Notifications and reports
 
@@ -130,18 +132,9 @@ Still open in the wallet workstream:
 - [ ] Do not deploy production Worker or mutate live infrastructure without explicit release authorization.
 - [ ] Run the first wallet-focused Beta acceptance session and record findings before declaring the product complete.
 
-## Deferred after successful wallet Beta
+## Deferred after successful wallet Beta — v1.5 sections 37 and 38
 
-The following work starts only after the user evaluates and accepts the wallet-focused Beta:
-
-- Node data model and additive migration.
-- Secure Node registration and credential rotation/revocation (credential hashes only).
-- Authenticated heartbeat ingestion and last-seen tracking.
-- Health/status evaluation and stale/offline thresholds.
-- Scoped Node list/detail/history APIs and `nodes.view` / `nodes.manage`.
-- Admin/Staff/Member Node UI.
-- Lightweight Node Agent contract and deployment instructions.
-- Replay, invalid credential, stale heartbeat, revoked Node, and cross-scope tests.
+By explicit user decision, all requirements related to Pi Node monitoring and Node architecture in v1.5 sections 37 and 38 are deferred to a later phase. They are not part of current Beta scope or its acceptance blockers. This includes Node data model/migrations, registration, credentials, heartbeat, health/status, Node APIs/UI/permissions, Node Agent, multi-server Node ownership/lease/fencing/checkpoint handoff, primary/standby Node sources, automatic failover/failback, reconciliation and Node-specific tests. Do not begin this work until the user authorizes the Node phase.
 
 ## Data safety rules
 
