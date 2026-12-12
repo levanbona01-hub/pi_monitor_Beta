@@ -13,7 +13,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ## Current handoff status (2026-12-12)
 
 - The `main` baseline now includes PR #46 (secure Pi Owner transfer), merged on 2026-12-12. Automated tests pass, but live Cloudflare deployment and Owner-transfer acceptance remain pending.
-- Latest baseline CI evidence on `main`: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. PR #46's latest CI passed both workflows (Beta wallet run #144 and RBAC run #110): 79/79 JavaScript tests, Owner-transfer D1 integration scenarios, and migration smoke test for migrations 0000–0006.
+- Latest baseline CI evidence on `main`: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. PR #46 passed Beta Wallet/RBAC. PR #47's latest CI passed both workflows (Beta Wallet run #147 and RBAC run #113): 80/80 JavaScript tests, plans/settings and Owner-transfer D1 integration scenarios, and migration smoke test for migrations 0000–0006.
 - The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
 - The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
 - After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
@@ -101,7 +101,7 @@ Still open in the wallet workstream:
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
-- [ ] **Plans & system settings — IN PROGRESS:** Pi-authenticated API, permission checks, non-secret settings, plan catalog, member read-only catalog, and audit are implemented in PR #47; CI and live acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
+- [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings, plan catalog, member read-only catalog, and audit are implemented in PR #47; both CI workflows and migration smoke passed. Live D1/Pi Browser acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
 
 ### 4. Notifications and reports
 
