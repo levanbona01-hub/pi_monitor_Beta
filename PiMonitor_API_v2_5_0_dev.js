@@ -300,7 +300,7 @@ export default {
           env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(walletId).all(),
           env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 100').bind(walletId).all(),
-          env.DB.prepare(`SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
+          env.DB.prepare(`SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
             FROM wallet_history WHERE wallet_id=?
               AND (?='' OR change_type=? OR effect_type=?)
               AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))

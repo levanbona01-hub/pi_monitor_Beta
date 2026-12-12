@@ -105,6 +105,6 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 
 - The baseline migration has a SQLite smoke test, but it has not yet been applied to a real Cloudflare D1 database. Existing D1 schemas still require column-by-column preflight.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
-- The legacy `ADMIN_KEY` wallet DELETE route still exists for transition compatibility, although the new Wallet UI does not expose hard-delete. Disable/remove that route before general Beta release.
+- The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - The current route tests use mocked D1. The migration smoke test uses SQLite and verifies idempotence/data preservation; neither is a live Cloudflare D1 integration test or full browser end-to-end test.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.

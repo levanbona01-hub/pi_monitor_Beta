@@ -138,6 +138,14 @@ test('Root index opens authenticated Nexus Center and legacy UI is preserved', a
   assert.ok(legacy.includes('wallet'));
 });
 
+test('Wallet detail includes Effect ID and wallet table markup has balanced cell boundaries', async () => {
+  const api = await readFile(new URL('../PiMonitor_API_v2_5_0_dev.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  assert.ok(api.includes('tx_hash,effect_id,asset_type'), 'Wallet history API must return Effect ID for transaction details');
+  assert.ok(html.includes('Effect ID: '), 'Transaction detail should show the Effect ID field');
+  assert.ok(!html.includes('</td></td><td>'), 'Wallet list must not contain a duplicate table-cell closing tag');
+});
+
 test('Nexus inline JavaScript parses without syntax errors', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   const scripts = html.split('<script').slice(1).map(part => part.slice(part.indexOf('>') + 1, part.indexOf('</script>'))).filter(source => source.trim());
