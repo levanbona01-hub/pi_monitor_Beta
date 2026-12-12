@@ -94,14 +94,16 @@ export async function handleTelegramWebhook(request, env) {
       AND expires_at>CURRENT_TIMESTAMP AND attempts<5 ORDER BY id DESC LIMIT 1`).bind(codeHash).first();
   if (!code) return json({ok:true});
   try {
-    await env.DB.prepare(`INSERT INTO pi_telegram_links(uid,chat_id,telegram_username,linked_at,updated_at)
-      VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-      ON CONFLICT(uid) DO UPDATE SET chat_id=excluded.chat_id,telegram_username=excluded.telegram_username,
-        linked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP`)
-      .bind(code.uid,String(chatId),cleanText(message?.from?.username,64)).run();
-    const consumed = await env.DB.prepare(`UPDATE pi_telegram_link_codes SET consumed_at=CURRENT_TIMESTAMP
-      WHERE id=? AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at>CURRENT_TIMESTAMP AND attempts<5`).bind(code.id).run();
-    if (Number(consumed.meta?.changes||0)!==1) return json({ok:true});
+    const results=await env.DB.batch([
+      env.DB.prepare(`UPDATE pi_telegram_link_codes SET consumed_at=CURRENT_TIMESTAMP
+        WHERE id=? AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at>CURRENT_TIMESTAMP AND attempts<5`).bind(code.id),
+      env.DB.prepare(`INSERT INTO pi_telegram_links(uid,chat_id,telegram_username,linked_at,updated_at)
+        SELECT ?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP WHERE changes()=1
+        ON CONFLICT(uid) DO UPDATE SET chat_id=excluded.chat_id,telegram_username=excluded.telegram_username,
+          linked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP`)
+        .bind(code.uid,String(chatId),cleanText(message?.from?.username,64))
+    ]);
+    if (Number(results[0]?.meta?.changes||0)!==1) return json({ok:true});
   } catch (error) {
     await env.DB.prepare('UPDATE pi_telegram_link_codes SET attempts=MIN(5,attempts+1) WHERE id=? AND consumed_at IS NULL').bind(code.id).run();
     console.warn('[PiMonitor Telegram] link attempt rejected',String(error?.message||error).slice(0,160));
