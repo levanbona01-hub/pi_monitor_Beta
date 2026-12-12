@@ -12,9 +12,9 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 ## Current handoff status (2026-12-12)
 
-- The wallet-focused Beta candidate is consolidated on `main`; the latest PR sequence through #42 is merged and there are no open pull requests.
-- Latest CI evidence: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. This includes mocked route/unit tests, an isolated Miniflare D1 integration scenario, and the SQLite migration/preflight smoke test.
-- The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight.
+- The `main` baseline is consolidated through PR #42. PR #46 contains the Owner-transfer implementation and is under review; it is not merged yet.
+- Latest baseline CI evidence on `main`: 78/78 JavaScript tests pass in both Beta Wallet and RBAC workflows. PR #46 has also passed both workflows (Beta wallet run #140 and RBAC run #106), including the Owner-transfer D1 integration scenarios and migration smoke test for migrations 0000–0005.
+- The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
 - The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
 - After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
 - Node Monitor remains explicitly deferred until the wallet Beta has been installed, tested, and accepted.
@@ -89,7 +89,7 @@ Still open in the wallet workstream:
 - [x] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner. D1 tests cover repeat bootstrap and Owner demotion/suspension denial.
 - [x] Verify pending/active/suspended account session gating, session expiry, and server-side Pi logout revocation.
 - [ ] Complete the role-change transition matrix.
-- [ ] **Owner transfer — IN PROGRESS:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail; pending CI and target-environment acceptance.
+- [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. Both GitHub workflows and Miniflare/SQLite tests passed; live Cloudflare D1/Pi Browser acceptance remains pending.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
