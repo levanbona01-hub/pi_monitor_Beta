@@ -69,6 +69,10 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     assert.equal(memberPrefs.wallet_scope,'all');
     response=await api('/api/center/notification-preferences',{method:'PATCH',body:{event_preferences:{'wallet.activity':false}}});
     assert.equal(response.status,200);
+    response=await api('/api/center/notification-preferences',{method:'PATCH',body:{wallet_scope:'selected',wallet_ids:[1]}});
+    assert.equal(response.status,200);
+    const selectedPrefs=await response.json();
+    assert.deepEqual(selectedPrefs.wallet_ids,[1]);
     response=await api('/api/center/notification-preferences',{method:'PATCH',body:{wallet_scope:'selected',wallet_ids:[999]}});
     assert.equal(response.status,403);
     response=await api('/api/center/admin/notification-templates');
