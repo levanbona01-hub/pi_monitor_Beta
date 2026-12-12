@@ -58,7 +58,7 @@ export async function createTelegramLinkCode(env, uid) {
   if (Number(rate?.total||0) >= 3) return {error:'Bạn đã yêu cầu quá nhiều mã. Vui lòng thử lại sau 10 phút.',status:429};
   const code = randomCode();
   const codeHash = await sha256(code);
-  const expiresAt = new Date(Date.now()+10*60*1000).toISOString();
+  const expiresAt = new Date(Date.now()+10*60*1000).toISOString().slice(0,19).replace('T',' ');
   await env.DB.prepare('UPDATE pi_telegram_link_codes SET invalidated_at=CURRENT_TIMESTAMP WHERE uid=? AND consumed_at IS NULL AND invalidated_at IS NULL').bind(uid).run();
   await env.DB.prepare('INSERT INTO pi_telegram_link_codes(uid,code_hash,expires_at) VALUES(?,?,?)').bind(uid,codeHash,expiresAt).run();
   return {code,expires_at:expiresAt};
@@ -73,8 +73,11 @@ export async function getTelegramLinkStatus(env, uid) {
 }
 
 export async function unlinkTelegram(env, uid) {
-  await env.DB.prepare('DELETE FROM pi_telegram_links WHERE uid=?').bind(uid).run();
-  await env.DB.prepare('UPDATE pi_telegram_link_codes SET invalidated_at=CURRENT_TIMESTAMP WHERE uid=? AND consumed_at IS NULL AND invalidated_at IS NULL').bind(uid).run();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM pi_telegram_links WHERE uid=?').bind(uid),
+    env.DB.prepare('UPDATE pi_telegram_link_codes SET invalidated_at=CURRENT_TIMESTAMP WHERE uid=? AND consumed_at IS NULL AND invalidated_at IS NULL').bind(uid),
+    env.DB.prepare("UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Telegram link removed by account owner' WHERE uid=? AND status IN ('pending','retry')").bind(uid)
+  ]);
   return {success:true};
 }
 
