@@ -535,6 +535,31 @@ export default {
           VALUES(?,?,'staff.assign_member','member',?,'success',?)`).bind(actor.uid,actor.role,memberUid,JSON.stringify({staff_uid:staffUid})).run();
         return json({success:true,message:'Đã phân công thành viên cho nhân viên.'},201);
       }
+      if (url.pathname === '/api/center/admin/permission-grants' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (actor.role!=='owner') return error('Chỉ Owner được xem danh sách quyền quản trị.',403);
+        const [grants,permissions]=await Promise.all([
+          env.DB.prepare("SELECT g.id,g.uid,m.username,m.role,g.permission_code,p.description,g.effect,g.scope_type,g.scope_id,g.reason,g.created_at,g.expires_at FROM pi_auth_permission_grants g JOIN pi_auth_members m ON m.uid=g.uid LEFT JOIN pi_auth_permissions p ON p.permission_code=g.permission_code ORDER BY g.created_at DESC,g.id DESC LIMIT 500").all(),
+          env.DB.prepare('SELECT permission_code,resource,action,description FROM pi_auth_permissions ORDER BY resource,action').all()
+        ]);
+        return json({success:true,grants:grants.results||[],permissions:permissions.results||[]});
+      }
+      const permissionGrantDeleteMatch=url.pathname.match(/^\/api\/center\/admin\/permission-grants\/(\d+)$/);
+      if (permissionGrantDeleteMatch && method==='DELETE') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (actor.role!=='owner') return error('Chỉ Owner được thu hồi quyền quản trị.',403);
+        const grantId=Number(permissionGrantDeleteMatch[1]);
+        const grant=await env.DB.prepare('SELECT id,uid,permission_code,effect,scope_type,scope_id FROM pi_auth_permission_grants WHERE id=?').bind(grantId).first();
+        if (!grant) return error('Không tìm thấy quyền cần thu hồi.',404);
+        await env.DB.prepare('DELETE FROM pi_auth_permission_grants WHERE id=?').bind(grantId).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,before_json) VALUES(?,'owner','permission.revoke','member',?,?,?,'success',?)")
+          .bind(actor.uid,grant.uid,grant.scope_type,grant.scope_id,JSON.stringify({permission:grant.permission_code,effect:grant.effect,grant_id:grantId})).run();
+        return json({success:true,message:'Đã thu hồi quyền.',grant_id:grantId});
+      }
       if (url.pathname === '/api/center/admin/permission-grants' && method === 'POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
@@ -548,13 +573,30 @@ export default {
           env.DB.prepare('SELECT permission_code FROM pi_auth_permissions WHERE permission_code=?').bind(permission).first()
         ]);
         if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
+        if (scopeType==='global' && scopeId!=='*') return error('Quyền toàn cục phải dùng scope_id là *.',400);
         if (scopeType==='team') {
           if (target.role!=='staff' || !/^\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
           const teamScope=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(Number(scopeId)).first();
           if (!teamScope) return error('Không tìm thấy nhóm được cấp quyền.',404);
+        } else if (scopeType==='member') {
+          const memberScope=await env.DB.prepare("SELECT uid FROM pi_auth_members WHERE uid=? AND role='member'").bind(scopeId).first();
+          if (!memberScope) return error('Phạm vi Member không hợp lệ.',404);
+        } else if (scopeType==='wallet') {
+          if (!/^\d+$/.test(scopeId)) return error('Phạm vi Wallet phải là ID số.',400);
+          const walletScope=await env.DB.prepare('SELECT id FROM wallets WHERE id=?').bind(Number(scopeId)).first();
+          if (!walletScope) return error('Không tìm thấy Wallet trong phạm vi cấp quyền.',404);
         }
+        let expiresAt=null;
+        if (body.expires_at) {
+          const expiry=new Date(body.expires_at);
+          if (!Number.isFinite(expiry.getTime()) || expiry.getTime()<=Date.now()) return error('Thời điểm hết hạn phải là thời gian hợp lệ trong tương lai.',400);
+          expiresAt=expiry.toISOString();
+        }
+        const duplicate=await env.DB.prepare("SELECT id FROM pi_auth_permission_grants WHERE uid=? AND permission_code=? AND effect=? AND scope_type=? AND scope_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP) LIMIT 1")
+          .bind(uid,permission,effect,scopeType,scopeId).first();
+        if (duplicate) return error('Quyền cùng phạm vi và hiệu lực đã tồn tại.',409);
         const result=await env.DB.prepare(`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason,expires_at)
-          VALUES(?,?,?,?,?,?,?,?)`).bind(uid,permission,effect,scopeType,scopeId,actor.uid,clean(body.reason,500),body.expires_at||null).run();
+          VALUES(?,?,?,?,?,?,?,?)`).bind(uid,permission,effect,scopeType,scopeId,actor.uid,clean(body.reason,500),expiresAt).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,after_json)
           VALUES(?,'owner','permission.grant','member',?,?,?,'success',?)`).bind(actor.uid,uid,scopeType,scopeId,JSON.stringify({permission,effect})).run();
         return json({success:true,grant_id:result.meta.last_row_id},201);
