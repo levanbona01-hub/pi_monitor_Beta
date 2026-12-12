@@ -21,6 +21,7 @@ on:
       - fix/pi-sdk-init-await
       - test/miniflare-d1-integration
       - feature/beta-sync-page-progress
+      - feature/beta-final-integration
       - test/d1-wallet-crud-preservation
   pull_request:
     branches:
