@@ -74,7 +74,7 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id,telegram_username) VALUES('member-1','123456','pi_user')").run();
     await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-1','telegram',1)").run();
-    await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('telegram_enabled','true')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Wallet update','Wallet body','info',?, 'event-1')")
       .bind(JSON.stringify({wallet_name:'<Wallet & One>',effects_inserted:3})).run();
     const first=await enqueueTelegramForNotification({DB:db},'event-1');
