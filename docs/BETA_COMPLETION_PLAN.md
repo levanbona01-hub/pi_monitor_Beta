@@ -101,7 +101,7 @@ Still open in the wallet workstream:
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
-- [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings, plan catalog, member read-only catalog, and audit are implemented in PR #47; both CI workflows and migration smoke passed. Live D1/Pi Browser acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
+- [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit are implemented in PR #47; runtime application of maintenance/sync/history/Telegram settings remains pending; both CI workflows and migration smoke passed. Live D1/Pi Browser acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
 
 ### 4. Notifications and reports
 
