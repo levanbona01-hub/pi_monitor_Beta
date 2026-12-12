@@ -1108,7 +1108,7 @@ async function setWalletSyncProgress(env,walletId,progress,stage,message) {
   const value=Math.max(0,Math.min(100,Math.floor(Number(progress)||0)));
   await env.DB.prepare(`INSERT INTO wallet_sync_progress(wallet_id,progress,stage,message,started_at,updated_at)
     VALUES(?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-    ON CONFLICT(wallet_id) DO UPDATE SET progress=excluded.progress,stage=excluded.stage,message=excluded.message,updated_at=CURRENT_TIMESTAMP`)
+    ON CONFLICT(wallet_id) DO UPDATE SET progress=excluded.progress,stage=excluded.stage,message=excluded.message,started_at=CASE WHEN excluded.stage='starting' THEN CURRENT_TIMESTAMP ELSE wallet_sync_progress.started_at END,updated_at=CURRENT_TIMESTAMP`)
     .bind(walletId,value,String(stage||''),String(message||'')).run();
 }
 async function syncWallet(env,wallet) {

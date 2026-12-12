@@ -16,6 +16,7 @@ on:
       - feature/beta-live-sync-progress
       - feature/beta-history-pagination-correctness
       - feature/pi-network-environment
+      - fix/wallet-sync-progress-start-time
   pull_request:
     branches:
       - main
