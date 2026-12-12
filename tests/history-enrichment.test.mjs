@@ -22,7 +22,7 @@ class FakeD1 {
       async first() {
         if (sql.includes('FROM pi_auth_sessions')) return { uid: 'uid-' + db.role, username: db.role, role: db.role, status: 'active' };
         if (sql.includes('SELECT * FROM wallets WHERE id=?')) return { id: 9, wallet_name: 'History Wallet', address: 'G' + 'A'.repeat(55), enabled: 1, history_mode: 'all', history_limit: 400 };
-        if (sql.includes('SELECT sync_status FROM wallet_sync_state')) return { sync_status: db.syncStatus };
+        if (sql.includes('SELECT sync_status') && sql.includes('FROM wallet_sync_state')) return { sync_status: db.syncStatus, stale: 0 };
         if (sql.includes('FROM pi_member_wallet_access')) return db.linked ? { ok: 1 } : null;
         if (sql.includes('FROM pi_auth_permission_grants g')) {
           const allowed=db.grants.includes('wallets.manage')||db.grants.includes('wallets.manage:member:member-1');
