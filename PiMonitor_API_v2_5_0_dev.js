@@ -128,6 +128,7 @@ export default {
             .bind(actor.uid,walletId,walletId).first();
           if (actor.role==='staff') {
             const assigned=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_staff_member_assignments a
+              JOIN pi_auth_members mb ON mb.uid=a.member_uid AND mb.role='member' AND mb.status='active'
               JOIN pi_member_wallet_access x ON x.uid=a.member_uid
               WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1`)
               .bind(actor.uid,walletId).first();
