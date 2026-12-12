@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../PiMonitor_API_v2_5_0_dev.js';
+import { readFile } from 'node:fs/promises';
+
+class FakeD1 {
+  constructor(role, grants = [], validSession = true) {
+    this.role = role;
+    this.grants = grants;
+    this.validSession = validSession;
+  }
+  prepare(sql) {
+    const db = this;
+    let values = [];
+    return {
+      bind(...args) { values = args; return this; },
+      async first() {
+        if (sql.includes('FROM pi_auth_sessions')) {
+          return db.validSession ? { uid: 'uid-' + db.role, username: db.role, role: db.role, status: 'active' } : null;
+        }
+        if (sql.includes('FROM pi_auth_permission_grants g')) {
+          return db.grants.includes(values[1]) ? { ok: 1 } : null;
+        }
+        return null;
+      },
+      async all() { return { results: [] }; },
+      async run() { return { success: true, meta: { last_row_id: 73, changes: 1 } }; }
+    };
+  }
+}
+
+async function createWallet(role, grants = [], { body, validSession = true } = {}) {
+  const request = new Request('https://worker.test/api/center/admin/wallets', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer test-session',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+  return worker.fetch(request, {
+    PI_AUTH_ENABLED: 'true',
+    DB: new FakeD1(role, grants, validSession)
+  });
+}
+
+const validAddress = 'G' + 'A'.repeat(55);
+const wallet = { wallet_name: 'Beta wallet', address: validAddress, history_mode: 'all', history_limit: 400 };
+
+test('Owner can add a wallet through Pi-authenticated Admin Center', async () => {
+  const response = await createWallet('owner', [], { body: wallet });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.wallet_id, 73);
+  assert.equal(result.success, true);
+});
+
+test('Admin needs global wallets.manage permission to add a wallet', async () => {
+  assert.equal((await createWallet('admin', ['wallets.manage'], { body: wallet })).status, 201);
+  assert.equal((await createWallet('admin', ['wallets.view'], { body: wallet })).status, 403);
+  assert.equal((await createWallet('admin', [], { body: wallet })).status, 403);
+});
+
+test('Staff and Member cannot create global wallets', async () => {
+  assert.equal((await createWallet('staff', ['wallets.manage'], { body: wallet })).status, 403);
+  assert.equal((await createWallet('member', ['wallets.manage'], { body: wallet })).status, 403);
+});
+
+test('Wallet creation rejects invalid public addresses', async () => {
+  const response = await createWallet('owner', [], { body: { ...wallet, address: 'not-a-pi-address' } });
+  assert.equal(response.status, 400);
+});
+
+test('Wallet creation requires an authenticated active Pi session', async () => {
+  const response = await createWallet('owner', [], { body: wallet, validSession: false });
+  assert.equal(response.status, 401);
+});
+
+test('Wallet center exposes create, edit, detail, history, and sync-log controls', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  for (const marker of [
+    'data-action="create-wallet"', 'data-wallet-open=', 'data-wallet-edit=',
+    'data-wallet-toggle=', 'data-wallet-tab=', 'data-wallet-history-more',
+    '/api/center/admin/wallets', '/api/center/wallets/'
+  ]) {
+    assert.ok(html.includes(marker), 'Missing wallet UI marker: ' + marker);
+  }
+});
