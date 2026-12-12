@@ -45,7 +45,7 @@ Still open in the wallet workstream:
 - [x] Port the core wallet-first list/detail/history/Token/claimable/sync-log capabilities into the authenticated multi-center experience. The legacy `index.html` remains transitional and must not be treated as the Pi-authenticated entry point.
 - [x] Complete wallet list search, sorting, pagination, and loading/empty/error states.
 - [x] Complete wallet create/edit, enable/disable tracking, server-side duplicate-address prevention, and confirmation flows.
-- [x] Do not expose hard-delete in the Beta Wallet UI/API. Preserve wallet, history, effects, balances, sync state, sync logs, claimables, tokens, and Telegram queue records.
+- [x] Do not expose hard-delete in the Beta Wallet UI. Preserve wallet, history, effects, balances, sync state, sync logs, claimables, tokens, and Telegram queue records. The legacy ADMIN_KEY DELETE endpoint remains transitional and must be disabled/removed before general Beta release.
 - [x] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
 - [x] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
 - [ ] Complete manual sync, sync progress/status, error visibility, bounded retries, and safe repeated sync behavior.
