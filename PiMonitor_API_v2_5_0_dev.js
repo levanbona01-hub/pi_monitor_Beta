@@ -310,7 +310,7 @@ export default {
           return json({success:true,team_id:result.meta.last_row_id,team_code:code,team_name:name},201);
         } catch(e) { if (String(e.message||e).toLowerCase().includes('unique')) return error('Mã nhóm đã tồn tại.',409); throw e; }
       }
-      const staffTeamMatch=url.pathname.match(/^\/api\/center\/admin\/staff-teams\/(\\d+)$/);
+      const staffTeamMatch=url.pathname.match(/^\/api\/center\/admin\/staff-teams\/(\d+)$/);
       if (staffTeamMatch && (method==='PATCH' || method==='DELETE')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
@@ -334,7 +334,7 @@ export default {
           VALUES(?,?,'staff_team.update','staff_team',?,'success',?,?)`).bind(actor.uid,actor.role,String(teamId),JSON.stringify(current),JSON.stringify({team_name:name,is_active:active})).run();
         return json({success:true,team:{id:teamId,team_name:name,is_active:active}});
       }
-      const staffTeamMembersMatch=url.pathname.match(/^\/api\/center\/admin\/staff-teams\/(\\d+)\/members$/);
+      const staffTeamMembersMatch=url.pathname.match(/^\/api\/center\/admin\/staff-teams\/(\d+)\/members$/);
       if (staffTeamMembersMatch && (method==='GET' || method==='POST' || method==='DELETE')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
