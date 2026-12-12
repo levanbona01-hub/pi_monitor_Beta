@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS pi_auth_members (
   uid TEXT PRIMARY KEY,
   username TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member','admin')),
+  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner','admin','staff','member')),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','suspended')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
