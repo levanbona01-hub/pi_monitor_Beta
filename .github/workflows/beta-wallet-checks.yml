@@ -14,6 +14,7 @@ on:
       - feature/beta-staff-wallet-scope-hardening
       - feature/beta-permission-scope-ui
       - feature/beta-live-sync-progress
+      - feature/beta-history-pagination-correctness
   pull_request:
     branches:
       - main
