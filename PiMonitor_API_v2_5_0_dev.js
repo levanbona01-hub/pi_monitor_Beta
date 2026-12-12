@@ -299,6 +299,80 @@ export default {
           return json({success:true,message:'Đã xóa ví và dữ liệu liên quan.'});
         }
       }
+      // Legacy ADMIN_KEY protected administration APIs for staged account onboarding.
+      if (url.pathname === '/api/admin/pi-members' && method === 'GET') {
+        const r = await env.DB.prepare(`SELECT uid,username,role,status,created_at,updated_at,last_login_at
+          FROM pi_auth_members ORDER BY created_at DESC LIMIT 500`).all();
+        return json({success:true,members:r.results||[]});
+      }
+      const piMemberMatch = url.pathname.match(/^\/api\/admin\/pi-members\/([^/]+)$/);
+      if (piMemberMatch && method === 'PATCH') {
+        const uid = decodeURIComponent(piMemberMatch[1]);
+        if (!uid || uid.length > 200) return error('UID không hợp lệ.',400);
+        const body = await readJson(request);
+        const current = await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(uid).first();
+        if (!current) return error('Không tìm thấy thành viên.',404);
+        if (current.role === 'owner') return error('Không thể thay đổi Owner qua API quản trị thông thường.',403);
+        const status = body.status === undefined ? current.status : String(body.status);
+        const role = body.role === undefined ? current.role : String(body.role);
+        if (!['pending','active','suspended'].includes(status)) return error('Trạng thái không hợp lệ.',400);
+        if (!['admin','staff','member'].includes(role)) return error('Vai trò không hợp lệ. Owner chỉ được thiết lập bằng quy trình bootstrap riêng.',400);
+        await env.DB.prepare('UPDATE pi_auth_members SET status=?,role=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(status,role,uid).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+          VALUES(NULL,'legacy_admin_key','member.update','member',?,'success',?,?)`)
+          .bind(uid,JSON.stringify(current),JSON.stringify({role,status})).run();
+        return json({success:true,message:'Đã cập nhật tài khoản Pi.',member:{uid,role,status}});
+      }
+      const piWalletAccess = url.pathname.match(/^\/api\/admin\/pi-members\/([^/]+)\/wallets$/);
+      if (piWalletAccess && (method === 'POST' || method === 'DELETE')) {
+        const uid = decodeURIComponent(piWalletAccess[1]);
+        const body = method === 'POST' ? await readJson(request) : {};
+        const walletId = Math.floor(Number(body.wallet_id || url.searchParams.get('wallet_id')));
+        if (!uid || uid.length > 200 || !Number.isSafeInteger(walletId) || walletId < 1) return error('UID hoặc wallet_id không hợp lệ.',400);
+        const member = await env.DB.prepare('SELECT uid,role FROM pi_auth_members WHERE uid=?').bind(uid).first();
+        if (!member || member.role === 'owner') return error('Không tìm thấy thành viên hoặc không thể gán ví cho Owner.',404);
+        const wallet = await env.DB.prepare('SELECT id FROM wallets WHERE id=?').bind(walletId).first();
+        if (!wallet) return error('Không tìm thấy ví.',404);
+        if (method === 'POST') {
+          await env.DB.prepare('INSERT OR IGNORE INTO pi_member_wallet_access(uid,wallet_id) VALUES(?,?)').bind(uid,walletId).run();
+        } else {
+          await env.DB.prepare('DELETE FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(uid,walletId).run();
+        }
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+          VALUES(NULL,'legacy_admin_key',?,'wallet_assignment',?,'success',?)`)
+          .bind(method === 'POST' ? 'wallet.assign' : 'wallet.unassign',uid,JSON.stringify({wallet_id:walletId})).run();
+        return json({success:true,message:method === 'POST' ? 'Đã gán ví cho thành viên.' : 'Đã bỏ gán ví.'});
+      }
+      if (url.pathname === '/api/admin/pi-staff-assignments' && method === 'POST') {
+        const body = await readJson(request);
+        const staffUid = String(body.staff_uid||''), memberUid = String(body.member_uid||'');
+        if (!staffUid || !memberUid || staffUid===memberUid) return error('staff_uid hoặc member_uid không hợp lệ.',400);
+        const [staff,member] = await Promise.all([
+          env.DB.prepare("SELECT uid,role FROM pi_auth_members WHERE uid=?").bind(staffUid).first(),
+          env.DB.prepare("SELECT uid,role FROM pi_auth_members WHERE uid=?").bind(memberUid).first()
+        ]);
+        if (!staff || staff.role!=='staff' || !member || !['member','admin'].includes(member.role)) return error('Tài khoản nhân viên hoặc thành viên không hợp lệ.',400);
+        await env.DB.prepare('INSERT OR REPLACE INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid) VALUES(?,?,NULL)').bind(staffUid,memberUid).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_role,action,target_type,target_id,outcome,after_json)
+          VALUES('legacy_admin_key','staff.assign_member','member',?,'success',?)`).bind(memberUid,JSON.stringify({staff_uid:staffUid})).run();
+        return json({success:true,message:'Đã phân công thành viên cho nhân viên.'},201);
+      }
+      if (url.pathname === '/api/admin/pi-permission-grants' && method === 'POST') {
+        const body = await readJson(request);
+        const uid=String(body.uid||''), permission=String(body.permission_code||''), effect=String(body.effect||'allow');
+        const scopeType=String(body.scope_type||''), scopeId=String(body.scope_id||'*');
+        if (!uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet','node','ticket'].includes(scopeType)) return error('Thông tin quyền hoặc phạm vi không hợp lệ.',400);
+        const [member,perm] = await Promise.all([
+          env.DB.prepare('SELECT uid,role FROM pi_auth_members WHERE uid=?').bind(uid).first(),
+          env.DB.prepare('SELECT permission_code FROM pi_auth_permissions WHERE permission_code=?').bind(permission).first()
+        ]);
+        if (!member || member.role==='owner' || !perm) return error('Tài khoản hoặc mã quyền không hợp lệ.',400);
+        const result=await env.DB.prepare(`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,reason,expires_at)
+          VALUES(?,?,?,?,?,?,?)`).bind(uid,permission,effect,scopeType,scopeId,clean(body.reason,500),body.expires_at||null).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_role,action,target_type,target_id,outcome,after_json)
+          VALUES('legacy_admin_key','permission.grant','member',?,'success',?)`).bind(uid,JSON.stringify({permission,effect,scopeType,scopeId})).run();
+        return json({success:true,grant_id:result.meta.last_row_id},201);
+      }
       return error('Không tìm thấy API endpoint.',404);
     } catch(e) { return error(String(e?.message || e || 'Unknown error'),500); }
   },
