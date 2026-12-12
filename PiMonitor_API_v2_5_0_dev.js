@@ -415,6 +415,21 @@ export default {
           VALUES('legacy_admin_key','permission.grant','member',?,'success',?)`).bind(uid,JSON.stringify({permission,effect,scopeType,scopeId})).run();
         return json({success:true,grant_id:result.meta.last_row_id},201);
       }
+      if (url.pathname === '/api/admin/pi-staff-assignments' && method === 'GET') {
+        const rows=await env.DB.prepare(`SELECT a.staff_uid,a.member_uid,a.created_at,a.expires_at,
+          st.username AS staff_username,mb.username AS member_username
+          FROM pi_auth_staff_member_assignments a
+          JOIN pi_auth_members st ON st.uid=a.staff_uid
+          JOIN pi_auth_members mb ON mb.uid=a.member_uid
+          ORDER BY a.created_at DESC LIMIT 1000`).all();
+        return json({success:true,assignments:rows.results||[]});
+      }
+      if (url.pathname === '/api/admin/pi-audit' && method === 'GET') {
+        const limit=Math.max(1,Math.min(200,Math.floor(Number(url.searchParams.get('limit')||100))));
+        const rows=await env.DB.prepare(`SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,
+          outcome,reason,created_at FROM pi_auth_audit_log ORDER BY id DESC LIMIT ?`).bind(limit).all();
+        return json({success:true,logs:rows.results||[]});
+      }
       return error('Không tìm thấy API endpoint.',404);
     } catch(e) { return error(String(e?.message || e || 'Unknown error'),500); }
   },
