@@ -32,7 +32,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 7, f"Expected 7 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 8, f"Expected 8 read-only D1 preflight queries, found {len(queries)}"
     return queries
 
 def assert_no_missing(rows, label):
@@ -88,6 +88,8 @@ def main():
     assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
     assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
+    telegram_objects = list(db.execute(queries[7]))
+    assert len(telegram_objects) == 6 and all(row[1] == "PRESENT" for row in telegram_objects), telegram_objects
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
