@@ -6,7 +6,8 @@ MIGRATIONS = [
     "migrations/0000_wallet_core.sql",
     "migrations/0001_pi_auth.sql",
     "migrations/0002_rbac_audit.sql",
-    "migrations/0003_notification_center.sql",\n    "migrations/0004_wallet_sync_progress.sql",
+    "migrations/0003_notification_center.sql",
+    "migrations/0004_wallet_sync_progress.sql",
 ]
 
 def apply_all(db):
