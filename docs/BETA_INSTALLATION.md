@@ -51,6 +51,7 @@ Before applying migrations to an existing database:
    - `migrations/0004_wallet_sync_progress.sql`
    - `migrations/0005_owner_transfer.sql` (adds the Owner transfer request table; no existing wallet/member rows are deleted)
    - `migrations/0006_plans_settings.sql` (creates the plan catalog and non-secret system settings; no wallet/history rows are modified)
+   - `migrations/0007_telegram_delivery.sql` (adds Telegram link codes, versioned templates and a separate outbox; does not alter legacy `telegram_queue`)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
@@ -59,7 +60,24 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0006; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0007; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+
+## 3A. Telegram delivery configuration (optional; disabled by default)
+
+Telegram is opt-in. Migration 0007 seeds `telegram_enabled=false`; do not enable it until the Bot webhook and server secrets are configured.
+
+1. In Cloudflare Worker Settings → Variables and Secrets for `pi-monitoring-api`, add **Secrets** (never plain-text variables):
+   - `TELEGRAM_BOT_TOKEN`: token issued by BotFather.
+   - `TELEGRAM_WEBHOOK_SECRET`: a separately generated random secret, 1–256 characters, using only Telegram's accepted secret-token characters.
+2. Set the Telegram webhook to:
+   `https://pi-monitoring-api.levanb01.workers.dev/api/telegram/webhook`
+   Use Telegram Bot API `setWebhook` with the `secret_token` value matching `TELEGRAM_WEBHOOK_SECRET`. Do not paste the bot token or webhook secret into GitHub, Dashboard HTML, issue logs or chat.
+3. Confirm the existing API Worker Cron Trigger is enabled. The Telegram sender uses the same `scheduled()` handler as bounded history enrichment; it processes at most 20 due outbox rows per invocation.
+4. Apply migration 0007 only after backup and the usual preflight. Run new read-only Query 8 and confirm all six objects report `PRESENT`. Query 8 intentionally does not inspect or assume the schema of legacy `telegram_queue`.
+5. Sign in as Owner, open Notification Center and enable the non-secret `telegram_enabled` setting in Admin Configuration. Members must separately link their Telegram Chat ID with the one-time code and opt in to the Telegram channel.
+6. Keep Telegram disabled until a test account completes link → wallet activity event → sent delivery. Verify retry/dead-letter and delivery history before enabling for other members.
+
+No Bot Token, Chat ID, access token or webhook secret is exposed in the browser. Push notifications, batching and daily digest remain separate follow-up work until implemented and tested.
 
 ## 4. Pi Developer configuration
 
