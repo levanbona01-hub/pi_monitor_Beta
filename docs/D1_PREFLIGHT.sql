@@ -40,6 +40,33 @@ UNION ALL
 SELECT '', '', 'OK — existing wallet-core columns are present' WHERE NOT EXISTS (SELECT 1 FROM missing)
 ORDER BY table_name, column_name;
 
+-- QUERY 1A: Check existing legacy plan/settings tables before migration 0006.
+-- Missing tables are expected; if either table already exists, every listed column must be present.
+WITH existing_tables AS (
+  SELECT name FROM sqlite_master WHERE type='table' AND name IN ('plans','app_settings')
+),
+required(table_name,column_name) AS (
+  VALUES
+  ('plans','id'),('plans','plan_code'),('plans','plan_name'),('plans','description'),('plans','price_amount'),
+  ('plans','price_currency'),('plans','billing_period'),('plans','wallet_limit'),('plans','node_limit'),
+  ('plans','history_limit'),('plans','features_json'),('plans','is_active'),('plans','is_public'),('plans','sort_order'),('plans','updated_at'),
+  ('app_settings','setting_key'),('app_settings','setting_value'),('app_settings','updated_at')
+),
+actual(table_name,column_name) AS (
+  SELECT 'plans',name FROM pragma_table_info('plans')
+  UNION ALL SELECT 'app_settings',name FROM pragma_table_info('app_settings')
+),
+missing AS (
+  SELECT r.table_name,r.column_name FROM required r
+  JOIN existing_tables e ON e.name=r.table_name
+  LEFT JOIN actual a ON a.table_name=r.table_name AND a.column_name=r.column_name
+  WHERE a.column_name IS NULL
+)
+SELECT table_name,column_name,'MISSING' AS result FROM missing
+UNION ALL
+SELECT '','','OK — existing plan/settings columns are compatible or the tables will be created by migration 0006'
+WHERE NOT EXISTS (SELECT 1 FROM missing);
+
 -- QUERY 2: Wallet data row-count baseline. Run BEFORE and AFTER migrations.
 -- Existing wallet/history counts must not decrease.
 SELECT 'wallets' AS table_name, COUNT(*) AS row_count FROM wallets
@@ -52,7 +79,7 @@ UNION ALL SELECT 'wallet_effects', COUNT(*) FROM wallet_effects
 UNION ALL SELECT 'wallet_sync_state', COUNT(*) FROM wallet_sync_state
 UNION ALL SELECT 'wallet_sync_logs', COUNT(*) FROM wallet_sync_logs;
 
--- QUERY 3: Full Beta schema check. Run AFTER applying migrations 0000-0004.
+-- QUERY 3: Full Beta schema check. Run AFTER applying migrations 0000-0006.
 WITH required(table_name, column_name) AS (
   VALUES
   ('wallets','id'),('wallets','wallet_name'),('wallets','address'),('wallets','history_mode'),('wallets','history_limit'),('wallets','enabled'),('wallets','created_at'),('wallets','updated_at'),
@@ -78,7 +105,9 @@ WITH required(table_name, column_name) AS (
   ('pi_auth_audit_log','id'),('pi_auth_audit_log','actor_uid'),('pi_auth_audit_log','actor_role'),('pi_auth_audit_log','action'),('pi_auth_audit_log','target_type'),('pi_auth_audit_log','target_id'),('pi_auth_audit_log','scope_type'),('pi_auth_audit_log','scope_id'),('pi_auth_audit_log','request_id'),('pi_auth_audit_log','outcome'),('pi_auth_audit_log','reason'),('pi_auth_audit_log','before_json'),('pi_auth_audit_log','after_json'),('pi_auth_audit_log','created_at'),
   ('pi_member_notifications','id'),('pi_member_notifications','uid'),('pi_member_notifications','notification_type'),('pi_member_notifications','title'),('pi_member_notifications','body'),('pi_member_notifications','severity'),('pi_member_notifications','data_json'),('pi_member_notifications','source_key'),('pi_member_notifications','created_at'),('pi_member_notifications','read_at'),
   ('pi_member_notification_preferences','uid'),('pi_member_notification_preferences','channel'),('pi_member_notification_preferences','enabled'),('pi_member_notification_preferences','updated_at'),
-  ('pi_owner_transfer_requests','id'),('pi_owner_transfer_requests','current_owner_uid'),('pi_owner_transfer_requests','target_uid'),('pi_owner_transfer_requests','status'),('pi_owner_transfer_requests','created_at'),('pi_owner_transfer_requests','expires_at'),('pi_owner_transfer_requests','responded_at'),('pi_owner_transfer_requests','accepted_by_uid')
+  ('pi_owner_transfer_requests','id'),('pi_owner_transfer_requests','current_owner_uid'),('pi_owner_transfer_requests','target_uid'),('pi_owner_transfer_requests','status'),('pi_owner_transfer_requests','created_at'),('pi_owner_transfer_requests','expires_at'),('pi_owner_transfer_requests','responded_at'),('pi_owner_transfer_requests','accepted_by_uid'),
+  ('plans','id'),('plans','plan_code'),('plans','plan_name'),('plans','description'),('plans','price_amount'),('plans','price_currency'),('plans','billing_period'),('plans','wallet_limit'),('plans','node_limit'),('plans','history_limit'),('plans','features_json'),('plans','is_active'),('plans','is_public'),('plans','sort_order'),('plans','updated_at'),
+  ('app_settings','setting_key'),('app_settings','setting_value'),('app_settings','updated_at')
 ),
 actual(table_name, column_name) AS (
   SELECT 'wallets', name FROM pragma_table_info('wallets')
@@ -105,6 +134,8 @@ actual(table_name, column_name) AS (
   UNION ALL SELECT 'pi_member_notifications', name FROM pragma_table_info('pi_member_notifications')
   UNION ALL SELECT 'pi_member_notification_preferences', name FROM pragma_table_info('pi_member_notification_preferences')
   UNION ALL SELECT 'pi_owner_transfer_requests', name FROM pragma_table_info('pi_owner_transfer_requests')
+  UNION ALL SELECT 'plans', name FROM pragma_table_info('plans')
+  UNION ALL SELECT 'app_settings', name FROM pragma_table_info('app_settings')
 ),
 missing AS (
   SELECT r.table_name, r.column_name
@@ -137,7 +168,9 @@ UNION ALL SELECT 'pi_auth_staff_roles', COUNT(*) FROM pi_auth_staff_roles
 UNION ALL SELECT 'pi_auth_permission_grants', COUNT(*) FROM pi_auth_permission_grants
 UNION ALL SELECT 'pi_auth_audit_log', COUNT(*) FROM pi_auth_audit_log
 UNION ALL SELECT 'pi_member_notifications', COUNT(*) FROM pi_member_notifications
-UNION ALL SELECT 'pi_owner_transfer_requests', COUNT(*) FROM pi_owner_transfer_requests;
+UNION ALL SELECT 'pi_owner_transfer_requests', COUNT(*) FROM pi_owner_transfer_requests
+UNION ALL SELECT 'plans', COUNT(*) FROM plans
+UNION ALL SELECT 'app_settings', COUNT(*) FROM app_settings;
 
 -- QUERY 5: Confirm critical indexes exist.
 SELECT name FROM sqlite_master
@@ -164,7 +197,10 @@ WHERE type='index' AND name IN (
   'idx_pi_member_notifications_inbox',
   'idx_pi_owner_transfer_one_pending',
   'idx_pi_owner_transfer_current_owner',
-  'idx_pi_owner_transfer_target'
+  'idx_pi_owner_transfer_target',
+  'idx_plans_code',
+  'idx_plans_visibility',
+  'idx_app_settings_key'
 )
 ORDER BY name;
 
