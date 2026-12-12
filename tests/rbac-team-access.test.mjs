@@ -57,8 +57,13 @@ test('Owner can list and create staff teams', async () => {
   assert.equal((await create.json()).team_id, 41);
 });
 
-test('Admin requires staff.view to list teams', async () => {
-  assert.equal((await callAs('admin', ['staff.view'])).status, 200);
+test('Admin requires staff.view to list teams and manage capability is scoped', async () => {
+  const canView = await callAs('admin', ['staff.view']);
+  assert.equal(canView.status, 200);
+  assert.equal((await canView.json()).permissions.manage, false);
+  const canManage = await callAs('admin', ['staff.view', 'staff.manage']);
+  assert.equal(canManage.status, 200);
+  assert.equal((await canManage.json()).permissions.manage, true);
   assert.equal((await callAs('admin', [])).status, 403);
 });
 
