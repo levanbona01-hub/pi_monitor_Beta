@@ -1237,7 +1237,7 @@ async function syncEffectsPage(env,wallet) {
         if(arr.length<PAGE_SIZE) break;
       }
       records=collected.slice(0,limit).reverse(); nextCursor=newest;
-      complete=collected.length<limit;
+      complete=collected.length<limit || !pageUrl;
       note=complete?'Đã tải hết lịch sử trong phạm vi yêu cầu.':'Đã tải một phần lịch sử ban đầu; phạm vi được giới hạn theo cài đặt ví.';
     } else {
       path=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=asc&cursor=${encodeURIComponent(cursor)}`;
