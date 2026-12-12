@@ -36,15 +36,16 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 ## Automated validation
 
-The latest feature branch passed 67 JavaScript tests plus the SQLite migration smoke test. Run the suite with Node 22:
+The latest feature branch passed 68 JavaScript tests, including an isolated Miniflare D1 integration test, plus the SQLite migration smoke test. Run the suite with Node 22:
 
 ```sh
+npm install --no-save miniflare@3
 node --experimental-default-type=module --check PiMonitor_API_v2_5_0_dev.js
 node --experimental-default-type=module --test tests/*.test.mjs
 python tests/migration-smoke.py
 ```
 
-The route tests use mocked D1. The migration smoke test uses in-memory SQLite. Neither substitutes for a live Cloudflare D1 integration test or browser end-to-end test.
+Most route tests use mocked D1. The integration suite runs the Worker against an isolated Miniflare D1 database; the migration smoke test also checks SQLite idempotence. This is not a live remote Cloudflare D1 test or a full browser end-to-end test.
 
 ## Release safety
 

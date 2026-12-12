@@ -1,8 +1,6 @@
 -- Pi Monitor wallet core schema baseline.
 -- This migration is safe to apply to an existing database: it only creates missing tables/indexes.
 -- It never drops, truncates, renames, or rewrites existing wallet/history records.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS wallets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   wallet_name TEXT NOT NULL,
