@@ -109,6 +109,17 @@ test('Wallet creation requires an authenticated active Pi session', async () => 
   assert.equal(response.status, 401);
 });
 
+test('Legacy ADMIN_KEY hard-delete endpoint is disabled and preserves wallet records', async () => {
+  const request = new Request('https://worker.test/api/wallets/1', {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer test-admin' }
+  });
+  const response = await worker.fetch(request, { ADMIN_KEY: 'test-admin', DB: new FakeD1('owner') });
+  assert.equal(response.status, 405);
+  const data = await response.json();
+  assert.match(data.error, /vô hiệu hóa/i);
+});
+
 test('Wallet center exposes create, edit, detail, history, and sync-log controls', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   for (const marker of [
