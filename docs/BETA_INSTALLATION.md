@@ -50,6 +50,7 @@ Before applying migrations to an existing database:
    - `migrations/0003_notification_center.sql`
    - `migrations/0004_wallet_sync_progress.sql`
    - `migrations/0005_owner_transfer.sql` (adds the Owner transfer request table; no existing wallet/member rows are deleted)
+   - `migrations/0006_plans_settings.sql` (creates the plan catalog and non-secret system settings; no wallet/history rows are modified)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
@@ -58,7 +59,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0005; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0006; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 

@@ -197,3 +197,15 @@ test('Nexus Owner transfer UI exposes the two-party request lifecycle', async ()
   assert.match(html, /api\/center\/admin\/owner-transfer/);
   assert.match(html, /24 giờ/);
 });
+
+ 
+test('Nexus exposes the plans catalog and non-secret Admin configuration controls', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  assert.match(html, /ADMIN CONFIGURATION/);
+  assert.match(html, /data-plan-edit/);
+  assert.match(html, /api\/center\/admin\/settings/);
+  assert.match(html, /api\/center\/admin\/plans/);
+  assert.match(html, /api\/center\/plans/);
+  assert.match(html, /Chưa có thao tác mua/);
+  assert.doesNotMatch(html, /node_limit/);
+});

@@ -13,7 +13,8 @@ const migrations = [
   'migrations/0002_rbac_audit.sql',
   'migrations/0003_notification_center.sql',
   'migrations/0004_wallet_sync_progress.sql',
-  'migrations/0005_owner_transfer.sql'
+  'migrations/0005_owner_transfer.sql',
+  'migrations/0006_plans_settings.sql'
 ];
 
 test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 database', async () => {
@@ -347,6 +348,82 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal((await response.json()).wallets.length, 0);
     assert.equal((await api('/api/center/wallets/' + walletId, { token: memberToken })).status, 403);
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
+
+    // Plans and non-secret system settings are Pi-authenticated and permission-scoped.
+    response = await api('/api/center/admin/plans', { token: memberToken });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/admin/settings', { token: memberToken });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/plans', { token: memberToken });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).purchase_enabled, false);
+    response = await api('/api/center/admin/plans', { method: 'POST', token: memberToken, body: { plan_code: 'BASIC', plan_name: 'BASIC' } });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/admin/plans', { token: adminToken });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/admin/settings', { token: adminToken });
+    assert.equal(response.status, 403);
+
+    response = await api('/api/center/admin/plans', { method: 'POST', body: {
+      plan_code: 'BASIC', plan_name: 'BASIC', description: 'Wallet Beta package',
+      price_amount: '0.5', price_currency: 'PI', billing_period: 'monthly',
+      wallet_limit: 5, history_limit: 1000, node_limit: 500,
+      features: { wallet_history: 'partial' }, is_active: false, is_public: false
+    } });
+    assert.equal(response.status, 201);
+    const planId = (await response.json()).plan_id;
+    let planRow = await db.prepare('SELECT * FROM plans WHERE id=?').bind(planId).first();
+    assert.equal(planRow.node_limit, 0); // Node remains deferred and cannot be enabled by the Beta UI/API.
+    assert.equal(planRow.is_active, 0);
+    assert.equal(planRow.is_public, 0);
+    response = await api('/api/center/admin/plans', { method: 'POST', body: { plan_code: 'BASIC', plan_name: 'Duplicate' } });
+    assert.equal(response.status, 409);
+    response = await api('/api/center/admin/plans', { method: 'POST', body: { plan_code: 'BADPRICE', plan_name: 'Bad price', price_amount: '1e6' } });
+    assert.equal(response.status, 400);
+
+    for (const permission of ['plans.view','plans.manage','system.view','system.configure']) {
+      await db.prepare(`INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason)
+        VALUES('admin-1',?,'allow','global','*','owner-1','Beta configuration test')`).bind(permission).run();
+    }
+    response = await api('/api/center/admin/plans', { token: adminToken });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).can_manage, true);
+    response = await api('/api/center/admin/plans/' + planId, { method: 'PATCH', token: adminToken, body: {
+      wallet_limit: 6, history_limit: 2000, is_active: true, is_public: true, node_limit: 999
+    } });
+    assert.equal(response.status, 200);
+    planRow = await db.prepare('SELECT * FROM plans WHERE id=?').bind(planId).first();
+    assert.equal(planRow.wallet_limit, 6);
+    assert.equal(planRow.history_limit, 2000);
+    assert.equal(planRow.node_limit, 0);
+    assert.equal(planRow.is_active, 1);
+    assert.equal(planRow.is_public, 1);
+    response = await api('/api/center/plans', { token: memberToken });
+    const publicPlans = await response.json();
+    assert.equal(publicPlans.plans.length, 1);
+    assert.equal(publicPlans.plans[0].plan_code, 'BASIC');
+    assert.equal(publicPlans.purchase_enabled, false);
+    response = await api('/api/center/admin/plans/' + planId, { method: 'DELETE' });
+    assert.equal(response.status, 405); // Plans are archived/hidden, never physically deleted.
+
+    response = await api('/api/center/admin/settings', { token: adminToken });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).can_manage, true);
+    response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: {
+      app_name: 'Nexus Monitor Beta', maintenance_mode: false, default_history_limit: 500,
+      default_sync_interval: 3600, telegram_enabled: false, notification_digest_minutes: 5,
+      support_url: 'https://example.com/support'
+    } } });
+    assert.equal(response.status, 200);
+    const appName = await db.prepare("SELECT setting_value FROM app_settings WHERE setting_key='app_name'").first();
+    assert.equal(appName.setting_value, 'Nexus Monitor Beta');
+    response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: { ADMIN_KEY: 'must-not-be-stored' } } });
+    assert.equal(response.status, 400);
+    response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: { default_history_limit: 0 } } });
+    assert.equal(response.status, 400);
+    assert.equal((await api('/api/center/admin/settings', { token: memberToken })).status, 403);
+    const configAudit = await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE action IN ('plan.create','plan.update','settings.update')").first();
+    assert.ok(Number(configAudit.n) >= 3);
     // Owner transfer requires a two-party confirmation, expires safely, and preserves exactly one Owner.
     response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'owner-1' } });
     assert.equal(response.status, 400);

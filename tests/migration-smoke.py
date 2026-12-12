@@ -9,6 +9,7 @@ MIGRATIONS = [
     "migrations/0003_notification_center.sql",
     "migrations/0004_wallet_sync_progress.sql",
     "migrations/0005_owner_transfer.sql",
+    "migrations/0006_plans_settings.sql",
 ]
 
 def apply_one(db, relative):
@@ -30,7 +31,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 6, f"Expected 6 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 7, f"Expected 7 read-only D1 preflight queries, found {len(queries)}"
     return queries
 
 def assert_no_missing(rows, label):
@@ -54,11 +55,14 @@ def main():
     pre_migration_schema = list(db.execute(queries[0]))
     assert_no_missing(pre_migration_schema, "Pre-migration wallet schema preflight")
     assert any(row[2].startswith("OK") for row in pre_migration_schema), "Pre-migration schema preflight did not return OK"
-    pre_counts = {row[0]: row[1] for row in db.execute(queries[1])}
+    optional_legacy_schema = list(db.execute(queries[1]))
+    assert_no_missing(optional_legacy_schema, "Optional plans/settings preflight")
+    assert any(row[2].startswith("OK") for row in optional_legacy_schema), "Optional plans/settings preflight did not return OK"
+    pre_counts = {row[0]: row[1] for row in db.execute(queries[2])}
     assert pre_counts["wallets"] == 1
     assert pre_counts["wallet_history"] == 1
 
-    # Apply Pi Auth/RBAC/notifications/sync-progress migrations.
+    # Apply Pi Auth/RBAC/notifications/sync-progress/Owner-transfer/plans-settings migrations.
     for relative in MIGRATIONS[1:]:
         apply_one(db, relative)
     db.execute("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active')")
@@ -66,17 +70,18 @@ def main():
     db.execute("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('member-1',?)", (wallet_id,))
     db.commit()
 
-    post_migration_schema = list(db.execute(queries[2]))
+    post_migration_schema = list(db.execute(queries[3]))
     assert_no_missing(post_migration_schema, "Post-migration Beta schema preflight")
     assert any(row[2].startswith("OK") for row in post_migration_schema), "Post-migration schema preflight did not return OK"
-    post_counts = {row[0]: row[1] for row in db.execute(queries[3])}
+    post_counts = {row[0]: row[1] for row in db.execute(queries[4])}
     assert post_counts["wallets"] == pre_counts["wallets"]
     assert post_counts["wallet_history"] == pre_counts["wallet_history"]
-    assert set(row[0] for row in db.execute(queries[4])) >= {
+    assert set(row[0] for row in db.execute(queries[5])) >= {
         "idx_wallets_enabled", "idx_wallet_history_wallet_time", "idx_pi_auth_single_owner",
-        "idx_pi_auth_sessions_expiry", "idx_pi_member_notifications_dedupe"
+        "idx_pi_auth_sessions_expiry", "idx_pi_member_notifications_dedupe",
+        "idx_pi_owner_transfer_one_pending", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key"
     }
-    assert not list(db.execute(queries[5])), "D1 preflight foreign-key check found violations"
+    assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
@@ -84,7 +89,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0005, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0006, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
