@@ -170,7 +170,7 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     await db.prepare(`INSERT INTO pi_member_notification_settings(uid,delivery_mode,batch_minutes,daily_report_hour,timezone,report_format)
       VALUES('member-1','daily',5,0,'UTC','detailed')`).run();
     await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('member-1','wallet.activity','Daily event','Daily body','info',?,'event-3')")
-      .bind(JSON.stringify({wallet_name:'Daily Wallet',effects_inserted:4})).run();
+      .bind(JSON.stringify({wallet_id:1,wallet_name:'Daily Wallet',effects_inserted:4})).run();
     const digest=await createDailyDigests({DB:db});
     assert.equal(digest.created,1);
     const reports=await getDailyReportSnapshots({DB:db},'member-1');
