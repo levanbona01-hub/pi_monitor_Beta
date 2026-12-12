@@ -536,6 +536,47 @@ export default {
         const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
         return json({success:true,logs:rows.results||[]});
       }
+      // Explicit Member-to-Wallet linking. Wallet access is managed independently of wallet/history records.
+      const centerMemberWalletMatch=url.pathname.match(/^\/api\/center\/admin\/members\/([^/]+)\/wallets$/);
+      if (centerMemberWalletMatch && (method==='GET' || method==='PUT')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const memberUid=decodeURIComponent(centerMemberWalletMatch[1]);
+        const member=await env.DB.prepare("SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?").bind(memberUid).first();
+        if (!member || member.role!=='member') return error('Không tìm thấy tài khoản Member.',404);
+        if (method==='GET') {
+          if (!await centerAdminAllowed(actor,'members.view') || !await centerAdminAllowed(actor,'wallets.view'))
+            return error('Bạn không có quyền xem phân quyền Wallet của thành viên.',403);
+          const [walletRows,accessRows]=await Promise.all([
+            env.DB.prepare('SELECT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id ORDER BY w.wallet_name,w.id').all(),
+            env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all()
+          ]);
+          return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id))});
+        }
+        if (!await centerAdminAllowed(actor,'members.manage') || !await centerAdminAllowed(actor,'wallets.manage'))
+          return error('Cần đồng thời quyền members.manage và wallets.manage để thay đổi quyền truy cập ví.',403);
+        const body=await readJson(request);
+        if (!Array.isArray(body.wallet_ids) || body.wallet_ids.length>500)
+          return error('Danh sách wallet_ids phải là mảng và tối đa 500 ví.',400);
+        const walletIds=[...new Set(body.wallet_ids.map(x=>Number(x)).filter(x=>Number.isSafeInteger(x)&&x>0))];
+        if (walletIds.length!==body.wallet_ids.length) return error('Danh sách ID ví không hợp lệ hoặc bị trùng.',400);
+        if (walletIds.length) {
+          const placeholders=walletIds.map(()=>'?').join(',');
+          const existing=await env.DB.prepare('SELECT id FROM wallets WHERE id IN ('+placeholders+')').bind(...walletIds).all();
+          const found=new Set((existing.results||[]).map(x=>Number(x.id)));
+          if (walletIds.some(id=>!found.has(id))) return error('Có ví không tồn tại trong hệ thống.',400);
+        }
+        const statements=[
+          env.DB.prepare('DELETE FROM pi_member_wallet_access WHERE uid=?').bind(memberUid),
+          ...walletIds.map(id=>env.DB.prepare('INSERT OR IGNORE INTO pi_member_wallet_access(uid,wallet_id) VALUES(?,?)').bind(memberUid,id))
+        ];
+        await env.DB.batch(statements);
+        await env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(?,?,"member.wallet_access.update","member",?,"success",?,?)')
+          .bind(actor.uid,actor.role,memberUid,JSON.stringify({wallet_ids:'previously_linked'}),
+            JSON.stringify({wallet_ids:walletIds})).run();
+        return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds});
+      }
       const auth = authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
       if (url.pathname === '/api/admin/settings' && method === 'GET') {
