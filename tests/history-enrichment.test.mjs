@@ -4,11 +4,12 @@ import worker from '../PiMonitor_API_v2_5_0_dev.js';
 import { readFile } from 'node:fs/promises';
 
 class FakeD1 {
-  constructor(role, { linked = false, grants = [], assigned = false, syncStatus = 'idle' } = {}) {
+  constructor(role, { linked = false, grants = [], assigned = false, denied = false, syncStatus = 'idle' } = {}) {
     this.role = role;
     this.linked = linked;
     this.grants = grants;
     this.assigned = assigned;
+    this.denied = denied;
     this.syncStatus = syncStatus;
     this.enrichLimit = null;
     this.logWrites = 0;
@@ -23,7 +24,11 @@ class FakeD1 {
         if (sql.includes('SELECT * FROM wallets WHERE id=?')) return { id: 9, wallet_name: 'History Wallet', address: 'G' + 'A'.repeat(55), enabled: 1, history_mode: 'all', history_limit: 400 };
         if (sql.includes('SELECT sync_status FROM wallet_sync_state')) return { sync_status: db.syncStatus };
         if (sql.includes('FROM pi_member_wallet_access')) return db.linked ? { ok: 1 } : null;
-        if (sql.includes('FROM pi_auth_permission_grants g')) return db.grants.includes('wallets.manage') ? { ok: 1 } : null;
+        if (sql.includes('FROM pi_auth_permission_grants g')) {
+          const allowed=db.grants.includes('wallets.manage')||db.grants.includes('wallets.manage:member:member-1');
+          return allowed && !(db.denied && sql.includes('NOT EXISTS')) ? { ok: 1 } : null;
+        }
+        if (sql.includes('SELECT a.member_uid FROM pi_auth_staff_member_assignments a')) return db.assigned ? { member_uid: 'member-1' } : null;
         if (sql.includes('FROM pi_auth_staff_member_assignments a')) return db.assigned ? { ok: 1 } : null;
         return null;
       },
@@ -76,6 +81,21 @@ test('Admin requires wallet management permission for manual enrichment', async 
 test('Staff requires scoped wallet permission and member/team assignment', async () => {
   assert.equal((await enrichAs('staff', { options: { grants: ['wallets.manage'], assigned: true } })).response.status, 200);
   assert.equal((await enrichAs('staff', { options: { grants: [], assigned: true } })).response.status, 403);
+});
+
+test('Staff can use a Member-scoped grant only for that assigned Member wallet', async () => {
+  assert.equal((await enrichAs('staff', { options: { grants: ['wallets.manage:member:member-1'], assigned: true } })).response.status, 200);
+  assert.equal((await enrichAs('staff', { options: { grants: ['wallets.manage:member:member-1'], assigned: true, denied: true } })).response.status, 403);
+});
+
+test('Staff team wallet helper applies global, wallet, Member and team deny precedence', async () => {
+  const api = await readFile(new URL('../PiMonitor_API_v2_5_0_dev.js', import.meta.url), 'utf8');
+  const start = api.indexOf('async function staffTeamWalletAllowed');
+  const end = api.indexOf('// Pi-session Admin Center APIs', start);
+  const helper = api.slice(start, end);
+  for (const scope of ["d.scope_type='global'", "d.scope_type='wallet'", "d.scope_type='member'", "d.scope_type='team'"]) {
+    assert.ok(helper.includes(scope), 'Missing deny scope: ' + scope);
+  }
 });
 
 test('Manual enrichment refuses to run while wallet sync is active', async () => {
