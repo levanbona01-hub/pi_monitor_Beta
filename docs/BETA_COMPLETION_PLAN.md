@@ -46,7 +46,7 @@ Completed and merged to `main`:
 - Latest automated suite: 53 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
-- Live progress updates while a sync is running (the UI currently refreshes after the request completes and shows stored status/logs).
+- Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
 - Broader D1-backed tests for history cursor/filter SQL, duplicate sync races, and real role-isolation joins.
 - Complete audit of all role/scope/deny/expiry combinations across every Worker route.
 
@@ -58,7 +58,7 @@ Still open in the wallet workstream:
 - [x] Do not expose hard-delete in the Beta Wallet UI. Preserve wallet, history, effects, balances, sync state, sync logs, claimables, tokens, and Telegram queue records. The legacy ADMIN_KEY DELETE endpoint has now been disabled (HTTP 405); use disable/enable tracking instead.
 - [x] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
 - [x] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
-- [ ] Complete live manual-sync progress updates; manual sync, stored status/error/logs, bounded Horizon retries and duplicate-run protection are already implemented.
+- [x] Complete staged live manual-sync progress updates; manual sync, stored status/error/logs, bounded Horizon retries and duplicate-run protection are implemented.
 - [x] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
 - [x] Implement explicit Member-to-Wallet assignment and retain scoped Staff access through assigned members/teams; enforce authorization in SQL/API, never only in UI.
 - [ ] Verify all wallet reads and mutations for Owner/Admin/Staff/Member, including allow/deny precedence, scope, expiry, assignment, and team scope.
