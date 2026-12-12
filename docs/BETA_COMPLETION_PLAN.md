@@ -30,7 +30,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0003 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#21)
+## Implementation status (after PRs #7–#24)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries.
@@ -39,11 +39,12 @@ Completed and merged to `main`:
 - History paging and filters by effect type and asset; transaction detail view.
 - Member wallet assignment UI/API with separate `members.manage` and `wallets.manage` gates.
 - Wallet addresses and transaction identifiers are shortened in the UI and copy the full value when clicked.
+- Root `index.html` now opens the authenticated Nexus Center by default; the previous wallet-first page is preserved as `legacy-wallet-first.html`.
 - Manual history enrichment is available in the authenticated Wallet History tab, oldest-first, bounded to at most 10 records per request, cursor-continuable, and logged per batch.
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 65 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
+- Latest automated suite: 66 passing tests, plus SQLite migration smoke test. These are not live D1 integration tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Live sync progress is now exposed through a scoped status endpoint and polled by the Wallet UI; it reports staged progress rather than exact per-effect percentage.
