@@ -14,7 +14,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Main multi-center UI: `Nexus_Monitor_Centers_v1.html`.
 - Existing wallet-first UI and detailed wallet interactions: `index.html`.
 - Existing legacy admin UI: `PiMonitor_Admin_Dashboard_v1.html`.
-- Additive migrations: `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`.
+- Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
 - Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker.
 - Existing automated coverage is primarily mocked RBAC team testing; this is not live D1 or end-to-end evidence.
@@ -22,6 +22,13 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - The current Pi SDK configuration sets `PI_SANDBOX=true`; verify intended environment before release.
 
 ## Beta workstreams
+
+### Database baseline
+
+- Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
+- It uses `CREATE TABLE/INDEX IF NOT EXISTS` only; it does not alter existing tables or delete records.
+- `tests/migration-smoke.py` applies migrations 0000–0003 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
+- This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
 ## Implementation status (after PRs #7–#9)
 
@@ -36,7 +43,7 @@ Completed and merged to `main`:
 
 Still open in the wallet workstream:
 - Live progress updates while a sync is running (current UI refreshes after the request completes and shows stored state/logs).
-- A manual, bounded history-enrichment action in the authenticated center.
+- Manual history enrichment is available in the authenticated Wallet History tab, bounded to at most 10 records per request and logged per batch.
 - Broader D1-backed tests for history cursor/filter SQL, duplicate sync races, and real role-isolation joins.
 - Complete audit of all role/scope/deny/expiry combinations.
 
@@ -49,7 +56,7 @@ Still open in the wallet workstream:
 - [x] Complete wallet detail: PI account balance, locked PI, tokens, claimable balances, history, sync status, sync logs, and timestamps.
 - [x] Complete transaction history paging/filtering and transaction detail, including shortened clickable addresses that copy the full address.
 - [ ] Complete manual sync, sync progress/status, error visibility, bounded retries, and safe repeated sync behavior.
-- [ ] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
+- [x] Complete manual history enrichment with bounded batches, retry/backoff, and no duplicate effects.
 - [x] Implement explicit Member-to-Wallet assignment and retain scoped Staff access through assigned members/teams; enforce authorization in SQL/API, never only in UI.
 - [ ] Verify all wallet reads and mutations for Owner/Admin/Staff/Member, including allow/deny precedence, scope, expiry, assignment, and team scope.
 
@@ -91,7 +98,7 @@ Still open in the wallet workstream:
 
 - [ ] Audit every Worker route for authentication, authorization, input validation, rate limits, CORS, and safe error handling.
 - [ ] Add tests for wallet CRUD, history paging/enrichment, duplicate sync, role/scope isolation, grants/denies, notifications, account status, and Owner protection.
-- [ ] Add D1 migration validation using a disposable test database.
+- [ ] Add Cloudflare D1 migration validation using a disposable D1 database (the repository now has a SQLite migration smoke test, not a live D1 test).
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
 - [ ] Document Cloudflare bindings, secrets, Cron schedules, Pi Developer settings, installation, backup, and rollback.

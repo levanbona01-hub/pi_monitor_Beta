@@ -8,6 +8,7 @@ on:
       - feature/beta-wallet-edit-hardening
       - feature/beta-disable-wallet-hard-delete
       - feature/beta-history-enrichment
+      - feature/beta-wallet-baseline-schema
   pull_request:
     branches:
       - main
@@ -23,6 +24,8 @@ jobs:
         run: node --experimental-default-type=module --check PiMonitor_API_v2_5_0_dev.js
       - name: Run automated tests
         run: node --experimental-default-type=module --test tests/*.test.mjs
+      - name: Validate additive D1 migrations with SQLite
+        run: python tests/migration-smoke.py
       - name: Verify Beta scope
         run: |
           grep -q "Node Monitor is explicitly out of scope" docs/BETA_COMPLETION_PLAN.md
