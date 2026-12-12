@@ -18,6 +18,7 @@ function validateTemplate(value) {
   if (!body.trim() || body.length > 3500) throw new Error('Nội dung mẫu phải có 1–3.500 ký tự.');
   const placeholders = [...body.matchAll(/{{\\s*([a-z_]+)\\s*}}/g)].map(x=>x[1]);
   if (placeholders.some(x=>!TEMPLATE_VARIABLES.has(x))) throw new Error('Mẫu chứa biến không nằm trong allowlist.');
+  if (/[{}]/.test(body.replace(/{{\\s*[a-z_]+\\s*}}/g,''))) throw new Error('Cú pháp biến trong mẫu không hợp lệ.');
   const stripped = body.replace(ALLOWED_TAGS,'');
   if (/[<>]/.test(stripped)) throw new Error('Mẫu chỉ được dùng các thẻ định dạng Telegram được hỗ trợ: b, i, u, s, code, pre.');
   const stack=[];
