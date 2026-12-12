@@ -137,7 +137,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
   const setting = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
   if (!isEnabled(setting?.setting_value)) return {processed:0,skipped:'Telegram delivery is disabled'};
   const rows = await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,
-      t.body_template
+      t.title_template,t.body_template
     FROM pi_telegram_outbox q
     JOIN pi_member_notifications n ON n.id=q.notification_id AND n.uid=q.uid
     JOIN pi_notification_templates t ON t.id=q.template_id
