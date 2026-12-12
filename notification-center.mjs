@@ -37,7 +37,10 @@ function renderTemplate(template, data, notification) {
     effects_inserted: String(Math.max(0,Math.floor(Number(data.effects_inserted)||0))),
     notification_title: escapeHtml(notification.title || ''),
     notification_body: escapeHtml(String(notification.body || '').slice(0,500)),
-    created_at: escapeHtml(notification.created_at || ''),\n    total_events: String(Math.max(0,Math.floor(Number(data.total_events)||0))),\n    total_effects: String(Math.max(0,Math.floor(Number(data.total_effects)||0))),\n    wallet_summary: String(data.wallet_summary || '')
+    created_at: escapeHtml(notification.created_at || ''),
+    total_events: String(Math.max(0,Math.floor(Number(data.total_events)||0))),
+    total_effects: String(Math.max(0,Math.floor(Number(data.total_effects)||0))),
+    wallet_summary: String(data.wallet_summary || '')
   };
   return String(template || '').replace(/{{\s*([a-z_]+)\s*}}/g,(_,key)=>values[key] ?? '');
 }
