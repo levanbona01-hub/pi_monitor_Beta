@@ -6,6 +6,7 @@ on:
       - feature/beta-member-wallet-access
       - feature/beta-wallet-list-polish
       - feature/beta-wallet-edit-hardening
+      - feature/beta-disable-wallet-hard-delete
   pull_request:
     branches:
       - main
