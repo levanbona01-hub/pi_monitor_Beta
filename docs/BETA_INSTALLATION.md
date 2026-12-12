@@ -79,6 +79,11 @@ A brand-new empty D1 database can now receive the wallet-focused baseline and Pi
 
 Do not share the Owner session or `ADMIN_KEY`.
 
+## 6. Wallet history scan limits
+
+- In **partial** mode, the initial scan limit is capped at 1,000 effects per wallet. This matches the Worker’s bounded five-page scan and prevents a larger configured value from being silently only partially fetched.
+- Choose **all history** mode when the goal is to continue scanning the wallet’s full history in bounded sync runs. The Worker fetches history incrementally and preserves previously stored rows.
+
 ## 6. Cron / history enrichment
 
 The Worker implements a `scheduled()` handler for bounded history-enrichment work. Configure a Cloudflare Cron Trigger for the Worker after reviewing the expected D1/Horizon request volume. Each invocation processes a bounded batch; the trigger frequency should be chosen based on the size of the monitored wallet set and Cloudflare plan limits.
