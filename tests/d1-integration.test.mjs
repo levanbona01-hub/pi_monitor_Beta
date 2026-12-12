@@ -206,6 +206,105 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     response = await api('/api/wallets/' + walletId, { method: 'DELETE', adminKey: true });
     assert.equal(response.status, 405);
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
+
+    // Staff team grants are scoped to team assignments and all applicable deny scopes override them.
+    await addMember('staff-2', 'staff-two', 'staff');
+    const staffTwoToken = await addSession('staff-2', 'staff-two-integration-token');
+    await db.prepare('INSERT INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid,expires_at) VALUES(?,?,?,?)')
+      .bind('staff-2', 'member-1', 'owner-1', '2099-01-01T00:00:00.000Z').run();
+    await db.prepare('INSERT INTO pi_auth_staff_teams(team_code,team_name,is_active,created_by_uid) VALUES(?,?,1,?)')
+      .bind('ops', 'Operations', 'owner-1').run();
+    const team = await db.prepare('SELECT id FROM pi_auth_staff_teams WHERE team_code=?').bind('ops').first();
+    const teamId = String(team.id);
+    await db.prepare('INSERT INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(?,?,?)')
+      .bind(team.id, 'staff-2', 'owner-1').run();
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason,expires_at) VALUES(?,'wallets.view','allow','team',?,?,?,?)")
+      .bind('staff-2', teamId, 'owner-1', 'Team access integration test', '2099-01-01T00:00:00.000Z').run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 1);
+    response = await api('/api/center/wallets/' + walletId, { token: staffTwoToken });
+    assert.equal(response.status, 200);
+
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason) VALUES(?,'wallets.view','deny','member','member-1',?,'Member-scope deny overrides team allow')")
+      .bind('staff-2', 'owner-1').run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    assert.equal((await api('/api/center/wallets/' + walletId, { token: staffTwoToken })).status, 403);
+    await db.prepare("DELETE FROM pi_auth_permission_grants WHERE uid='staff-2' AND effect='deny' AND scope_type='member'").run();
+
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason) VALUES(?,'wallets.view','deny','wallet',?,?,'Wallet-scope deny overrides team allow')")
+      .bind('staff-2', String(walletId), 'owner-1').run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare("DELETE FROM pi_auth_permission_grants WHERE uid='staff-2' AND effect='deny' AND scope_type='wallet'").run();
+
+    await db.prepare("UPDATE pi_auth_permission_grants SET expires_at='2020-01-01T00:00:00.000Z' WHERE uid='staff-2' AND scope_type='team' AND effect='allow'").run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+    await db.prepare("UPDATE pi_auth_permission_grants SET expires_at='2099-01-01T00:00:00.000Z' WHERE uid='staff-2' AND scope_type='team' AND effect='allow'").run();
+
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason) VALUES(?,'wallets.view','deny','team',?,?,'Team-scope deny overrides team allow')")
+      .bind('staff-2', teamId, 'owner-1').run();
+    response = await api('/api/center/wallets', { token: staffTwoToken });
+    assert.equal((await response.json()).wallets.length, 0);
+
+    // Notifications are private to each Pi UID; read/read-all and preferences cannot cross accounts.
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'wallet.activity','Member one notice','Private to member one','info','{}','integration-member-one')")
+      .bind('member-1').run();
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'wallet.activity','Member two notice','Private to member two','info','{}','integration-member-two')")
+      .bind('member-2').run();
+    response = await api('/api/center/notifications', { token: memberToken });
+    let memberOneNotices = await response.json();
+    assert.equal(memberOneNotices.notifications.length, 1);
+    assert.equal(memberOneNotices.unread, 1);
+    const memberOneNoticeId = memberOneNotices.notifications[0].id;
+    response = await api('/api/center/notifications/' + memberOneNoticeId + '/read', { method: 'POST', token: unlinkedToken });
+    assert.equal((await response.json()).updated, 0);
+    response = await api('/api/center/notifications', { token: unlinkedToken });
+    const memberTwoNotices = await response.json();
+    assert.equal(memberTwoNotices.notifications.length, 1);
+    assert.equal(memberTwoNotices.unread, 1);
+    response = await api('/api/center/notifications/' + memberOneNoticeId + '/read', { method: 'POST', token: memberToken });
+    assert.equal((await response.json()).updated, 1);
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'security.notice','Second notice','Read-all check','info','{}','integration-member-one-second')")
+      .bind('member-1').run();
+    response = await api('/api/center/notifications/read-all', { method: 'POST', token: memberToken });
+    assert.equal((await response.json()).updated, 1);
+    response = await api('/api/center/notifications', { token: memberToken });
+    assert.equal((await response.json()).unread, 0);
+    response = await api('/api/center/notification-preferences', { method: 'PATCH', token: memberToken, body: { in_app: false, telegram: true } });
+    assert.equal(response.status, 200);
+    response = await api('/api/center/notification-preferences', { token: memberToken });
+    const preferences = await response.json();
+    assert.equal(preferences.preferences.find(x => x.channel === 'in_app').enabled, 0);
+    assert.equal(preferences.preferences.find(x => x.channel === 'telegram').enabled, 1);
+
+    // Pending/suspended accounts cannot use an otherwise valid session; Owner controls activation.
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES(? ,?,'member','pending')")
+      .bind('pending-1', 'pending-one').run();
+    const pendingToken = await addSession('pending-1', 'pending-integration-token');
+    assert.equal((await api('/api/auth/me', { token: pendingToken })).status, 401);
+    response = await api('/api/center/admin/members/pending-1', { method: 'PATCH', body: { status: 'active' } });
+    assert.equal(response.status, 200);
+    assert.equal((await api('/api/auth/me', { token: pendingToken })).status, 200);
+    response = await api('/api/center/admin/members/pending-1', { method: 'PATCH', body: { status: 'suspended' } });
+    assert.equal(response.status, 200);
+    assert.equal((await api('/api/auth/me', { token: pendingToken })).status, 401);
+
+    // Owner cannot be demoted/suspended, and bootstrap cannot be repeated.
+    response = await api('/api/center/admin/members/owner-1', { method: 'PATCH', body: { role: 'admin', status: 'suspended' } });
+    assert.equal(response.status, 403);
+    response = await api('/api/admin/pi-owner/bootstrap', { method: 'POST', adminKey: true, body: { access_token: 'not-needed-after-first-owner' } });
+    assert.equal(response.status, 409);
+    const ownerRecord = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('owner-1').first();
+    assert.equal(ownerRecord.role, 'owner');
+    assert.equal(ownerRecord.status, 'active');
+
+    // Audit records are readable by Owner and remain default-deny for Admin without audit.view.
+    response = await api('/api/center/admin/audit');
+    assert.equal(response.status, 200);
+    response = await api('/api/center/admin/audit', { token: adminToken });
+    assert.equal(response.status, 403);
   } finally {
     await mf.dispose();
   }
