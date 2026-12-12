@@ -22,6 +22,7 @@ class FakeD1 {
           return db.grants.includes(values[1]) ? { ok: 1 } : null;
         }
         if (sql.includes('SELECT id FROM pi_auth_staff_teams')) return { id: Number(values[0]) };
+        if (sql.includes('SELECT * FROM pi_auth_staff_teams WHERE id=?')) return { id: Number(values[0]), team_code: 'OPS', team_name: 'Operations', is_active: 1 };
         if (sql.includes("SELECT uid FROM pi_auth_members WHERE uid=? AND role='staff'")) return { uid: values[0] };
         return null;
       },
@@ -99,6 +100,37 @@ test('Team member listing follows Owner/Admin staff.view boundary', async () => 
 test('Adding a staff member to a team requires staff.manage', async () => {
   const path = '/api/center/admin/staff-teams/41/members';
   const options = { method: 'POST', path, body: { uid: 'staff-target' } };
+  assert.equal((await callAs('owner', [], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.manage'], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.view'], options)).status, 403);
+  assert.equal((await callAs('staff', ['staff.manage'], options)).status, 403);
+  assert.equal((await callAs('member', ['staff.manage'], options)).status, 403);
+});
+
+
+test('Updating a team requires Owner or Admin staff.manage', async () => {
+  const path = '/api/center/admin/staff-teams/41';
+  const options = { method: 'PATCH', path, body: { team_name: 'Operations Updated', is_active: 0 } };
+  assert.equal((await callAs('owner', [], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.manage'], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.view'], options)).status, 403);
+  assert.equal((await callAs('staff', ['staff.manage'], options)).status, 403);
+  assert.equal((await callAs('member', ['staff.manage'], options)).status, 403);
+});
+
+test('Deleting a team requires Owner or Admin staff.manage', async () => {
+  const path = '/api/center/admin/staff-teams/41';
+  const options = { method: 'DELETE', path };
+  assert.equal((await callAs('owner', [], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.manage'], options)).status, 200);
+  assert.equal((await callAs('admin', ['staff.view'], options)).status, 403);
+  assert.equal((await callAs('staff', ['staff.manage'], options)).status, 403);
+  assert.equal((await callAs('member', ['staff.manage'], options)).status, 403);
+});
+
+test('Removing a staff member from a team requires staff.manage', async () => {
+  const path = '/api/center/admin/staff-teams/41/members';
+  const options = { method: 'DELETE', path, body: { uid: 'staff-target' } };
   assert.equal((await callAs('owner', [], options)).status, 200);
   assert.equal((await callAs('admin', ['staff.manage'], options)).status, 200);
   assert.equal((await callAs('admin', ['staff.view'], options)).status, 403);
