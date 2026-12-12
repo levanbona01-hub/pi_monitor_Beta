@@ -10,6 +10,7 @@ const DEFAULT_LIMIT = 400;
 const MAX_LIMIT = 100000;
 const MAX_PAGES_PER_SYNC = 5;
 const MAX_BATCH = 80;
+const MAX_PARTIAL_HISTORY_LIMIT = PAGE_SIZE * MAX_PAGES_PER_SYNC;
 // Retry transient Horizon failures with increasing delays so one bad old row
 // cannot monopolize every Cron batch. Retries continue indefinitely, but back off.
 const ENRICH_RETRY_SQL = `COALESCE(enrich_attempts,0)=0 OR enrich_last_attempt_at IS NULL OR
@@ -406,6 +407,7 @@ export default {
         if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
         const body=await readJson(request),name=clean(body.wallet_name,100),address=String(body.address||'').trim().toUpperCase();
         const mode=historyMode(body.history_mode),limit=historyLimit(body.history_limit);
+        if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
         if (!name) return error('Vui lòng nhập tên ví.',400);
         if (!validAddress(address)) return error('Địa chỉ ví Pi không hợp lệ. Cần địa chỉ công khai bắt đầu bằng G và có 56 ký tự.',400);
         try {
@@ -436,6 +438,7 @@ export default {
           return error('Không hỗ trợ sửa địa chỉ ví hiện có để bảo toàn lịch sử. Hãy thêm ví mới nếu cần.',400);
         const mode=body.history_mode===undefined?historyMode(current.history_mode):historyMode(body.history_mode);
         const limit=body.history_limit===undefined?historyLimit(current.history_limit):historyLimit(body.history_limit);
+        if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT&&(body.history_mode!==undefined||body.history_limit!==undefined))return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
         const enabled=body.enabled===undefined?Number(current.enabled):(body.enabled?1:0);
         await env.DB.prepare('UPDATE wallets SET wallet_name=?,history_mode=?,history_limit=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')
           .bind(name,mode,limit,enabled,walletId).run();
@@ -826,6 +829,7 @@ export default {
       if (url.pathname === '/api/wallets' && method === 'POST') {
         const b = await readJson(request), name = clean(b.wallet_name, 100), address = String(b.address || '').trim().toUpperCase();
         const mode = historyMode(b.history_mode), limit = historyLimit(b.history_limit);
+        if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
         if (!name) return error('Vui lòng nhập tên ví.', 400);
         if (!validAddress(address)) return error('Địa chỉ ví Pi không hợp lệ. Cần địa chỉ công khai bắt đầu bằng G và có 56 ký tự.', 400);
         try {
@@ -871,6 +875,7 @@ export default {
           if (b.address !== undefined && String(b.address).trim().toUpperCase() !== wallet.address) return error('Không hỗ trợ sửa địa chỉ ví hiện có để tránh làm lệch dữ liệu lịch sử. Hãy thêm ví mới nếu cần.',400);
           const mode = b.history_mode === undefined ? wallet.history_mode : historyMode(b.history_mode);
           const limit = b.history_limit === undefined ? wallet.history_limit : historyLimit(b.history_limit);
+          if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT&&(b.history_mode!==undefined||b.history_limit!==undefined))return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
           const enabled = b.enabled === undefined ? wallet.enabled : (b.enabled ? 1 : 0);
           await env.DB.prepare('UPDATE wallets SET wallet_name=?,history_mode=?,history_limit=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,mode,limit,enabled,id).run();
           await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit).run();
@@ -1200,6 +1205,7 @@ async function syncWallet(env,wallet) {
 }
 async function syncEffectsPage(env,wallet) {
   const id=wallet.id, mode=historyMode(wallet.history_mode), limit=historyLimit(wallet.history_limit);
+  if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)throw new Error('Giới hạn lịch sử của ví đang vượt mức an toàn 1.000 biến động cho chế độ quét giới hạn. Hãy chỉnh cấu hình ví hoặc chọn Toàn bộ lịch sử.');
   const state=await env.DB.prepare('SELECT * FROM wallet_sync_state WHERE wallet_id=?').bind(id).first();
   let path, records=[], complete=false, nextCursor=null, note='';
   if(mode==='all') {
