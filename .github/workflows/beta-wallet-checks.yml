@@ -7,6 +7,7 @@ on:
       - feature/beta-wallet-list-polish
       - feature/beta-wallet-edit-hardening
       - feature/beta-disable-wallet-hard-delete
+      - feature/beta-history-enrichment
   pull_request:
     branches:
       - main

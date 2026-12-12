@@ -144,6 +144,38 @@ export default {
         const result=await syncWallet(env,wallet);
         return json({success:true,message:'Đã hoàn thành lượt đồng bộ.',result});
       }
+      const centerWalletEnrichMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/enrich-history$/);
+      if (centerWalletEnrichMatch && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const walletId=Number(centerWalletEnrichMatch[1]);
+        const wallet=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
+        if (!wallet) return error('Không tìm thấy ví.',404);
+        let allowed=false;
+        if (actor.role==='owner') allowed=true;
+        else if (actor.role==='member') {
+          const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
+          allowed=!!link;
+        } else {
+          const permission=await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.manage' AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND ((g.scope_type='global' AND g.scope_id='*') OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT))) AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1").bind(actor.uid,walletId,walletId).first();
+          if (actor.role==='staff') {
+            const assigned=await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_staff_member_assignments a JOIN pi_auth_members mb ON mb.uid=a.member_uid AND mb.role='member' AND mb.status='active' JOIN pi_member_wallet_access x ON x.uid=a.member_uid WHERE a.staff_uid=? AND x.wallet_id=? AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP) LIMIT 1").bind(actor.uid,walletId).first();
+            allowed=!!permission&&!!assigned;
+          } else allowed=!!permission;
+        }
+        if (actor.role==='staff' && !allowed) allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
+        if (!allowed) return error('Bạn không có quyền bổ sung lịch sử của ví này.',403);
+        const state=await env.DB.prepare('SELECT sync_status FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first();
+        if (state?.sync_status==='running') return error('Ví đang đồng bộ. Hãy bổ sung lịch sử sau khi lượt đồng bộ hoàn tất.',409);
+        const body=await readJson(request);
+        const limit=Math.max(1,Math.min(10,Math.floor(Number(body.limit)||5)));
+        const afterId=body.after_id===undefined?null:Math.max(0,Math.floor(Number(body.after_id)||0));
+        const result=await enrichHistoryRows(env,wallet,limit,afterId,'oldest');
+        const detail='Bổ sung lịch sử thủ công: xử lý '+result.processed+', cập nhật '+result.updated+', lỗi '+result.failed+'.';
+        await env.DB.prepare("INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail) VALUES(?,?,?,?,?,?,?,0,?)").bind(crypto.randomUUID(),wallet.id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,result.failed?'failed':'success',detail).run();
+        return json({success:true,message:'Đã xử lý một nhóm dữ liệu lịch sử.',result});
+      }
       // Member/Staff wallet APIs: all records are scoped in SQL, never filtered in the browser.
       if (url.pathname === '/api/center/wallets' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
