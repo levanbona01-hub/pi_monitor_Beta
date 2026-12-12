@@ -194,6 +194,6 @@ test('Nexus Owner transfer UI exposes the two-party request lifecycle', async ()
   assert.match(html, /data-owner-transfer="accept"/);
   assert.match(html, /data-owner-transfer="reject"/);
   assert.match(html, /data-owner-transfer="cancel"/);
-  assert.match(html, /api\\/center\\/admin\\/owner-transfer/);
+  assert.match(html, /api\/center\/admin\/owner-transfer/);
   assert.match(html, /24 giờ/);
 });
