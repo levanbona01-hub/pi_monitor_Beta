@@ -30,7 +30,7 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     for(const migration of migrations) {
       const sql=await readFile(new URL('../'+migration,import.meta.url),'utf8');
       for(const part of sql.split(';')) {
-        const statement=part.split(/\\r?\\n/).filter(line=>!line.trim().startsWith('--')).join('\\n').trim();
+        const statement=part.split(/\r?\n/).filter(line=>!line.trim().startsWith('--')).join('\n').trim();
         if(statement) await db.prepare(statement).run();
       }
     }
