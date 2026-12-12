@@ -160,7 +160,7 @@ export default {
         try { return json({success:true,...previewNotificationTemplate(await readJson(request))}); }
         catch(e) { return error(e.message||'Mẫu thông báo không hợp lệ.',400); }
       }
-      const notificationTemplateTest=url.pathname.match(/^\\/api\\/center\\/admin\\/notification-templates\\/(\\d+)\\/test$/);
+      const notificationTemplateTest=url.pathname.match(/^\/api\/center\/admin\/notification-templates\/(\d+)\/test$/);
       if (notificationTemplateTest && method==='POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
