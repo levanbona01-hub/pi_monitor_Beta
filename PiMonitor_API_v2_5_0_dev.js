@@ -1,5 +1,5 @@
 /**
- * Pi Monitor API v2.4.4 - OLDEST-FIRST HISTORY ENRICHMENT QUEUE
+ * Nexus Monitor API v2.5.0 - Pi Authentication, RBAC, Audit & Notification Center
  * Bindings required: DB (D1 database pi-monitoring-db), ADMIN_KEY (Secret)
  * Existing wallet/history data is preserved. A small additive table stores history-enrichment progress.
  */
@@ -23,10 +23,10 @@ export default {
     const method = request.method.toUpperCase();
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
     try {
-      if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Pi Monitoring API', version: '2.4.4', message: 'Worker is running. Use /api/health.' });
+      if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Nexus Monitor API', version: '2.5.0', message: 'Worker is running. Use /api/health.' });
       if (url.pathname === '/api/health' && method === 'GET') {
         const r = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
-        return json({ success: true, version: '2.4.4', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
+        return json({ success: true, version: '2.5.0', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
       }
       // Pi Auth endpoints are feature-gated and independent of legacy ADMIN_KEY routes.
       if (url.pathname === '/api/auth/pi' && method === 'POST') {
