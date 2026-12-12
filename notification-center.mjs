@@ -145,6 +145,9 @@ export async function handleTelegramWebhook(request, env) {
         .bind(code.uid,String(chatId),cleanText(message?.from?.username,64))
     ]);
     if (Number(results[0]?.meta?.changes||0)!==1) return json({ok:true});
+    await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',chat_id='',locked_until=NULL,
+      last_error='Telegram Chat ID changed; pending message suppressed'
+      WHERE uid=? AND chat_id<>? AND status IN ('pending','retry')`).bind(code.uid,String(chatId)).run();
   } catch (error) {
     await env.DB.prepare('UPDATE pi_telegram_link_codes SET attempts=MIN(5,attempts+1) WHERE id=? AND consumed_at IS NULL').bind(code.id).run();
     console.warn('[PiMonitor Telegram] link attempt rejected',String(error?.message||error).slice(0,160));
