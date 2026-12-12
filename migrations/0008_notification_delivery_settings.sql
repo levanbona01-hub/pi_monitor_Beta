@@ -39,3 +39,29 @@ VALUES
    '📊 Tổng hợp: {{total_events}} sự kiện, {{total_effects}} biến động.
 {{wallet_summary}}',
    '["total_events","total_effects","wallet_summary"]',1);
+
+CREATE TABLE IF NOT EXISTS pi_member_notification_event_preferences (
+  uid TEXT NOT NULL,
+  event_type TEXT NOT NULL CHECK(event_type IN ('wallet.activity','wallet.digest','security.alert','system.announcement')),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(uid,event_type),
+  FOREIGN KEY(uid) REFERENCES pi_auth_members(uid) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS pi_member_notification_wallet_scope (
+  uid TEXT PRIMARY KEY,
+  wallet_scope TEXT NOT NULL DEFAULT 'all' CHECK(wallet_scope IN ('all','selected')),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(uid) REFERENCES pi_auth_members(uid) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS pi_member_notification_wallets (
+  uid TEXT NOT NULL,
+  wallet_id INTEGER NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(uid,wallet_id),
+  FOREIGN KEY(uid) REFERENCES pi_auth_members(uid) ON DELETE CASCADE,
+  FOREIGN KEY(wallet_id) REFERENCES wallets(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_pi_member_notification_wallets_wallet
+  ON pi_member_notification_wallets(wallet_id,enabled);
