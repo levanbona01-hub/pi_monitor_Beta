@@ -34,14 +34,15 @@ Do not paste `ADMIN_KEY`, Pi access tokens, passphrases, private keys, or other 
 
 ## 3. D1 database prerequisites and migrations
 
-**Important:** the repository currently contains additive Pi-auth/RBAC/notification migrations, but it does not yet contain a complete baseline migration for all legacy wallet tables. The migrations below depend on an existing `wallets` table and the legacy wallet schema.
+**Important:** the repository now contains an additive wallet-core baseline (`0000_wallet_core.sql`) followed by Pi-auth/RBAC/notification migrations. The baseline creates the tables needed by a fresh wallet-focused Beta install.
 
 Before applying migrations to an existing database:
 
 1. Take a D1 backup/export.
 2. Inspect the current schema and confirm the wallet tables exist.
 3. Confirm the existing wallet/history tables contain the expected columns used by the Worker.
-4. Apply only migrations that are not already present:
+4. Apply migrations in order:
+   - `migrations/0000_wallet_core.sql` (creates missing wallet-core tables; does not alter existing tables)
    - `migrations/0001_pi_auth.sql`
    - `migrations/0002_rbac_audit.sql`
    - `migrations/0003_notification_center.sql`
@@ -50,7 +51,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database is **not yet installable from the current migration directory alone**. A reviewed baseline schema migration must be prepared before offering a one-click fresh install.
+A brand-new empty D1 database can now receive the wallet-focused baseline and Pi-auth migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
@@ -96,8 +97,8 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 
 ## 8. Known release blockers / limitations
 
-- No complete fresh-install baseline migration for the legacy wallet schema is present yet.
+- The baseline migration has a SQLite smoke test, but it has not yet been applied to a real Cloudflare D1 database. Existing D1 schemas still require column-by-column preflight.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route still exists for transition compatibility, although the new Wallet UI does not expose hard-delete. Disable/remove that route before general Beta release.
-- The current automated tests use mocked D1 for route authorization and UI syntax. They are not live D1 integration tests or full browser end-to-end tests.
+- The current route tests use mocked D1. The migration smoke test uses SQLite and verifies idempotence/data preservation; neither is a live Cloudflare D1 integration test or full browser end-to-end test.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
