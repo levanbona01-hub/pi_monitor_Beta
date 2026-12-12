@@ -195,7 +195,7 @@ WHERE type='index' AND name IN (
   'idx_pi_auth_audit_target',
   'idx_pi_member_notifications_dedupe',
   'idx_pi_member_notifications_inbox',
-  'idx_pi_owner_transfer_one_pending',
+  'idx_pi_owner_transfer_one_pending_per_owner',
   'idx_pi_owner_transfer_current_owner',
   'idx_pi_owner_transfer_target',
   'idx_plans_code',
