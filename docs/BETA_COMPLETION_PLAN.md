@@ -26,7 +26,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ### D1 integration validation
 
 - `tests/d1-integration.test.mjs` runs the actual Worker module inside Miniflare with a disposable local D1 database.
-- The test applies migrations 0000–0004, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access, Staff assignment and Member-scoped grants, team-scoped access with member/wallet/team deny and expiry cases, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended account sessions, Owner protection/bootstrap-once behavior, audit access, and legacy hard-delete protection.
+- The test applies migrations 0000–0004, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access, Staff assignment and Member-scoped grants, team-scoped access with member/wallet/team deny and expiry cases, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, audit access, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
 - This is a local D1 integration test using Miniflare's D1 runtime, not a live remote Cloudflare D1 test. Production D1 still requires backup and schema preflight.
 
 ### Database baseline
@@ -36,7 +36,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0004 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#35)
+## Implementation status (after PRs #7–#37)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries. Partial history scans are capped at 1,000 effects to match bounded Horizon pagination; all-history mode continues in bounded sync runs.
@@ -52,7 +52,7 @@ Completed and merged to `main`:
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 76 passing tests, including the isolated Miniflare D1 integration scenario, plus the SQLite migration smoke test. These are not live remote Cloudflare D1 tests or full browser end-to-end evidence.
+- Latest automated suite: 78 passing tests, including the isolated Miniflare D1 integration scenario, plus the SQLite migration smoke test. These are not live remote Cloudflare D1 tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Remaining D1-backed gap: a more exhaustive route-by-route matrix of role, scope, expiry, and deny combinations. Core Member/Staff/Admin isolation, team scope, cross-scope deny precedence, history cursor/filter SQL, and concurrent/stale sync-lock behavior already run against Miniflare D1.
@@ -74,10 +74,10 @@ Still open in the wallet workstream:
 
 ### 2. Identity, account and access foundation
 
-- [ ] Complete the Pi Platform login audit and negative-token test; the Worker currently trusts only UID/username returned by Pi's verification endpoint.
+- [x] Verify Pi Platform login identity handling and negative-token rejection. Tests confirm the Worker stores only UID/username returned by Pi's `/v2/me` verification response and ignores browser-supplied identity fields.
 - [x] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner. D1 tests cover repeat bootstrap and Owner demotion/suspension denial.
-- [x] Verify pending/active/suspended account session gating and server-side Pi logout revocation.
-- [ ] Verify session expiry and complete the role-change transition matrix.
+- [x] Verify pending/active/suspended account session gating, session expiry, and server-side Pi logout revocation.
+- [ ] Complete the role-change transition matrix.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
@@ -111,7 +111,8 @@ Still open in the wallet workstream:
 
 - [ ] Audit every Worker route for authentication, authorization, input validation, rate limits, CORS, and safe error handling.
 - [x] Add tests for wallet CRUD, history paging/enrichment, duplicate sync locking, core role/scope isolation, grants/denies, and additive migration behavior.
-- [x] Add D1 coverage for notification ownership/read/preferences, account-status transitions, Owner protection/bootstrap-once, team-scope grants/denies/expiry, and wallet history preservation.
+- [x] Add D1 coverage for notification ownership/read/preferences, account-status transitions, expired sessions, Owner protection/bootstrap-once, team-scope grants/denies/expiry, and wallet history preservation.
+- [x] Add Pi Platform verification tests for trusted identity fields and invalid-token rejection.
 - [ ] Expand the remaining route-by-route matrix for all role/scope/expiry/deny combinations and add full browser end-to-end role scenarios.
 - [x] Add isolated Miniflare D1 integration tests for migrations and Worker wallet/RBAC routes. A live remote Cloudflare D1 preflight is still required before release.
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
