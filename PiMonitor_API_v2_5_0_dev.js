@@ -886,7 +886,10 @@ export default {
           }
 
           if (transferAction==='accept') {
-            const body=await readJson(request),accessToken=String(body.access_token||'').trim();
+            let body;
+            try { body=await readJson(request); }
+            catch { return error('Cần xác thực lại bằng Pi trước khi chấp thuận chuyển nhượng.',400); }
+            const accessToken=String(body.access_token||'').trim();
             if (!accessToken || accessToken.length>4096) return error('Cần xác thực lại bằng Pi trước khi chấp thuận chuyển nhượng.',400);
             const verified=await verifyPiAccessToken(accessToken);
             if (!verified) return error('Không xác minh được phiên xác thực Pi mới. Vui lòng đăng nhập Pi lại.',401);
