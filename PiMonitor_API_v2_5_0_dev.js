@@ -191,6 +191,84 @@ export default {
         ]);
         return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],history:history.results||[],sync_state:state||null});
       }
+      // Pi-session Admin Center APIs. Admin actions require explicit permission grants; Owner is the sole global authority.
+      async function centerAdminAllowed(actor, permission) {
+        if (actor.role === 'owner') return true;
+        if (actor.role !== 'admin') return false;
+        const grant = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
+            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            AND (g.scope_type='global' AND g.scope_id='*')
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid
+              AND d.permission_code=g.permission_code AND d.effect='deny'
+              AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+              AND d.scope_type='global' AND d.scope_id='*') LIMIT 1`).bind(actor.uid,permission).first();
+        return !!grant;
+      }
+      if (url.pathname === '/api/center/admin/members' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'members.view')) return error('Bạn không có quyền xem danh sách thành viên.',403);
+        const rows=await env.DB.prepare(`SELECT uid,username,role,status,created_at,updated_at,last_login_at
+          FROM pi_auth_members ORDER BY created_at DESC LIMIT 500`).all();
+        return json({success:true,members:rows.results||[]});
+      }
+      const centerMemberMatch=url.pathname.match(/^\/api\/center\/admin\/members\/([^/]+)$/);
+      if (centerMemberMatch && method === 'PATCH') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'members.manage')) return error('Bạn không có quyền quản lý thành viên.',403);
+        const uid=decodeURIComponent(centerMemberMatch[1]), body=await readJson(request);
+        const current=await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(uid).first();
+        if (!current) return error('Không tìm thấy thành viên.',404);
+        if (current.role==='owner' || uid===actor.uid) return error('Không thể thay đổi Owner hoặc tự thay đổi tài khoản qua API này.',403);
+        const role=body.role===undefined?current.role:String(body.role), status=body.status===undefined?current.status:String(body.status);
+        if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status)) return error('Vai trò hoặc trạng thái không hợp lệ.',400);
+        if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) return error('Chỉ Owner được thay đổi vai trò Admin.',403);
+        await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,uid).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+          VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
+        return json({success:true,member:{uid,role,status}});
+      }
+      if (url.pathname === '/api/center/admin/staff-assignments' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'staff.view')) return error('Bạn không có quyền xem phân công nhân viên.',403);
+        const rows=await env.DB.prepare(`SELECT a.staff_uid,a.member_uid,a.created_at,a.expires_at,
+          st.username AS staff_username,mb.username AS member_username FROM pi_auth_staff_member_assignments a
+          JOIN pi_auth_members st ON st.uid=a.staff_uid JOIN pi_auth_members mb ON mb.uid=a.member_uid
+          ORDER BY a.created_at DESC LIMIT 1000`).all();
+        return json({success:true,assignments:rows.results||[]});
+      }
+      if (url.pathname === '/api/center/admin/staff-assignments' && method === 'POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền phân công nhân viên.',403);
+        const body=await readJson(request), staffUid=String(body.staff_uid||''), memberUid=String(body.member_uid||'');
+        if (!staffUid || !memberUid || staffUid===memberUid) return error('Thông tin phân công không hợp lệ.',400);
+        const [staff,member]=await Promise.all([
+          env.DB.prepare("SELECT uid,role FROM pi_auth_members WHERE uid=? AND status='active'").bind(staffUid).first(),
+          env.DB.prepare("SELECT uid,role FROM pi_auth_members WHERE uid=? AND status='active'").bind(memberUid).first()
+        ]);
+        if (!staff || staff.role!=='staff' || !member || member.role!=='member') return error('Nhân viên hoặc thành viên chưa hợp lệ/đang hoạt động.',400);
+        await env.DB.prepare('INSERT OR REPLACE INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid) VALUES(?,?,?)').bind(staffUid,memberUid,actor.uid).run();
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+          VALUES(?,?,'staff.assign_member','member',?,'success',?)`).bind(actor.uid,actor.role,memberUid,JSON.stringify({staff_uid:staffUid})).run();
+        return json({success:true,message:'Đã phân công thành viên cho nhân viên.'},201);
+      }
+      if (url.pathname === '/api/center/admin/audit' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'audit.view')) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
+        const limit=Math.max(1,Math.min(200,Math.floor(Number(url.searchParams.get('limit')||100))));
+        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
+        return json({success:true,logs:rows.results||[]});
+      }
       const auth = authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
       if (url.pathname === '/api/admin/settings' && method === 'GET') {
