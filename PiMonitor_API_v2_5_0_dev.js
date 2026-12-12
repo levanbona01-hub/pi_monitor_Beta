@@ -162,6 +162,7 @@ export default {
         } else if (actor.role === 'staff') {
           rows = await env.DB.prepare(`SELECT DISTINCT w.id,w.wallet_name,w.address,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status
             FROM pi_auth_staff_member_assignments x
+            JOIN pi_auth_members mb ON mb.uid=x.member_uid AND mb.role='member' AND mb.status='active'
             JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
             JOIN wallets w ON w.id=ma.wallet_id
             LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
@@ -177,7 +178,9 @@ export default {
             FROM pi_auth_staff_team_members mine
             JOIN pi_auth_staff_teams t ON t.id=mine.team_id AND t.is_active=1
             JOIN pi_auth_staff_team_members peers ON peers.team_id=t.id
+            JOIN pi_auth_members peer ON peer.uid=peers.uid AND peer.role='staff' AND peer.status='active'
             JOIN pi_auth_staff_member_assignments x ON x.staff_uid=peers.uid
+            JOIN pi_auth_members member ON member.uid=x.member_uid AND member.role='member' AND member.status='active'
             JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
             JOIN wallets w ON w.id=ma.wallet_id
             LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id
@@ -217,6 +220,7 @@ export default {
           allowed = !!link;
         } else if (actor.role === 'staff') {
           const link = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_staff_member_assignments x
+            JOIN pi_auth_members mb ON mb.uid=x.member_uid AND mb.role='member' AND mb.status='active'
             JOIN pi_member_wallet_access ma ON ma.uid=x.member_uid
             WHERE x.staff_uid=? AND ma.wallet_id=? AND (x.expires_at IS NULL OR x.expires_at>CURRENT_TIMESTAMP)
             AND EXISTS (SELECT 1 FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code='wallets.view' AND g.effect='allow'
@@ -256,7 +260,9 @@ export default {
           FROM pi_auth_staff_team_members mine
           JOIN pi_auth_staff_teams t ON t.id=mine.team_id AND t.is_active=1
           JOIN pi_auth_staff_team_members peers ON peers.team_id=t.id
+          JOIN pi_auth_members peer ON peer.uid=peers.uid AND peer.role='staff' AND peer.status='active'
           JOIN pi_auth_staff_member_assignments a ON a.staff_uid=peers.uid
+          JOIN pi_auth_members member ON member.uid=a.member_uid AND member.role='member' AND member.status='active'
           JOIN pi_member_wallet_access ma ON ma.uid=a.member_uid
           JOIN pi_auth_permission_grants g ON g.uid=mine.uid AND g.permission_code=? AND g.scope_type='team'
             AND g.scope_id=CAST(t.id AS TEXT) AND g.effect='allow'
