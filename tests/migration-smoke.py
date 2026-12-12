@@ -10,6 +10,7 @@ MIGRATIONS = [
     "migrations/0004_wallet_sync_progress.sql",
     "migrations/0005_owner_transfer.sql",
     "migrations/0006_plans_settings.sql",
+    "migrations/0007_telegram_delivery.sql",
 ]
 
 def apply_one(db, relative):
@@ -89,7 +90,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0006, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0007, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
