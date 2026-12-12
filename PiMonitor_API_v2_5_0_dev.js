@@ -5,9 +5,10 @@
  */
 import {
   createTelegramLinkCode, getTelegramLinkStatus, unlinkTelegram,
+  getNotificationSettings, saveNotificationSettings,
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
-  listNotificationTemplates, saveNotificationTemplate, activateNotificationTemplate,
-  notificationDeliveryReport
+  listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
+  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport
 } from './notification-center.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
@@ -119,6 +120,16 @@ export default {
         const prefs=await env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all();
         return json({success:true,preferences:prefs.results||[]});
       }
+      if (url.pathname === '/api/center/notification-settings' && (method === 'GET' || method === 'PATCH')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (method==='GET') return json({success:true,...await getNotificationSettings(env,actor.uid)});
+        const body=await readJson(request);
+        const result=await saveNotificationSettings(env,actor.uid,body);
+        if (result.error) return error(result.error,result.status||400);
+        return json(result);
+      }
       if (url.pathname === '/api/center/telegram/link-code' && method === 'POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
@@ -140,6 +151,27 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         return json(await unlinkTelegram(env,actor.uid));
+      }
+      if (url.pathname === '/api/center/admin/notification-templates/preview' && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền xem trước mẫu thông báo.',403);
+        try { return json({success:true,...previewNotificationTemplate(await readJson(request))}); }
+        catch(e) { return error(e.message||'Mẫu thông báo không hợp lệ.',400); }
+      }
+      const notificationTemplateTest=url.pathname.match(/^\\/api\\/center\\/admin\\/notification-templates\\/(\\d+)\\/test$/);
+      if (notificationTemplateTest && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền gửi thử mẫu thông báo.',403);
+        const result=await sendTelegramTemplateTest(env,actor.uid,Number(notificationTemplateTest[1]));
+        if (result.error) return error(result.error,result.status||400);
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason)
+          VALUES(?,?,?,'notification_template',?,'success','Sent test message to the actor linked Telegram Chat ID')`)
+          .bind(actor.uid,actor.role,'notification.template.test',String(notificationTemplateTest[1])).run();
+        return json(result);
       }
       if (url.pathname === '/api/center/admin/notification-templates' && (method === 'GET' || method === 'POST')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
