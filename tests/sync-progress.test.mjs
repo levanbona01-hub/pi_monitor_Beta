@@ -73,4 +73,5 @@ test('Sync progress is written at meaningful stages and the UI polls the scoped 
   assert.ok(ui.includes('syncProgressMarkup'));
   assert.ok(ui.includes('setInterval'));
   assert.ok(api.includes("started_at=CASE WHEN excluded.stage='starting'"));
+  assert.ok(api.includes('Đã tải') && api.includes('history_saved'));
 });

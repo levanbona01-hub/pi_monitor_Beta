@@ -1207,6 +1207,7 @@ async function syncEffectsPage(env,wallet) {
     path=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=asc${cursor?'&cursor='+encodeURIComponent(cursor):''}`;
     const page=await horizon(path,5,env); records=page?._embedded?.records;
     if(!Array.isArray(records)) throw new Error('Pi Horizon effects trả về dữ liệu không hợp lệ.');
+    await setWalletSyncProgress(env,id,78,'history',`Đã tải ${records.length} biến động từ Pi Horizon.`);
     const last=records.length?String(records[records.length-1].paging_token||''):cursor;
     nextCursor=last||cursor;
     complete=records.length<PAGE_SIZE || !page?._links?.next?.href;
@@ -1223,6 +1224,9 @@ async function syncEffectsPage(env,wallet) {
         if(!arr.length) break;
         for(const e of arr){collected.push(e);const t=String(e.paging_token||'');if(t&&(!newest||compareToken(t,newest)>0))newest=t;}
         pageUrl=page?._links?.next?.href||''; pages++;
+        const maxPages=Math.max(1,Math.min(MAX_PAGES_PER_SYNC,Math.ceil(limit/PAGE_SIZE)));
+        const progress=Math.min(78,68+Math.floor((pages/maxPages)*10));
+        await setWalletSyncProgress(env,id,progress,'history',`Đã tải ${collected.length}/${limit} biến động lịch sử.`);
         if(arr.length<PAGE_SIZE) break;
       }
       records=collected.slice(0,limit).reverse(); nextCursor=newest;
@@ -1232,6 +1236,7 @@ async function syncEffectsPage(env,wallet) {
       path=`/accounts/${encodeURIComponent(wallet.address)}/effects?limit=${PAGE_SIZE}&order=asc&cursor=${encodeURIComponent(cursor)}`;
       const page=await horizon(path,5,env); records=page?._embedded?.records;
       if(!Array.isArray(records)) throw new Error('Pi Horizon effects trả về dữ liệu không hợp lệ.');
+      await setWalletSyncProgress(env,id,78,'history',`Đã tải ${records.length} biến động mới.`);
       nextCursor=records.length?String(records[records.length-1].paging_token||cursor):cursor;
       complete=records.length<PAGE_SIZE;
       note=records.length>=PAGE_SIZE?'Đã lấy một trang giao dịch mới; sẽ tiếp tục ở lượt đồng bộ kế tiếp.':'Đã cập nhật đến giao dịch mới nhất.';
@@ -1239,6 +1244,7 @@ async function syncEffectsPage(env,wallet) {
     if(nextCursor) await env.DB.prepare('UPDATE wallet_sync_state SET newest_paging_token=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?').bind(nextCursor,id).run();
   }
   const inserted=await storeEffects(env,wallet,records);
+  await setWalletSyncProgress(env,id,80,'history_saved',`Đã lưu ${inserted} biến động mới; tổng số đã quét ${records.length}.`);
   // Preserve all existing history rows. history_limit controls initial fetch/display scope, never deletes stored history.
   return {inserted,scanned:records.length,complete,note};
 }

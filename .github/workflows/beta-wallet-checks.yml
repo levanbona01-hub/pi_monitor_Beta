@@ -20,6 +20,7 @@ on:
       - feature/beta-default-entrypoint
       - fix/pi-sdk-init-await
       - test/miniflare-d1-integration
+      - feature/beta-sync-page-progress
   pull_request:
     branches:
       - main
