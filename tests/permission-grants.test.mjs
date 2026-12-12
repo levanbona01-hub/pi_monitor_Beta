@@ -82,6 +82,7 @@ test('Permission grants validate global scope and future expiry', async () => {
   const base = { uid: 'target-1', permission_code: 'wallets.manage', effect: 'allow', scope_type: 'global', scope_id: '*' };
   assert.equal((await call('owner', { method: 'POST', body: { ...base, scope_id: 'bad' } })).response.status, 400);
   assert.equal((await call('owner', { method: 'POST', body: { ...base, expires_at: '2000-01-01T00:00:00.000Z' } })).response.status, 400);
+  assert.equal((await call('owner', { method: 'POST', body: { ...base, scope_type: 'node', scope_id: '1' } })).response.status, 400);
 });
 
 test('Permission grants validate wallet scope and reject duplicates', async () => {
@@ -93,7 +94,7 @@ test('Permission grants validate wallet scope and reject duplicates', async () =
 
 test('Nexus Owner permission manager exposes effect, expiry, and revoke controls', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
-  for (const marker of ['grantEffect', 'grantExpiry', 'data-grant-revoke', '/api/center/admin/permission-grants']) {
+  for (const marker of ['grantEffect', 'grantExpiry', 'grantScopeId', 'updateGrantScopeOptions', 'data-grant-revoke', '/api/center/admin/permission-grants']) {
     assert.ok(html.includes(marker), 'Missing permission manager UI marker: ' + marker);
   }
 });
