@@ -109,7 +109,28 @@ function renderWalletDetail(){
  const search=$('walletHistoryType');if(search)search.onchange=()=>{walletHistoryType=search.value;walletDetail.history=[];walletHistoryCursor=null;walletHistoryMore=false;loadWalletDetail(false)};
  const asset=$('walletHistoryAsset');if(asset)asset.onchange=()=>{walletHistoryAsset=asset.value;walletDetail.history=[];walletHistoryCursor=null;walletHistoryMore=false;loadWalletDetail(false)};
 }
-function openMember(uid){const m=members.find(x=>x.uid===uid);if(!m)return;modal('Cập nhật tài khoản Pi','Điều chỉnh vai trò và trạng thái.', '<div class="field"><label>Vai trò</label><select id="editRole">'+['member','staff','admin'].map(r=>'<option '+(m.role===r?'selected':'')+'>'+r+'</option>').join('')+'</select></div><div class="field"><label>Trạng thái</label><select id="editStatus">'+['pending','active','suspended'].map(r=>'<option '+(m.status===r?'selected':'')+'>'+r+'</option>').join('')+'</select></div>',async()=>{await req((legacyAdmin?'/api/admin/pi-members/':'/api/center/admin/members/')+encodeURIComponent(uid),{method:'PATCH',body:JSON.stringify({role:$('editRole').value,status:$('editStatus').value})});closeModal();toast('Đã cập nhật tài khoản.');loadPage('members')})}
+async function openMember(uid){
+ const m=members.find(x=>x.uid===uid);if(!m)return;
+ let access=null,walletPanel='';
+ if(!legacyAdmin){
+  try{
+   access=await req('/api/center/admin/members/'+encodeURIComponent(uid)+'/wallets');
+   const selected=new Set((access.wallet_ids||[]).map(Number));
+   walletPanel='<div class="field"><label>Quyền truy cập Wallet</label><div class="hint">Chỉ các ví được chọn mới xuất hiện trong Wallet Monitor của Member.</div><div style="max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:9px;margin-top:7px">'+(access.wallets||[]).map(w=>'<label style="display:flex;gap:9px;align-items:center;padding:7px 2px;border-bottom:1px solid #25354c"><input type="checkbox" data-member-wallet="'+w.id+'" '+(selected.has(Number(w.id))?'checked':'')+' style="width:auto"><span><b>'+esc(w.wallet_name||'Wallet #'+w.id)+'</b><small class="muted" style="display:block">'+esc(short(w.address))+'</small></span></label>').join('')+'</div>'+(access.can_manage?'':'<div class="hint">Bạn chỉ có quyền xem phân ví; cần members.manage và wallets.manage để lưu thay đổi.</div>')+'</div>';
+  }catch(e){walletPanel='<div class="notice warn">Không thể tải phân quyền ví: '+esc(e.message)+'</div>'}
+ }
+ const body='<div class="field"><label>Vai trò</label><select id="editRole">'+['member','staff','admin'].map(r=>'<option '+(m.role===r?'selected':'')+'>'+r+'</option>').join('')+'</select></div><div class="field"><label>Trạng thái</label><select id="editStatus">'+['pending','active','suspended'].map(r=>'<option '+(m.status===r?'selected':'')+'>'+r+'</option>').join('')+'</select></div>'+walletPanel;
+ modal('Cập nhật tài khoản Pi','Điều chỉnh vai trò, trạng thái và phạm vi Wallet được phép truy cập.',body,async()=>{
+  const role=$('editRole').value,status=$('editStatus').value;
+  if(access?.can_manage&&m.role==='member'&&role!=='member')await req('/api/center/admin/members/'+encodeURIComponent(uid)+'/wallets',{method:'PUT',body:JSON.stringify({wallet_ids:[]})});
+  await req((legacyAdmin?'/api/admin/pi-members/':'/api/center/admin/members/')+encodeURIComponent(uid),{method:'PATCH',body:JSON.stringify({role,status})});
+  if(access?.can_manage&&role==='member'){
+   const wallet_ids=[...$('modalBody').querySelectorAll('[data-member-wallet]:checked')].map(x=>Number(x.dataset.memberWallet));
+   await req('/api/center/admin/members/'+encodeURIComponent(uid)+'/wallets',{method:'PUT',body:JSON.stringify({wallet_ids})});
+  }
+  closeModal();toast('Đã cập nhật tài khoản và quyền Wallet.');await loadPage('members');
+ });
+}
 function modal(title,desc,body,save){$('modalTitle').textContent=title;$('modalDesc').textContent=desc;$('modalBody').innerHTML=body;$('modalBack').classList.add('show');modalAction=save}function closeModal(){$('modalBack').classList.remove('show');modalAction=null}
 async function handleAction(action){try{if(action==='create-wallet'){walletForm(null);return}if(action==='create-team'){const team_code=$('newTeamCode')?.value.trim(),team_name=$('newTeamName')?.value.trim();if(!team_code||!team_name)return toast('Nhập mã nhóm và tên nhóm.');await req('/api/center/admin/staff-teams',{method:'POST',body:JSON.stringify({team_code,team_name})});toast('Đã tạo nhóm nhân viên.');await loadPage('staff');return}if(action==='readall'){await req('/api/center/notifications/read-all',{method:'POST'});toast('Đã đánh dấu tất cả đã đọc.');await loadPage('notifications')}if(action==='assign'){const staff=$('staffUid')?.value,member=$('memberUid')?.value;if(!staff||!member)return toast('Cần có nhân viên và thành viên đang hoạt động.');await req(legacyAdmin?'/api/admin/pi-staff-assignments':'/api/center/admin/staff-assignments',{method:'POST',body:JSON.stringify({staff_uid:staff,member_uid:member})});toast('Đã tạo phân công.');await loadPage('staff')}if(action==='grant'){const uid=$('grantUid')?.value,permission_code=$('grantCode')?.value,scope_type=$('grantScope')?.value,scope_id=$('grantScopeId')?.value.trim()||'*';if(!uid)return toast('Chọn tài khoản cần cấp quyền.');await req(legacyAdmin?'/api/admin/pi-permission-grants':'/api/center/admin/permission-grants',{method:'POST',body:JSON.stringify({uid,permission_code,effect:'allow',scope_type,scope_id,reason:'Cấp quyền từ Admin Center'})});toast('Đã cấp quyền '+permission_code+'.');await loadPage('staff')}}catch(e){toast(e.message)}}
 async function bootstrapOwner(){
