@@ -33,6 +33,7 @@ Pi Monitor is being prepared as a wallet-first Beta for Pi Network. Node monitor
 
 - [Beta completion plan](docs/BETA_COMPLETION_PLAN.md)
 - [Beta installation and safety guide](docs/BETA_INSTALLATION.md)
+- [Read-only D1 schema/data preflight SQL](docs/D1_PREFLIGHT.sql)
 
 ## Automated validation
 
