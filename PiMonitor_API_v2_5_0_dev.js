@@ -332,7 +332,7 @@ export default {
           return json({success:true,wallet_id:walletId,message:'Đã thêm ví.'},201);
         } catch(e) { if (/unique/i.test(String(e.message||e))) return error('Địa chỉ ví này đã có trong danh sách.',409); throw e; }
       }
-      const centerAdminWalletMatch=url.pathname.match(/^\\/api\\/center\\/admin\\/wallets\\/(\\d+)$/);
+      const centerAdminWalletMatch=url.pathname.match(/^\/api\/center\/admin\/wallets\/(\d+)$/);
       if (centerAdminWalletMatch && method==='PATCH') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
