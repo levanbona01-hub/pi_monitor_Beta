@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import sqlite3
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,41 +11,71 @@ MIGRATIONS = [
     "migrations/0004_wallet_sync_progress.sql",
 ]
 
+def apply_one(db, relative):
+    db.executescript((ROOT / relative).read_text(encoding="utf-8"))
+
 def apply_all(db):
     for relative in MIGRATIONS:
-        db.executescript((ROOT / relative).read_text(encoding="utf-8"))
+        apply_one(db, relative)
 
 def scalar(db, sql, args=()):
     return db.execute(sql, args).fetchone()[0]
 
+def preflight_queries(db):
+    source = (ROOT / "docs/D1_PREFLIGHT.sql").read_text(encoding="utf-8")
+    blocks = re.split(r"(?m)^-- QUERY \\d+:[^\\n]*\\n", source)
+    queries = []
+    for block in blocks[1:]:
+        sql = "\\n".join(line for line in block.splitlines() if not line.strip().startswith("--")).strip()
+        if sql:
+            queries.append(sql)
+    assert len(queries) == 6, f"Expected 6 read-only D1 preflight queries, found {len(queries)}"
+    return queries
+
+def assert_no_missing(rows, label):
+    missing = [row for row in rows if len(row) >= 3 and row[2] == "MISSING"]
+    assert not missing, f"{label} found missing columns: {missing}"
+
 def main():
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys=ON")
-    apply_all(db)
 
-    required = {
-        "wallets", "wallet_accounts", "wallet_tokens", "wallet_claimables",
-        "wallet_balance_history", "wallet_history", "wallet_effects",
-        "wallet_sync_state", "wallet_sync_logs", "wallet_history_enrich_state", "wallet_sync_progress",
-        "pi_auth_members", "pi_auth_sessions", "pi_member_wallet_access",
-        "pi_auth_permissions", "pi_auth_permission_grants", "pi_auth_audit_log",
-        "pi_auth_staff_teams", "pi_auth_staff_team_members",
-        "pi_auth_staff_member_assignments", "pi_member_notifications",
-        "pi_member_notification_preferences",
-    }
-    found = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    missing = required - found
-    assert not missing, f"Missing migrated tables: {sorted(missing)}"
-
+    # Simulate an existing wallet database before the Pi Auth/RBAC migrations.
+    apply_one(db, MIGRATIONS[0])
     address = "G" + "A" * 55
     db.execute("INSERT INTO wallets(wallet_name,address) VALUES(?,?)", ("Wallet preserved", address))
     wallet_id = scalar(db, "SELECT id FROM wallets WHERE address=?", (address,))
     db.execute("INSERT INTO wallet_history(wallet_id,effect_id,asset_amount) VALUES(?,?,?)", (wallet_id, "effect-1", 12.5))
     db.execute("INSERT INTO wallet_sync_state(wallet_id) VALUES(?)", (wallet_id,))
+    db.commit()
+
+    queries = preflight_queries(db)
+    pre_migration_schema = list(db.execute(queries[0]))
+    assert_no_missing(pre_migration_schema, "Pre-migration wallet schema preflight")
+    assert any(row[2].startswith("OK") for row in pre_migration_schema), "Pre-migration schema preflight did not return OK"
+    pre_counts = {row[0]: row[1] for row in db.execute(queries[1])}
+    assert pre_counts["wallets"] == 1
+    assert pre_counts["wallet_history"] == 1
+
+    # Apply Pi Auth/RBAC/notifications/sync-progress migrations.
+    for relative in MIGRATIONS[1:]:
+        apply_one(db, relative)
     db.execute("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active')")
     db.execute("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member','member','active')")
     db.execute("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('member-1',?)", (wallet_id,))
     db.commit()
+
+    post_migration_schema = list(db.execute(queries[2]))
+    assert_no_missing(post_migration_schema, "Post-migration Beta schema preflight")
+    assert any(row[2].startswith("OK") for row in post_migration_schema), "Post-migration schema preflight did not return OK"
+    post_counts = {row[0]: row[1] for row in db.execute(queries[3])}
+    assert post_counts["wallets"] == pre_counts["wallets"]
+    assert post_counts["wallet_history"] == pre_counts["wallet_history"]
+    assert set(row[0] for row in db.execute(queries[4])) >= {
+        "idx_wallets_enabled", "idx_wallet_history_wallet_time", "idx_pi_auth_single_owner",
+        "idx_pi_auth_sessions_expiry", "idx_pi_member_notifications_dedupe"
+    }
+    assert not list(db.execute(queries[5])), "D1 preflight foreign-key check found violations"
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
@@ -52,7 +83,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: baseline + Pi Auth/RBAC/notifications are idempotent and preserve wallet/history rows.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0004, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
