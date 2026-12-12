@@ -221,10 +221,18 @@ UNION ALL SELECT 'pi_member_notification_settings',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_settings') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'pi_notification_report_snapshots',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_report_snapshots') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_member_notification_event_preferences',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_event_preferences') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_member_notification_wallet_scope',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallet_scope') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_member_notification_wallets',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallets') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'idx_pi_telegram_outbox_due',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_telegram_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'idx_pi_notification_report_snapshots_uid_date',
   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_notification_report_snapshots_uid_date') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_member_notification_wallets_wallet',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_member_notification_wallets_wallet') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'wallet.activity default Telegram template',
   CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'notification_batch_minutes_default setting',
