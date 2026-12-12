@@ -206,3 +206,19 @@ ORDER BY name;
 
 -- QUERY 6: Foreign-key violations; a healthy database returns zero rows.
 PRAGMA foreign_key_check;
+
+-- QUERY 8: Verify additive Telegram delivery objects after migration 0007.
+-- This query does not inspect, alter, or assume the schema of the legacy telegram_queue.
+SELECT 'pi_telegram_links' AS object_name,
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_links') THEN 'PRESENT' ELSE 'MISSING' END AS result
+UNION ALL SELECT 'pi_telegram_link_codes',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_link_codes') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_notification_templates',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_templates') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_telegram_outbox',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_outbox') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_telegram_outbox_due',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_telegram_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'wallet.activity default Telegram template',
+  CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
+ORDER BY object_name;
