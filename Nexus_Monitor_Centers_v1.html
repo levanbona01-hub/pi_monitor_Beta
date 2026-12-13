@@ -59,8 +59,8 @@ else if(p==='notifications'){
 else if(p==='reports'){
   const options=reportExportOptions||{wallets:[]};
   const walletOptions='<option value="all">Tất cả Wallet trong phạm vi được cấp quyền</option>'+options.wallets.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.wallet_name)+' · #'+esc(w.id)+'</option>').join('');
-  $('content').innerHTML=pageHeader('REPORTS & ANALYTICS','Xuất báo cáo Wallet','CSV lịch sử theo khoảng ngày và múi giờ. Backend chỉ xuất Wallet mà tài khoản có đủ quyền xem báo cáo, xuất báo cáo và xem Wallet.')+
-   '<div class="card section"><form id="walletReportExportForm"><div class="sectiongrid"><div class="field"><label>Từ ngày</label><input type="date" name="from" required value="'+esc(options.from)+'"></div><div class="field"><label>Đến ngày</label><input type="date" name="to" required value="'+esc(options.to)+'"></div><div class="field"><label>Múi giờ IANA</label><input name="timezone" required maxlength="80" value="'+esc(options.timezone)+'" placeholder="Asia/Ho_Chi_Minh"></div><div class="field"><label>Wallet</label><select name="wallet_id">'+walletOptions+'</select></div></div><p class="hint">Giới hạn mỗi lần xuất: tối đa 366 ngày, 10.000 dòng và 500 Wallet. CSV dùng UTF-8 BOM và xử lý an toàn nội dung có thể bị Excel hiểu là công thức.</p><button class="primary" type="submit">Tải báo cáo CSV</button></form></div>';
+  $('content').innerHTML=pageHeader('REPORTS & ANALYTICS','Xuất báo cáo Wallet','CSV/XLSX lịch sử theo khoảng ngày và múi giờ. Backend chỉ xuất Wallet mà tài khoản có đủ quyền xem báo cáo, xuất báo cáo và xem Wallet.')+
+   '<div class="card section"><form id="walletReportExportForm"><div class="sectiongrid"><div class="field"><label>Từ ngày</label><input type="date" name="from" required value="'+esc(options.from)+'"></div><div class="field"><label>Đến ngày</label><input type="date" name="to" required value="'+esc(options.to)+'"></div><div class="field"><label>Múi giờ IANA</label><input name="timezone" required maxlength="80" value="'+esc(options.timezone)+'" placeholder="Asia/Ho_Chi_Minh"></div><div class="field"><label>Wallet</label><select name="wallet_id">'+walletOptions+'</select></div><div class="field"><label>Định dạng</label><select name="format"><option value="csv">CSV</option><option value="xlsx">Excel XLSX</option></select></div></div><p class="hint">Giới hạn mỗi lần xuất: tối đa 366 ngày, 10.000 dòng và 500 Wallet. CSV dùng UTF-8 BOM; XLSX lưu giá trị văn bản an toàn, không tạo công thức.</p><button class="primary" type="submit">Tải báo cáo</button></form></div>';
  }
 else if(p==='members'){$('content').innerHTML=pageHeader('ADMIN CENTER','Quản lý thành viên','Kích hoạt tài khoản Pi, phân vai trò và khóa tài khoản.')+table(['Pi Username','UID','Vai trò','Trạng thái','Đăng nhập gần nhất','Thao tác'],members.map(m=>'<tr><td><b>'+esc(m.username)+'</b></td><td>'+esc(short(m.uid))+'</td><td>'+esc(m.role)+'</td><td><span class="pill '+(m.status==='active'?'ok':m.status==='pending'?'warn':'bad')+'">'+esc(m.status)+'</span></td><td>'+esc(m.last_login_at||'Chưa đăng nhập')+'</td><td><button data-member="'+esc(m.uid)+'">Phân quyền</button></td></tr>'))}
 else if(p==='staff'){
@@ -315,15 +315,15 @@ $('content').addEventListener('click',async e=>{
 });
 $('content').addEventListener('submit',async e=>{
  const form=e.target;if(form.id!=='walletReportExportForm')return;e.preventDefault();
- const data=new FormData(form),from=String(data.get('from')||''),to=String(data.get('to')||''),timezone=String(data.get('timezone')||''),walletId=String(data.get('wallet_id')||'all');
+ const data=new FormData(form),from=String(data.get('from')||''),to=String(data.get('to')||''),timezone=String(data.get('timezone')||''),walletId=String(data.get('wallet_id')||'all'),format=String(data.get('format')||'csv');
  if(!from||!to||!timezone)return toast('Nhập đầy đủ khoảng ngày và múi giờ.');
  const params=new URLSearchParams({from,to,timezone});if(walletId!=='all')params.set('wallet_id',walletId);
  const submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
  try{
-  const response=await fetch(API+'/api/center/reports/wallet-history.csv?'+params.toString(),{headers:{Authorization:'Bearer '+sessionToken}});
+  const response=await fetch(API+'/api/center/reports/wallet-history.'+(format==='xlsx'?'xlsx':'csv')+'?'+params.toString(),{headers:{Authorization:'Bearer '+sessionToken}});
   if(!response.ok){let payload={};try{payload=await response.json()}catch{}throw Error(payload.error||payload.message||('HTTP '+response.status))}
   const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),link=document.createElement('a');
-  link.href=objectUrl;link.download='pi-monitor-wallet-report-'+from+'-'+to+'.csv';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+  link.href=objectUrl;link.download='pi-monitor-wallet-report-'+from+'-'+to+(format==='xlsx'?'.xlsx':'.csv');document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
   toast('Đã tạo báo cáo CSV.');
  }catch(x){toast(x.message)}finally{if(submit)submit.disabled=false}
 });
