@@ -40,6 +40,7 @@ jobs:
           node --experimental-default-type=module --check PiMonitor_API_v2_5_0_dev.js
           node --check web-push.mjs
           node --check service-worker.js
+          node --check report-export.mjs
       - name: Install Miniflare for isolated D1 integration tests
         run: npm install --no-save miniflare@3
       - name: Run automated tests
