@@ -80,7 +80,7 @@ Telegram is opt-in. Migration 0007 seeds `telegram_enabled=false`; do not enable
 5. Sign in as Owner, open Notification Center and enable the non-secret `telegram_enabled` setting in Admin Configuration. Members must separately link their Telegram Chat ID with the one-time code and opt in to the Telegram channel.
 6. Use Template Designer to preview the current template and send a test only to the linked Chat ID of the signed-in administrator. Configure instant, fixed-window batch (default 5 minutes) or daily digest and the IANA timezone per member. Keep Telegram disabled until a test account completes link → wallet activity event → grouped/daily delivery. Verify retry/dead-letter and delivery history before enabling for other members.
 
-No Bot Token, Chat ID, access token or webhook secret is exposed in the browser. Push delivery remains a separate follow-up item until implemented and tested. Security alert templates are seeded by migration 0009; the API currently emits security alerts for member role/status changes and Owner-transfer request/completion.
+No Bot Token, Chat ID, access token or webhook secret is exposed in the browser. Push delivery remains a separate follow-up item until implemented and tested. Security alert and system-announcement templates are seeded by migration 0009. The API emits security alerts for member role/status changes and Owner-transfer request/completion; Owner can publish a system-wide announcement through Notification Center, with audit, UID-scoped inbox fan-out and optional Telegram delivery to opted-in members.
 
 ## 4. Pi Developer configuration
 
