@@ -386,25 +386,30 @@ export default {
         return !!row;
       }
       // Pi-session Admin Center APIs. Admin actions require explicit permission grants; Owner is the sole global authority.
-      async function centerAdminAllowed(actor, permission) {
+      async function centerAdminAllowed(actor, permission, auditDenial=false) {
+        const deny=async()=>{
+          if(auditDenial){
+            const path=new URL(request.url).pathname;
+            try {
+              await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id) VALUES(?,?,'permission.denied','permission',?,'route',?,'denied',?,?)")
+                .bind(actor.uid,actor.role,permission,path,'Required permission was not granted.',request.headers.get('CF-Ray')||request.headers.get('X-Request-ID')||null).run();
+            } catch(e) {
+              console.error('[PiMonitor Audit] permission denial log failed',{permission,path,message:String(e?.message||e)});
+            }
+          }
+          return false;
+        };
         if (actor.role === 'owner') return true;
-        if (actor.role !== 'admin') return false;
-        const grant = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
-          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
-            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
-            AND (g.scope_type='global' AND g.scope_id='*')
-            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid
-              AND d.permission_code=g.permission_code AND d.effect='deny'
-              AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
-              AND d.scope_type='global' AND d.scope_id='*') LIMIT 1`).bind(actor.uid,permission).first();
-        return !!grant;
+        if (actor.role !== 'admin') return deny();
+        const grant = await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code=? AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND g.scope_type='global' AND g.scope_id='*' AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND d.scope_type='global' AND d.scope_id='*') LIMIT 1").bind(actor.uid,permission).first();
+        return grant ? true : deny();
       }
       // Pi-session wallet administration. Owner is global; Admin requires wallets.manage.
       if (url.pathname === '/api/center/admin/wallets' && (method === 'POST')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
+        if (!await centerAdminAllowed(actor,'wallets.manage',true)) return error('Bạn không có quyền quản lý Wallet.',403);
         const body=await readJson(request),name=clean(body.wallet_name,100),address=String(body.address||'').trim().toUpperCase();
         const mode=historyMode(body.history_mode),limit=historyLimit(body.history_limit);
         if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
@@ -428,7 +433,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
+        if (!await centerAdminAllowed(actor,'wallets.manage',true)) return error('Bạn không có quyền quản lý Wallet.',403);
         const walletId=Number(centerAdminWalletMatch[1]);
         const current=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
         if (!current) return error('Không tìm thấy ví.',404);
@@ -458,7 +463,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const permission=method==='GET'?'staff.view':'staff.manage';
-        if (!await centerAdminAllowed(actor,permission)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
+        if (!await centerAdminAllowed(actor,permission,true)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
         if (method==='GET') {
           const rows=await env.DB.prepare(`SELECT t.id,t.team_code,t.team_name,t.is_active,t.created_by_uid,t.created_at,t.updated_at,
             COUNT(m.uid) AS staff_count
@@ -483,7 +488,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage',true)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
         const teamId=Number(staffTeamMatch[1]);
         const current=await env.DB.prepare('SELECT * FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
         if (!current) return error('Không tìm thấy nhóm nhân viên.',404);
@@ -509,7 +514,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const permission=method==='GET'?'staff.view':'staff.manage';
-        if (!await centerAdminAllowed(actor,permission)) return error('Bạn không có quyền quản lý thành viên nhóm.',403);
+        if (!await centerAdminAllowed(actor,permission,true)) return error('Bạn không có quyền quản lý thành viên nhóm.',403);
         const teamId=Number(staffTeamMembersMatch[1]);
         const team=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
         if (!team) return error('Không tìm thấy nhóm nhân viên.',404);
@@ -536,7 +541,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'members.view')) return error('Bạn không có quyền xem danh sách thành viên.',403);
+        if (!await centerAdminAllowed(actor,'members.view',true)) return error('Bạn không có quyền xem danh sách thành viên.',403);
         const rows=await env.DB.prepare(`SELECT uid,username,role,status,created_at,updated_at,last_login_at
           FROM pi_auth_members ORDER BY created_at DESC LIMIT 500`).all();
         return json({success:true,members:rows.results||[]});
@@ -546,7 +551,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'members.manage')) return error('Bạn không có quyền quản lý thành viên.',403);
+        if (!await centerAdminAllowed(actor,'members.manage',true)) return error('Bạn không có quyền quản lý thành viên.',403);
         const uid=decodeURIComponent(centerMemberMatch[1]), body=await readJson(request);
         const current=await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(uid).first();
         if (!current) return error('Không tìm thấy thành viên.',404);
@@ -563,7 +568,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.view')) return error('Bạn không có quyền xem danh sách nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.view',true)) return error('Bạn không có quyền xem danh sách nhân viên.',403);
         const rows=await env.DB.prepare(`SELECT uid,username,status FROM pi_auth_members WHERE role='staff' ORDER BY username LIMIT 500`).all();
         return json({success:true,staff:rows.results||[]});
       }
@@ -571,7 +576,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.view')) return error('Bạn không có quyền xem phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.view',true)) return error('Bạn không có quyền xem phân công nhân viên.',403);
         const rows=await env.DB.prepare(`SELECT a.staff_uid,a.member_uid,a.created_at,a.expires_at,
           st.username AS staff_username,mb.username AS member_username FROM pi_auth_staff_member_assignments a
           JOIN pi_auth_members st ON st.uid=a.staff_uid JOIN pi_auth_members mb ON mb.uid=a.member_uid
@@ -582,7 +587,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage',true)) return error('Bạn không có quyền phân công nhân viên.',403);
         const body=await readJson(request), staffUid=String(body.staff_uid||''), memberUid=String(body.member_uid||'');
         if (!staffUid || !memberUid || staffUid===memberUid) return error('Thông tin phân công không hợp lệ.',400);
         const [staff,member]=await Promise.all([
@@ -606,7 +611,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền gỡ phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage',true)) return error('Bạn không có quyền gỡ phân công nhân viên.',403);
         const staffUid=decodeURIComponent(staffAssignmentDeleteMatch[1]),memberUid=decodeURIComponent(staffAssignmentDeleteMatch[2]);
         const assignment=await env.DB.prepare('SELECT staff_uid,member_uid,expires_at FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?').bind(staffUid,memberUid).first();
         if (!assignment) return error('Không tìm thấy phân công.',404);
@@ -686,7 +691,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'audit.view')) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
+        if (!await centerAdminAllowed(actor,'audit.view',true)) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
         const params=url.searchParams,filters=[],values=[];
         const exactFilters=[
           ['actor_uid','actor_uid',200],['actor_role','actor_role',32],['action','action',120],
@@ -760,14 +765,14 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const planId=planAdminMatch[1]?Number(planAdminMatch[1]):null;
         if (!planId && method==='GET') {
-          if (!await centerAdminAllowed(actor,'plans.view')) return error('Bạn không có quyền xem gói dịch vụ.',403);
+          if (!await centerAdminAllowed(actor,'plans.view',true)) return error('Bạn không có quyền xem gói dịch vụ.',403);
           const rows=await env.DB.prepare(`SELECT id,plan_code,plan_name,description,price_amount,price_currency,
             billing_period,wallet_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at
             FROM plans ORDER BY sort_order,id`).all();
           return json({success:true,plans:rows.results||[],can_manage:await centerAdminAllowed(actor,'plans.manage')});
         }
         if (!planId && method==='POST') {
-          if (!await centerAdminAllowed(actor,'plans.manage')) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
+          if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
           const b=await readJson(request),code=clean(b.plan_code,24).toUpperCase(),name=clean(b.plan_name,80);
           const price=String(b.price_amount??'0').trim(),currency=clean(b.price_currency||'PI',8).toUpperCase();
           const period=b.billing_period||'monthly',walletLimit=Number(b.wallet_limit??1),historyLimit=Number(b.history_limit??400);
@@ -797,7 +802,7 @@ export default {
           }
         }
         if (planId && method==='PATCH') {
-          if (!await centerAdminAllowed(actor,'plans.manage')) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
+          if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
           const old=await env.DB.prepare('SELECT * FROM plans WHERE id=?').bind(planId).first();
           if (!old) return error('Không tìm thấy gói dịch vụ.',404);
           const b=await readJson(request),name=clean(b.plan_name??old.plan_name,80);
@@ -835,12 +840,12 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (method==='GET') {
-          if (!await centerAdminAllowed(actor,'system.view')) return error('Bạn không có quyền xem cấu hình hệ thống.',403);
+          if (!await centerAdminAllowed(actor,'system.view',true)) return error('Bạn không có quyền xem cấu hình hệ thống.',403);
           const rows=await env.DB.prepare('SELECT setting_key,setting_value,updated_at FROM app_settings ORDER BY setting_key').all();
           return json({success:true,settings:rows.results||[],can_manage:await centerAdminAllowed(actor,'system.configure')});
         }
         if (method==='PATCH') {
-          if (!await centerAdminAllowed(actor,'system.configure')) return error('Bạn không có quyền thay đổi cấu hình hệ thống.',403);
+          if (!await centerAdminAllowed(actor,'system.configure',true)) return error('Bạn không có quyền thay đổi cấu hình hệ thống.',403);
           const b=await readJson(request),entries=Object.entries(b.settings||{});
           if (!entries.length||entries.length>20) return error('Cần từ 1 đến 20 khóa cấu hình trong mỗi lần cập nhật.',400);
           const rules={
@@ -1011,7 +1016,7 @@ export default {
         const member=await env.DB.prepare("SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?").bind(memberUid).first();
         if (!member || member.role!=='member') return error('Không tìm thấy tài khoản Member.',404);
         if (method==='GET') {
-          if (!await centerAdminAllowed(actor,'members.view') || !await centerAdminAllowed(actor,'wallets.view'))
+          if (!await centerAdminAllowed(actor,'members.view',true) || !await centerAdminAllowed(actor,'wallets.view',true))
             return error('Bạn không có quyền xem phân quyền Wallet của thành viên.',403);
           const [walletRows,accessRows]=await Promise.all([
             env.DB.prepare('SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id ORDER BY w.wallet_name,w.id').all(),
@@ -1020,7 +1025,7 @@ export default {
           const canManage=await centerAdminAllowed(actor,'members.manage') && await centerAdminAllowed(actor,'wallets.manage');
           return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
         }
-        if (!await centerAdminAllowed(actor,'members.manage') || !await centerAdminAllowed(actor,'wallets.manage'))
+        if (!await centerAdminAllowed(actor,'members.manage',true) || !await centerAdminAllowed(actor,'wallets.manage',true))
           return error('Cần đồng thời quyền members.manage và wallets.manage để thay đổi quyền truy cập ví.',403);
         const body=await readJson(request);
         if (!Array.isArray(body.wallet_ids) || body.wallet_ids.length>500)
