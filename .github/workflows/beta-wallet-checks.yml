@@ -23,6 +23,7 @@ on:
       - feature/beta-sync-page-progress
       - feature/beta-final-integration
       - feature/notification-center-push-delivery
+      - fix/pr-51-notification-center-repair-2026-12-13
   pull_request:
     branches:
       - main
