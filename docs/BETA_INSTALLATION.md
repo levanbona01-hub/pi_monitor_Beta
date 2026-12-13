@@ -52,7 +52,7 @@ Before applying migrations to an existing database:
    - `migrations/0005_owner_transfer.sql` (adds the Owner transfer request table; no existing wallet/member rows are deleted)
    - `migrations/0006_plans_settings.sql` (creates the plan catalog and non-secret system settings; no wallet/history rows are modified)
    - `migrations/0007_telegram_delivery.sql` (adds Telegram link codes, versioned templates and a separate outbox; does not alter legacy `telegram_queue`)
-   - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)
+   - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)\n   - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
@@ -61,7 +61,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0007; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0009; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 3A. Telegram delivery configuration (optional; disabled by default)
 
@@ -79,7 +79,7 @@ Telegram is opt-in. Migration 0007 seeds `telegram_enabled=false`; do not enable
 5. Sign in as Owner, open Notification Center and enable the non-secret `telegram_enabled` setting in Admin Configuration. Members must separately link their Telegram Chat ID with the one-time code and opt in to the Telegram channel.
 6. Use Template Designer to preview the current template and send a test only to the linked Chat ID of the signed-in administrator. Configure instant, fixed-window batch (default 5 minutes) or daily digest and the IANA timezone per member. Keep Telegram disabled until a test account completes link → wallet activity event → grouped/daily delivery. Verify retry/dead-letter and delivery history before enabling for other members.
 
-No Bot Token, Chat ID, access token or webhook secret is exposed in the browser. Push notifications, batching and daily digest remain separate follow-up work until implemented and tested.
+No Bot Token, Chat ID, access token or webhook secret is exposed in the browser. Push delivery remains a separate follow-up item until implemented and tested. Security alert templates are seeded by migration 0009; the API currently emits security alerts for member role/status changes and Owner-transfer request/completion.
 
 ## 4. Pi Developer configuration
 
