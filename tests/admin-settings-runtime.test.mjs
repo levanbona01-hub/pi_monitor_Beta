@@ -45,7 +45,8 @@ test('Admin defaults are consumed by wallet creation and Telegram notification c
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-settings','owner-settings','owner','active'),('member-settings','member-settings','member','active')").run();
     const ownerToken=await addSession(db,'owner-settings');
     const memberToken=await addSession(db,'member-settings');
-    await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('default_history_limit','37'),('notification_batch_minutes_default','12'),('notification_digest_minutes','45')").run();
+    await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('default_history_limit','37'),('notification_digest_minutes','45')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='12' WHERE setting_key='notification_batch_minutes_default'").run();
 
     async function api(token,path,method='GET',body){
       return mf.dispatchFetch('https://pi-monitor-test.local'+path,{
