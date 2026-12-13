@@ -450,8 +450,6 @@ export default {
           VALUES(?,?,'wallet.update','wallet',?,'success',?,?)`).bind(actor.uid,actor.role,String(walletId),
             JSON.stringify({wallet_name:current.wallet_name,history_mode:current.history_mode,history_limit:current.history_limit,enabled:current.enabled}),
             JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
-        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','wallet.update','wallet',?,'success',?,?)")
-            .bind(String(id),JSON.stringify({wallet_name:wallet.wallet_name,history_mode:wallet.history_mode,history_limit:wallet.history_limit,enabled:wallet.enabled}),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
           return json({success:true,message:'Đã cập nhật thông tin ví.'});
       }
       // Staff team management. Only Owner or an Admin with the matching global permission may manage teams.
@@ -1205,6 +1203,8 @@ export default {
           const enabled = b.enabled === undefined ? wallet.enabled : (b.enabled ? 1 : 0);
           await env.DB.prepare('UPDATE wallets SET wallet_name=?,history_mode=?,history_limit=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,mode,limit,enabled,id).run();
           await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','wallet.update','wallet',?,'success',?,?)")
+            .bind(String(id),JSON.stringify({wallet_name:wallet.wallet_name,history_mode:wallet.history_mode,history_limit:wallet.history_limit,enabled:wallet.enabled}),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
           return json({success:true,message:'Đã cập nhật thông tin ví.'});
         }
         if (!action && method === 'DELETE') {
