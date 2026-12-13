@@ -39,3 +39,5 @@ CREATE TABLE IF NOT EXISTS pi_web_push_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_pi_web_push_outbox_due
   ON pi_web_push_outbox(status,next_attempt_at,id);
+
+INSERT OR IGNORE INTO app_settings(setting_key,setting_value) VALUES('push_enabled','false');
