@@ -52,7 +52,8 @@ Before applying migrations to an existing database:
    - `migrations/0005_owner_transfer.sql` (adds the Owner transfer request table; no existing wallet/member rows are deleted)
    - `migrations/0006_plans_settings.sql` (creates the plan catalog and non-secret system settings; no wallet/history rows are modified)
    - `migrations/0007_telegram_delivery.sql` (adds Telegram link codes, versioned templates and a separate outbox; does not alter legacy `telegram_queue`)
-   - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)\n   - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)
+   - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)
+   - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
