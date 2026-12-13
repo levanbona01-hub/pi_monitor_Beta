@@ -86,7 +86,7 @@ Verify configuration and administration capabilities required by v1.5, including
 - Audit log access, search/filtering and traceability.
 
 #### Runtime settings implementation checkpoint — 2026-12-13
-- `default_history_limit` is now read by the authenticated Wallet-create API when the form leaves the value blank; an explicit per-wallet value still takes precedence. Partial-history requests continue to enforce the 1,000-effect cap.
+- `default_history_limit` is now read by the authenticated Wallet-create API when the form leaves the value blank (valid range 1–100,000); an explicit per-wallet value still takes precedence. Partial-history requests continue to enforce the 1,000-effect cap.
 - `notification_batch_minutes_default` is the canonical global Telegram batch interval because Notification Center reads that exact key; Admin Configuration now writes that key with the same 1–60 minute range. The older `notification_digest_minutes` value is retained as legacy data and is not deleted or silently reinterpreted.
 - This work is `IMPLEMENTED — NEEDS TEST` until exact-head Beta Wallet/RBAC CI passes. It does not make other settings runtime-effective.
 - `maintenance_mode`, `default_sync_interval` and `support_url` still have no verified runtime consumer; do not report them as active operational controls. Their intended behavior needs a separate implementation/acceptance decision.
