@@ -392,7 +392,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
     const ids=claimed.map(x=>x.id),marks=ids.map(()=>'?').join(',');
     try{
       const response=await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
-        method:'POST',headers:{'Content-Type':'application/json'},
+        method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({chat_id:claimed[0].chat_id,text:combined,parse_mode:'HTML',disable_web_page_preview:true})
       });
       let payload={};try{payload=await response.json()}catch{}
@@ -469,7 +469,7 @@ export async function sendTelegramTemplateTest(env,uid,templateId,fetcher=fetch)
   const message=(title?'<b>'+title+'</b>\n':'')+renderTemplate(validated.body,data,notification);
   try{
     const response=await fetcher('https://api.telegram.org/bot'+token+'/sendMessage',{
-      method:'POST',headers:{'Content-Type':'application/json'},
+      method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({chat_id:link.chat_id,text:message,parse_mode:'HTML',disable_web_page_preview:true})
     });
     const payload=await response.json().catch(()=>({}));
