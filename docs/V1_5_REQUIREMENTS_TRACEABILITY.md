@@ -3,7 +3,7 @@
 **Status:** Governing engineering checklist  
 **Baseline:** Pi Monitor — Đặc tả tổng thể v1.5 (2026-12-11)  
 **Repository:** `levanbona01-hub/pi_monitor_Beta`  
-**Last reviewed:** 2026-12-12
+**Last reviewed:** 2026-12-13
 
 This document is the persistent implementation and acceptance checklist for work in this repository. The complete organized master specification is [PI_MONITOR_SPEC_V1_5.md](PI_MONITOR_SPEC_V1_5.md). Use both documents together; the original source file is preserved separately in the user's Library and this organized copy retains the numbered requirements for reference.
 
