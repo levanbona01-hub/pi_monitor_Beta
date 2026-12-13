@@ -50,8 +50,10 @@ jobs:
             [.protection_rules[]?
               | select(.type == "required_reviewers")
               | .reviewers[]?
-              | select(.type == "User" and .reviewer.id == $owner_id)
-            ] | length > 0
+            ] as $reviewers
+            | ($reviewers | length) == 1
+              and $reviewers[0].type == "User"
+              and $reviewers[0].reviewer.id == $owner_id
           ' <<< "$environment_json" >/dev/null || {
             echo "::error::Environment owner-approval must require levanbona01-hub (GitHub user ID 368110107) as a reviewer. Failing closed."
             exit 1
@@ -103,8 +105,10 @@ jobs:
             [.protection_rules[]?
               | select(.type == "required_reviewers")
               | .reviewers[]?
-              | select(.type == "User" and .reviewer.id == $owner_id)
-            ] | length > 0
+            ] as $reviewers
+            | ($reviewers | length) == 1
+              and $reviewers[0].type == "User"
+              and $reviewers[0].reviewer.id == $owner_id
           ' <<< "$environment_json" >/dev/null || {
             echo "::error::Owner reviewer protection is missing. No repository action will be taken."
             exit 1
@@ -121,8 +125,10 @@ jobs:
           test "$BRANCH_NAME" != "main"
           open_pr_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
           test "$open_pr_count" = "0" || { echo "::error::Branch is still used by an open PR."; exit 1; }
-          merged_pr_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number --jq 'length')"
-          test "$merged_pr_count" -gt 0 || { echo "::error::No merged PR was found for this branch."; exit 1; }
+          merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
+          branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
+          merged_head_match="$(jq --arg sha "$branch_sha" '[.[] | select(.headRefOid == $sha)] | length' <<< "$merged_prs")"
+          test "$merged_head_match" -gt 0 || { echo "::error::Current branch head is not the exact head of a merged PR; it may contain later unmerged commits."; exit 1; }
           gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH_NAME"
           echo "Deleted merged branch: $BRANCH_NAME"
 
