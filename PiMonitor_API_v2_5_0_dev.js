@@ -8,7 +8,7 @@ import {
   getNotificationSettings, saveNotificationSettings, getDailyReportSnapshots,
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
   listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
-  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport
+  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert
 } from './notification-center.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
@@ -713,6 +713,18 @@ export default {
         await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,uid).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
           VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
+        if(role!==current.role||status!==current.status){
+          const details=[];
+          if(role!==current.role)details.push('Vai trò đã thay đổi thành '+role+'.');
+          if(status!==current.status)details.push('Trạng thái tài khoản đã thay đổi thành '+status+'.');
+          await createSecurityAlert(env,uid,{
+            sourceKey:'security.member.update:'+uid+':'+Date.now()+':'+crypto.randomUUID(),
+            title:'Thông tin tài khoản đã thay đổi',
+            body:details.join(' '),
+            severity:status==='suspended'?'critical':'warning',
+            data:{event:'member.update',role,status}
+          });
+        }
         return json({success:true,member:{uid,role,status}});
       }
       if (url.pathname === '/api/center/admin/staff-directory' && method === 'GET') {
@@ -1019,6 +1031,13 @@ export default {
             await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
               VALUES(?,'owner','owner.transfer.request','owner_transfer',?,'success',?)`)
               .bind(actor.uid,String(id),JSON.stringify({target_uid:targetUid,expires_at:expiresAt})).run();
+            await createSecurityAlert(env,targetUid,{
+              sourceKey:'security.owner-transfer.request:'+id+':'+targetUid,
+              title:'Bạn nhận được yêu cầu chuyển nhượng Owner',
+              body:'Một Owner đã gửi yêu cầu chuyển nhượng quyền sở hữu cho tài khoản của bạn. Hãy kiểm tra yêu cầu trong Pi Monitor.',
+              severity:'warning',
+              data:{event:'owner.transfer.request',request_id:id}
+            });
             return json({success:true,message:'Đã gửi yêu cầu chuyển nhượng. Người nhận cần đăng nhập Pi và chấp thuận trong 24 giờ.',request:{id,target_uid:targetUid,target_username:target.username,status:'pending',expires_at:expiresAt}},201);
           } catch(e) {
             if (/unique/i.test(String(e.message))) return error('Đã có một yêu cầu chuyển nhượng Owner đang chờ xử lý.',409);
@@ -1078,6 +1097,22 @@ export default {
               throw e;
             }
             if (Number(result[2]?.meta?.changes||0)!==1) return error('Yêu cầu đã được xử lý hoặc trạng thái Owner đã thay đổi. Hãy tải lại.',409);
+            await Promise.all([
+              createSecurityAlert(env,actor.uid,{
+                sourceKey:'security.owner-transfer.accepted:'+transferId+':recipient',
+                title:'Bạn đã trở thành Owner',
+                body:'Yêu cầu chuyển nhượng đã hoàn tất. Tài khoản của bạn hiện có vai trò Owner.',
+                severity:'success',
+                data:{event:'owner.transfer.accepted',request_id:transferId}
+              }),
+              createSecurityAlert(env,transfer.current_owner_uid,{
+                sourceKey:'security.owner-transfer.accepted:'+transferId+':previous-owner',
+                title:'Quyền Owner đã được chuyển giao',
+                body:'Yêu cầu chuyển nhượng đã hoàn tất. Vai trò tài khoản của bạn hiện là Admin.',
+                severity:'warning',
+                data:{event:'owner.transfer.accepted',request_id:transferId}
+              })
+            ]);
             return json({success:true,message:'Chuyển nhượng Owner thành công. Owner cũ đã chuyển thành Admin.',owner:{uid:actor.uid,role:'owner'},previous_owner:{uid:transfer.current_owner_uid,role:'admin'}});
           }
 
