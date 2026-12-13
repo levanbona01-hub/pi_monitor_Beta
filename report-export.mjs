@@ -38,7 +38,7 @@ export function defaultReportDateRange(timeZone='Asia/Ho_Chi_Minh',now=Date.now(
     timeZone,year:'numeric',month:'2-digit',day:'2-digit'
   }).formatToParts(new Date(now)).map(p=>[p.type,p.value]));
   const today=parts.year+'-'+parts.month+'-'+parts.day;
-  return {from:addDateDays(today,-29),to:today,timeZone};
+  return {from:addDateDays(today,-29),to:today,timezone:timeZone};
 }
 export function reportDateRangeToUtc(from,to,timeZone='Asia/Ho_Chi_Minh'){
   if(!validReportTimeZone(timeZone))throw new Error('Múi giờ IANA không hợp lệ.');
