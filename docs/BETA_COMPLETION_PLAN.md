@@ -117,7 +117,7 @@ Still open in the wallet workstream:
 
 ### 5. Support and service foundation
 
-- [ ] Implement support tickets only if required by the v1.5 product specification: additive ticket/message/assignment tables, member-owned access, staff assigned queue, admin escalation, audit, and tests.
+- [ ] Complete and verify the Support Ticket Center required by v1.5: additive ticket/message/event schema, member-owned access, scoped Staff queue, Admin escalation, audit, idempotency and failure recovery. Current PR #55 implementation is present but remains pending exact-head CI and independent re-review.
 - [ ] Complete plan management and enforce wallet/history limits server-side.
 - [ ] Define subscription lifecycle and payment records only where specified.
 - [ ] Do not invent a payment provider or treat browser-submitted payment claims as settled. Payment-provider integration remains gated on an explicit provider/settlement definition in project configuration.
@@ -150,3 +150,14 @@ By explicit user decision, all requirements related to Pi Node monitoring and No
 4. Never claim mocked tests are live D1 or end-to-end tests.
 5. A feature is complete only when its API, UI, authorization, migration (if needed), automated tests, and operational notes are present.
 6. Keep all development on a feature branch and submit reviewable changes before merging.
+
+
+## Support Ticket Center implementation checkpoint — 2026-12-13
+
+- PR #55: `feature/support-ticket-center`, implementation revision `d4450ce3f530d064bfc2bc261203eb7f716d23c5`, Draft/Open, based on PR #53 branch. It is not merged or deployed.
+- Additive migrations: `0011_support_tickets.sql` creates ticket/message/event tables and append-only message/event triggers; `0011_support_tickets.sql` defines the nullable message idempotency key; `0012_support_ticket_message_idempotency.sql` adds its unique index. Legacy `telegram_queue` is untouched.
+- Ticket creation now uses one D1 batch for the ticket, ticket number, initial message, creation event and audit. The five-active-ticket limit is checked in the same conditional INSERT statement, with the unique requester/idempotency key guarding retries.
+- Replies/internal notes use a per-ticket/per-author idempotency key; message, ticket version/status, event and audit are committed in one D1 batch. Ticket updates use optimistic version checks and include event/audit in the same batch.
+- Ticket list uses SQL permission filtering for Member/Staff/Admin/Owner before pagination, exact count and stable ID cursor; it no longer truncates the global result at 500 before applying Staff scope. Dashboard now supports load-more and sends retry-stable idempotency keys; CORS allows the Idempotency-Key header.
+- Regression coverage added for injected audit failures/atomic rollback, concurrent creation cap, concurrent create idempotency, reply retry idempotency, Staff ticket-scope deny precedence, pagination beyond 500 records and cursor continuation. D1 preflight Query 10 now checks the idempotency column/index (15 required objects total).
+- Exact-head Beta Wallet run `49075722021` and RBAC run `49075722016` are QUEUED at this checkpoint. Status: **IMPLEMENTED — NEEDS TEST**; do not mark tested until both exact-head workflows complete and their outputs are checked. No live D1 migration, Cloudflare deployment or target acceptance has occurred.

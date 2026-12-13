@@ -43,6 +43,7 @@ jobs:
           node --check web-push.mjs
           node --check service-worker.js
           node --check report-export.mjs
+          node --check support-tickets.mjs
       - name: Install Miniflare for isolated D1 integration tests
         run: npm install --no-save miniflare@3
       - name: Run automated tests

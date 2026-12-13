@@ -224,3 +224,22 @@ SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_subscriptions_uid') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_web_push_subscriptions_uid,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_web_push_outbox_due,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='push_enabled') THEN 'PRESENT' ELSE 'MISSING' END) AS push_enabled_setting;
+
+
+-- QUERY 10: Verify Support Ticket tables, idempotency column/index and append-only guards after migrations 0011-0012.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_tickets') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_support_tickets,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_ticket_messages') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_support_ticket_messages,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_ticket_events') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_support_ticket_events,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_ticket_messages') WHERE name='idempotency_key') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_support_ticket_messages_idempotency_key,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_requester_updated') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_requester_updated,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_status_updated') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_status_updated,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_assignee_status') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_assignee_status,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_team_status') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_team_status,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_messages_ticket_created') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_ticket_messages_ticket_created,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_events_ticket_created') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_ticket_events_ticket_created,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_messages_idempotency') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_ticket_messages_idempotency,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_messages_no_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_messages_no_update,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_messages_no_delete') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_messages_no_delete,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_events_no_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_events_no_update,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_events_no_delete') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_events_no_delete;
