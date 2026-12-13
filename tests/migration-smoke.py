@@ -22,6 +22,11 @@ def apply_all(db):
 def scalar(db, sql, args=()):
     return db.execute(sql, args).fetchone()[0]
 
+def scalar_row(db, sql):
+    cursor = db.execute(sql)
+    values = cursor.fetchone()
+    return dict(zip((column[0] for column in cursor.description), values))
+
 def preflight_queries(db):
     source = (ROOT / "docs/D1_PREFLIGHT.sql").read_text(encoding="utf-8")
     blocks = source.split("-- QUERY ")
@@ -32,6 +37,8 @@ def preflight_queries(db):
         if sql:
             queries.append(sql)
     assert len(queries) == 7, f"Expected 7 read-only D1 preflight queries, found {len(queries)}"
+    for number, query in enumerate(queries, start=1):
+        assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
 
 def assert_no_missing(rows, label):
@@ -58,7 +65,7 @@ def main():
     optional_legacy_schema = list(db.execute(queries[1]))
     assert_no_missing(optional_legacy_schema, "Optional plans/settings preflight")
     assert any(row[2].startswith("OK") for row in optional_legacy_schema), "Optional plans/settings preflight did not return OK"
-    pre_counts = {row[0]: row[1] for row in db.execute(queries[2])}
+    pre_counts = scalar_row(db, queries[2])
     assert pre_counts["wallets"] == 1
     assert pre_counts["wallet_history"] == 1
 
@@ -73,7 +80,7 @@ def main():
     post_migration_schema = list(db.execute(queries[3]))
     assert_no_missing(post_migration_schema, "Post-migration Beta schema preflight")
     assert any(row[2].startswith("OK") for row in post_migration_schema), "Post-migration schema preflight did not return OK"
-    post_counts = {row[0]: row[1] for row in db.execute(queries[4])}
+    post_counts = scalar_row(db, queries[4])
     assert post_counts["wallets"] == pre_counts["wallets"]
     assert post_counts["wallet_history"] == pre_counts["wallet_history"]
     assert set(row[0] for row in db.execute(queries[5])) >= {
