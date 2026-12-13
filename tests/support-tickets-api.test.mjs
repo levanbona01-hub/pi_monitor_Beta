@@ -20,7 +20,10 @@ async function fixture(){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-    for(const statement of sql.split(';').map(x=>x.trim()).filter(Boolean))await db.prepare(statement).run();
+    // Split only where the next statement starts; keep semicolons inside CREATE TRIGGER ... BEGIN ... END intact.
+    const statements=sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i)
+      .map(statement=>statement.trim().replace(/;\\s*$/,'')).filter(Boolean);
+    for(const statement of statements)await db.prepare(statement).run();
   }
   return {mf,db};
 }
@@ -110,8 +113,13 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
 
     response=await api('admin-t','/api/center/tickets/'+ticket2.id,'PATCH',{status:'assigned',assigned_team_id:1});
     assert.equal(response.status,200);
+    response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true});
+    assert.equal(response.status,200);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id);
     assert.equal(response.status,200);
+    payload=await response.json();
+    assert.equal(payload.can_manage,false);
+    assert.equal(payload.ticket.messages.some(m=>m.body==='Private triage note'),false);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'I can see but cannot manage.'});
     assert.equal(response.status,403);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id,'PATCH',{status:'in_progress'});
