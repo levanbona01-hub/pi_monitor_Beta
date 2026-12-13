@@ -342,6 +342,38 @@ $('content').addEventListener('submit',async e=>{
   toast(format==='xlsx'?'Đã tạo báo cáo Excel.':'Đã tạo báo cáo CSV.');
  }catch(x){toast(x.message)}finally{if(submit)submit.disabled=false}
 });
+$('content').addEventListener('click',async e=>{
+ const open=e.target.closest('[data-ticket-open]'),back=e.target.closest('[data-ticket-back]');
+ if(back){activeTicket=null;activeTicketCanManage=false;renderPage('tickets');return}
+ if(open){
+  try{const result=await req('/api/center/tickets/'+open.dataset.ticketOpen);activeTicket=result.ticket;activeTicketCanManage=result.can_manage===true;renderPage('tickets')}
+  catch(x){toast(x.message)}
+ }
+});
+$('content').addEventListener('submit',async e=>{
+ const form=e.target;
+ if(!['ticketCreateForm','ticketReplyForm','ticketUpdateForm'].includes(form.id))return;
+ e.preventDefault();
+ const data=new FormData(form),submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+ try{
+  if(form.id==='ticketCreateForm'){
+   const payload={title:String(data.get('title')||''),category:String(data.get('category')||'other'),body:String(data.get('body')||'')};
+   const key=crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2);
+   const result=await req('/api/center/tickets',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(payload)});
+   tickets=(await req('/api/center/tickets')).tickets||[];activeTicket=result.ticket;activeTicketCanManage=false;renderPage('tickets');toast('Đã gửi phiếu hỗ trợ '+(result.ticket.ticket_number||''));
+  }else if(form.id==='ticketReplyForm'){
+   const id=form.dataset.ticketId,internal=data.get('internal_note')==='on';
+   const result=await req('/api/center/tickets/'+id+'/messages',{method:'POST',body:JSON.stringify({body:String(data.get('body')||''),internal_note:internal})});
+   activeTicket=result.ticket;const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;tickets=(await req('/api/center/tickets')).tickets||[];renderPage('tickets');toast(internal?'Đã lưu ghi chú nội bộ.':'Đã gửi phản hồi.');
+  }else if(form.id==='ticketUpdateForm'){
+   const id=form.dataset.ticketId,payload={status:String(data.get('status')||''),priority:String(data.get('priority')||'normal')};
+   if(data.has('assigned_staff_uid'))payload.assigned_staff_uid=String(data.get('assigned_staff_uid')||'')||null;
+   if(data.has('assigned_team_id'))payload.assigned_team_id=String(data.get('assigned_team_id')||'')||null;
+   await req('/api/center/tickets/'+id,{method:'PATCH',body:JSON.stringify(payload)});
+   const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;tickets=(await req('/api/center/tickets')).tickets||[];renderPage('tickets');toast('Đã cập nhật phiếu hỗ trợ.');
+  }
+ }catch(x){toast(x.message)}finally{if(submit)submit.disabled=false}
+});
 $('content').addEventListener('submit',async e=>{
  const form=e.target;if(form.id!=='systemAnnouncementForm')return;e.preventDefault();
  const data=new FormData(form),title=String(data.get('title')||'').trim(),body=String(data.get('body')||'').trim();
