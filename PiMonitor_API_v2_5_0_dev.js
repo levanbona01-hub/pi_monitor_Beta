@@ -1255,7 +1255,7 @@ export default {
           const rules={
             app_name:v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=100,
             maintenance_mode:v=>typeof v==='boolean',
-            default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=1000000,
+            default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=MAX_LIMIT,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
