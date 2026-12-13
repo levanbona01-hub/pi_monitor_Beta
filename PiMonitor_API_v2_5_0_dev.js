@@ -450,7 +450,7 @@ export default {
           VALUES(?,?,'wallet.update','wallet',?,'success',?,?)`).bind(actor.uid,actor.role,String(walletId),
             JSON.stringify({wallet_name:current.wallet_name,history_mode:current.history_mode,history_limit:current.history_limit,enabled:current.enabled}),
             JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
-          return json({success:true,message:'Đã cập nhật thông tin ví.'});
+        return json({success:true,message:'Đã cập nhật thông tin ví.'});
       }
       // Staff team management. Only Owner or an Admin with the matching global permission may manage teams.
       if (url.pathname === '/api/center/admin/staff-teams' && (method === 'GET' || method === 'POST')) {
