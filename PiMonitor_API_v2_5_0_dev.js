@@ -736,7 +736,7 @@ export default {
         const limit=rawLimit===null?50:Number(rawLimit);
         if(!Number.isSafeInteger(limit)||limit<1||limit>200)return error('limit phải từ 1 đến 200.',400);
         const where=filters.length?' WHERE '+filters.join(' AND '):'';
-        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log'+where+' ORDER BY id DESC LIMIT ?')
+        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id,before_json,after_json,created_at FROM pi_auth_audit_log'+where+' ORDER BY id DESC LIMIT ?')
           .bind(...values,limit+1).all();
         const all=rows.results||[],hasMore=all.length>limit,logs=hasMore?all.slice(0,limit):all;
         return json({success:true,logs,has_more:hasMore,next_before_id:hasMore?Number(logs[logs.length-1].id):null});
