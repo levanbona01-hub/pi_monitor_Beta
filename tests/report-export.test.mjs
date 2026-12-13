@@ -59,6 +59,18 @@ test('XLSX export is a valid stored ZIP workbook with typed cells and no formula
     tx_hash:'TX1',effect_id:'E1'
   }],'Asia/Ho_Chi_Minh');
   assert.deepEqual([...bytes.slice(0,4)],[0x50,0x4b,0x03,0x04]);
+  const endView=new DataView(bytes.buffer,bytes.byteOffset+bytes.length-22,22);
+  assert.equal(endView.getUint32(0,true),0x06054b50);
+  assert.equal(endView.getUint16(10,true),8);
+  const centralOffset=endView.getUint32(16,true);
+  let centralCursor=centralOffset,centralCount=0;
+  while(centralCursor<bytes.length-22){
+    const cv=new DataView(bytes.buffer,bytes.byteOffset+centralCursor);
+    assert.equal(cv.getUint32(0,true),0x02014b50);
+    const nameLength=cv.getUint16(28,true),extraLength=cv.getUint16(30,true),commentLength=cv.getUint16(32,true);
+    centralCursor+=46+nameLength+extraLength+commentLength;centralCount++;
+  }
+  assert.equal(centralCount,8);
   const files={};let offset=0;
   while(offset+30<=bytes.length){
     const view=new DataView(bytes.buffer,bytes.byteOffset+offset);
