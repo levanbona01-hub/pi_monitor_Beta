@@ -67,6 +67,16 @@ test('Admin defaults are consumed by wallet creation and Telegram notification c
     const sync=await db.prepare('SELECT history_limit FROM wallet_sync_state WHERE wallet_id=(SELECT id FROM wallets WHERE address=?)').bind('G'+'A'.repeat(55)).first();
     assert.equal(Number(sync.history_limit),37);
 
+    response=await api(ownerToken,'/api/center/admin/wallets','POST',{
+      wallet_name:'Explicit history override',
+      address:'G'+'B'.repeat(55),
+      history_mode:'partial',
+      history_limit:9
+    });
+    assert.equal(response.status,201);
+    const override=await db.prepare("SELECT history_limit FROM wallets WHERE address=?").bind('G'+'B'.repeat(55)).first();
+    assert.equal(Number(override.history_limit),9);
+
     response=await api(memberToken,'/api/center/notification-settings');
     assert.equal(response.status,200);
     let payload=await response.json();
@@ -80,6 +90,8 @@ test('Admin defaults are consumed by wallet creation and Telegram notification c
     assert.equal(canonical.setting_value,'18');
     const legacy=await db.prepare("SELECT setting_value FROM app_settings WHERE setting_key='notification_digest_minutes'").first();
     assert.equal(legacy.setting_value,'45');
+    const audit=await db.prepare("SELECT COUNT(*) AS total FROM pi_auth_audit_log WHERE action='settings.update'").first();
+    assert.equal(Number(audit.total),1);
 
     response=await api(memberToken,'/api/center/notification-settings');
     assert.equal(response.status,200);
