@@ -582,3 +582,16 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     await mf.dispose();
   }
 });
+
+
+test('Admin audit log UI exposes all filters, cursor actions and escaped record details', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  for (const field of ['q','actor_uid','actor_role','action','target_type','target_id','scope_type','scope_id','outcome','from','to']) {
+    assert.ok(html.includes('name="'+field+'"'), 'missing audit filter control: '+field);
+  }
+  assert.ok(html.includes('data-audit-reset'));
+  assert.ok(html.includes('data-audit-more'));
+  assert.ok(html.includes('loadAuditLogs(true)'));
+  assert.ok(html.includes('Chi tiết thay đổi'));
+  assert.ok(html.includes("esc('Request ID: "));
+});
