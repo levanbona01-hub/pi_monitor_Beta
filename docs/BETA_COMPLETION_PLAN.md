@@ -154,7 +154,7 @@ By explicit user decision, all requirements related to Pi Node monitoring and No
 
 ## Support Ticket Center implementation checkpoint — 2026-12-13
 
-- PR #55: `feature/support-ticket-center`, current head `690dcc22f70410cd466f734b092673ae4da03ee8aa38e`, Draft/Open, based on PR #53 branch. It is not merged or deployed.
+- PR #55: `feature/support-ticket-center`, implementation revision `d4450ce3f530d064bfc2bc261203eb7f716d23c5`, Draft/Open, based on PR #53 branch. It is not merged or deployed.
 - Additive migrations: `0011_support_tickets.sql` creates ticket/message/event tables and append-only message/event triggers; `0011_support_tickets.sql` defines the nullable message idempotency key; `0012_support_ticket_message_idempotency.sql` adds its unique index. Legacy `telegram_queue` is untouched.
 - Ticket creation now uses one D1 batch for the ticket, ticket number, initial message, creation event and audit. The five-active-ticket limit is checked in the same conditional INSERT statement, with the unique requester/idempotency key guarding retries.
 - Replies/internal notes use a per-ticket/per-author idempotency key; message, ticket version/status, event and audit are committed in one D1 batch. Ticket updates use optimistic version checks and include event/audit in the same batch.
