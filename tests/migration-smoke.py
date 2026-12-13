@@ -14,6 +14,7 @@ MIGRATIONS = [
     "migrations/0008_notification_delivery_settings.sql",
     "migrations/0009_security_notification_templates.sql",
     "migrations/0010_web_push_delivery.sql",
+    "migrations/0011_support_tickets.sql",
 ]
 
 def apply_one(db, relative):
@@ -35,7 +36,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 9, f"Expected 9 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 10, f"Expected 10 read-only D1 preflight queries, found {len(queries)}"
     return queries
 
 def assert_no_missing(rows, label):
@@ -95,6 +96,8 @@ def main():
     assert len(telegram_objects) == 17 and all(row[1] == "PRESENT" for row in telegram_objects), telegram_objects
     push_objects = list(db.execute(queries[8]))
     assert len(push_objects) == 6 and all(row[1] == "PRESENT" for row in push_objects), push_objects
+    ticket_objects = list(db.execute(queries[9]))
+    assert len(ticket_objects) == 13 and all(row[1] == "PRESENT" for row in ticket_objects), ticket_objects
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
