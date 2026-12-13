@@ -85,6 +85,12 @@ Verify configuration and administration capabilities required by v1.5, including
 - Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
 - Audit log access, search/filtering and traceability.
 
+#### Runtime settings implementation checkpoint — 2026-12-13
+- `default_history_limit` is now read by the authenticated Wallet-create API when the form leaves the value blank; an explicit per-wallet value still takes precedence. Partial-history requests continue to enforce the 1,000-effect cap.
+- `notification_batch_minutes_default` is the canonical global Telegram batch interval because Notification Center reads that exact key; Admin Configuration now writes that key with the same 1–60 minute range. The older `notification_digest_minutes` value is retained as legacy data and is not deleted or silently reinterpreted.
+- This work is `IMPLEMENTED — NEEDS TEST` until exact-head Beta Wallet/RBAC CI passes. It does not make other settings runtime-effective.
+- `maintenance_mode`, `default_sync_interval` and `support_url` still have no verified runtime consumer; do not report them as active operational controls. Their intended behavior needs a separate implementation/acceptance decision.
+
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
 ### D. Identity, security, data integrity and operations — IN SCOPE
