@@ -55,16 +55,18 @@ Before applying migrations to an existing database:
    - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)
    - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)
    - `migrations/0010_web_push_delivery.sql` (adds Push settings, device subscriptions and bounded outbox; global Push defaults OFF)
+   - `migrations/0011_support_tickets.sql` (adds ticket, message, event and append-only guard tables)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
 9. After migration 0010, run Query 9 and confirm all six Web Push objects report `PRESENT`.
-10. Verify `/api/health` reports the expected tables.
-11. Keep the backup until the first Beta acceptance test succeeds.
+10. After migration 0011, run Query 10 and confirm all thirteen Support Ticket objects report `PRESENT`.
+11. Verify `/api/health` reports the expected tables.
+12. Keep the backup until the first Beta acceptance test succeeds.
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0010; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0011; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 3A. Telegram delivery configuration (optional; disabled by default)
 
