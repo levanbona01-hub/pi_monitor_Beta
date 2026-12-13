@@ -343,6 +343,34 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 200);
     response = await api('/api/center/admin/audit', { token: adminToken });
     assert.equal(response.status, 403);
+    await db.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at)
+      VALUES('owner-1','owner','audit.filter.alpha','member','member-1','member','member-1','success','needle-alpha','2026-12-12 10:00:00'),
+            ('owner-1','owner','audit.filter.beta','wallet','2','wallet','2','denied','needle-beta','2026-12-13 10:00:00')`).run();
+    response=await api('/api/center/admin/audit?action=audit.filter.alpha&actor_uid=owner-1&outcome=success');
+    assert.equal(response.status,200);
+    let filtered=await response.json();
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].action,'audit.filter.alpha');
+    response=await api('/api/center/admin/audit?q=needle-beta');
+    filtered=await response.json();
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].target_id,'2');
+    response=await api('/api/center/admin/audit?from=2026-12-13&to=2026-12-13&target_type=wallet&action=audit.filter.beta');
+    filtered=await response.json();
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    response=await api('/api/center/admin/audit?outcome=invalid');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?from=2026-12-14&to=2026-12-13');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?limit=1');
+    const firstAuditPage=await response.json();
+    assert.equal(firstAuditPage.logs.length,1);
+    assert.equal(firstAuditPage.has_more,true);
+    response=await api('/api/center/admin/audit?limit=1&before_id='+firstAuditPage.next_before_id);
+    const secondAuditPage=await response.json();
+    assert.equal(secondAuditPage.logs.length,1);
+    assert.ok(Number(secondAuditPage.logs[0].id)<Number(firstAuditPage.logs[0].id));
 
     // Removing a Member wallet assignment revokes access without deleting wallet/history data.
     response = await api('/api/center/admin/members/member-1/wallets', { method: 'PUT', body: { wallet_ids: [] } });
