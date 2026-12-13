@@ -226,7 +226,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status,200,await response.clone().text());
     const legacySettingsAudit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action='settings.update' ORDER BY id DESC LIMIT 1").first();
     assert.equal(JSON.parse(legacySettingsAudit.after_json).app_name,'Legacy audit test');
-    response=await api('/api/admin/plans',{method:'POST',adminKey:true,body:{plan_code:'LEGACY',plan_name:'Legacy plan',description:'Legacy description',features:{wallet_history:'all'},sort_order:7,price_amount:'1',wallet_limit:2,history_limit:300}});
+    response=await api('/api/admin/plans',{method:'POST',adminKey:true,body:{plan_code:'LEGACY',plan_name:'Legacy plan',description:'Legacy description',features:{wallet_history:'all'},sort_order:7,price_amount:'1',wallet_limit:2,history_limit:300,is_active:false,is_public:false}});
     assert.equal(response.status,201);
     const legacyPlanId=(await response.json()).plan_id;
     response=await api('/api/admin/plans/'+legacyPlanId,{method:'PATCH',adminKey:true,body:{plan_name:'Legacy plan updated'}});
