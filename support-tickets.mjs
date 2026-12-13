@@ -38,14 +38,14 @@ export async function createSupportTicket(env,actor,input,idempotencyKey=''){
   }
   const nowMonth=new Date().toISOString().slice(0,7).replace('-','');
   const batch=await env.DB.batch([
-    env.DB.prepare('INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status,idempotency_key,source)\n      SELECT ?,?,?,\\'normal\\',\\'open\\',?,\\'dashboard\\'\n      WHERE (SELECT COUNT(*) FROM pi_support_tickets WHERE requester_uid=? AND status IN (\\'open\\',\\'assigned\\',\\'in_progress\\',\\'waiting_member\\',\\'waiting_staff\\',\\'escalated\\'))<5\n      ON CONFLICT(requester_uid,idempotency_key) DO NOTHING').bind(actor.uid,title,category,key,actor.uid),
-    env.DB.prepare('UPDATE pi_support_tickets SET ticket_number=\\'PM-\\'||?||\\'-\\'||printf(\\'%06d\\',id) WHERE requester_uid=? AND idempotency_key=? AND ticket_number IS NULL').bind(nowMonth,actor.uid,key),
-    env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT id,?,?,\\'reply\\',?,? FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=?\n        AND NOT EXISTS(SELECT 1 FROM pi_support_ticket_messages WHERE ticket_id=pi_support_tickets.id AND author_uid=? AND idempotency_key=?)')
+    env.DB.prepare('INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status,idempotency_key,source)\n      SELECT ?,?,?,\'normal\',\'open\',?,\'dashboard\'\n      WHERE (SELECT COUNT(*) FROM pi_support_tickets WHERE requester_uid=? AND status IN (\'open\',\'assigned\',\'in_progress\',\'waiting_member\',\'waiting_staff\',\'escalated\'))<5\n      ON CONFLICT(requester_uid,idempotency_key) DO NOTHING').bind(actor.uid,title,category,key,actor.uid),
+    env.DB.prepare('UPDATE pi_support_tickets SET ticket_number=\'PM-\'||?||\'-\'||printf(\'%06d\',id) WHERE requester_uid=? AND idempotency_key=? AND ticket_number IS NULL').bind(nowMonth,actor.uid,key),
+    env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT id,?,?,\'reply\',?,? FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=?\n        AND NOT EXISTS(SELECT 1 FROM pi_support_ticket_messages WHERE ticket_id=pi_support_tickets.id AND author_uid=? AND idempotency_key=?)')
       .bind(actor.uid,actor.role,body,key,actor.uid,key,actor.uid,key),
     env.DB.prepare('UPDATE pi_support_tickets SET last_message_at=CURRENT_TIMESTAMP,last_message_by_uid=?,updated_at=CURRENT_TIMESTAMP WHERE requester_uid=? AND idempotency_key=? AND last_message_at IS NULL AND changes()=1').bind(actor.uid,actor.uid,key),
-    env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT id,?,\\'created\\',NULL,\\'open\\',? FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=? AND changes()=1')
+    env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT id,?,\'created\',NULL,\'open\',? FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=? AND changes()=1')
       .bind(actor.uid,JSON.stringify({category,title}),actor.uid,key),
-    env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)\n      SELECT ?,?,\\'ticket.create\\',\\'support_ticket\\',CAST(id AS TEXT),\\'success\\',? FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=? AND changes()=1')
+    env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)\n      SELECT ?,?,\'ticket.create\',\'support_ticket\',CAST(id AS TEXT),\'success\',? FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=? AND changes()=1')
       .bind(actor.uid,actor.role,JSON.stringify({category,title}),actor.uid,key)
   ]);
   const ticket=await getIdempotentTicket(env,actor.uid,key);
@@ -69,7 +69,7 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
     return {success:true,duplicate:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
   }
   if(ticket.status==='closed')return {error:'Phiếu đã đóng; không thể thêm phản hồi.',status:409};
-  const recent=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\\'now\\',\\'-1 hour\\')').bind(actor.uid).first();
+  const recent=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\'now\',\'-1 hour\')').bind(actor.uid).first();
   if(Number(recent?.total||0)>=20)return {error:'Bạn đã đạt giới hạn 20 phản hồi mỗi giờ.',status:429};
   const from=ticket.status;
   let next=from;
@@ -79,13 +79,13 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
   }
   const firstResponse=actor.role!=='member'&&!internal&&!ticket.first_response_at;
   const batch=await env.DB.batch([
-    env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM pi_support_tickets WHERE id=? AND version=? AND status<>\\'closed\\')\n      ON CONFLICT(ticket_id,author_uid,idempotency_key) DO NOTHING')
+    env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM pi_support_tickets WHERE id=? AND version=? AND status<>\'closed\')\n      ON CONFLICT(ticket_id,author_uid,idempotency_key) DO NOTHING')
       .bind(ticketId,actor.uid,actor.role,messageType,body,key,ticketId,ticket.version),
-    env.DB.prepare('UPDATE pi_support_tickets SET status=?,first_response_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE first_response_at END,\n      resolved_at=CASE WHEN ?=\\'open\\' THEN NULL ELSE resolved_at END,\n      last_message_at=CURRENT_TIMESTAMP,last_message_by_uid=?,updated_at=CURRENT_TIMESTAMP,version=version+1\n      WHERE id=? AND version=? AND changes()=1')
+    env.DB.prepare('UPDATE pi_support_tickets SET status=?,first_response_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE first_response_at END,\n      resolved_at=CASE WHEN ?=\'open\' THEN NULL ELSE resolved_at END,\n      last_message_at=CURRENT_TIMESTAMP,last_message_by_uid=?,updated_at=CURRENT_TIMESTAMP,version=version+1\n      WHERE id=? AND version=? AND changes()=1')
       .bind(next,firstResponse?1:0,next,actor.uid,ticketId,ticket.version),
-    env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT ?,?,?,?, ?,json_object(\\'message_id\\',(SELECT id FROM pi_support_ticket_messages WHERE ticket_id=? AND author_uid=? AND idempotency_key=?)) WHERE changes()=1')
+    env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT ?,?,?,?, ?,json_object(\'message_id\',(SELECT id FROM pi_support_ticket_messages WHERE ticket_id=? AND author_uid=? AND idempotency_key=?)) WHERE changes()=1')
       .bind(ticketId,actor.uid,internal?'internal_note_added':'message_added',from,next,ticketId,actor.uid,key),
-    env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)\n      SELECT ?,?,?,\\'support_ticket\\',?,\\'success\\',json_object(\\'message_id\\',(SELECT id FROM pi_support_ticket_messages WHERE ticket_id=? AND author_uid=? AND idempotency_key=?)) WHERE changes()=1')
+    env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)\n      SELECT ?,?,?,\'support_ticket\',?,\'success\',json_object(\'message_id\',(SELECT id FROM pi_support_ticket_messages WHERE ticket_id=? AND author_uid=? AND idempotency_key=?)) WHERE changes()=1')
       .bind(actor.uid,actor.role,internal?'ticket.internal_note':'ticket.reply',String(ticketId),ticketId,actor.uid,key)
   ]);
   if(Number(batch[0]?.meta?.changes||0)===0){
@@ -123,9 +123,9 @@ export async function updateSupportTicket(env,actor,ticketId,changes){
   const batch=await env.DB.batch([
     env.DB.prepare('UPDATE pi_support_tickets SET status=?,priority=?,assigned_staff_uid=?,assigned_team_id=?,\n      assigned_by_uid=CASE WHEN ?=1 THEN ? ELSE assigned_by_uid END,\n      resolved_at=?,closed_at=?,updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE id=? AND version=?')
       .bind(nextStatus,nextPriority,nextStaff,nextTeam,assignmentChanged?1:0,actor.uid,resolvedAt,closedAt,ticketId,ticket.version),
-    env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT ?,? ,\\'ticket_updated\\',?,?,? WHERE changes()=1')
+    env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT ?,? ,\'ticket_updated\',?,?,? WHERE changes()=1')
       .bind(ticketId,actor.uid,ticket.status,nextStatus,JSON.stringify(details)),
-    env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)\n      SELECT ?,?,\\'ticket.update\\',\\'support_ticket\\',?,\\'success\\',? WHERE changes()=1')
+    env.DB.prepare('INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)\n      SELECT ?,?,\'ticket.update\',\'support_ticket\',?,\'success\',? WHERE changes()=1')
       .bind(actor.uid,actor.role,String(ticketId),JSON.stringify({status:nextStatus,priority:nextPriority,assigned_staff_uid:nextStaff,assigned_team_id:nextTeam}))
   ]);
   if(Number(batch[0]?.meta?.changes||0)===0)return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi cập nhật.',status:409};
