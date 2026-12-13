@@ -324,7 +324,7 @@ $('content').addEventListener('submit',async e=>{
   if(!response.ok){let payload={};try{payload=await response.json()}catch{}throw Error(payload.error||payload.message||('HTTP '+response.status))}
   const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=objectUrl;link.download='pi-monitor-wallet-report-'+from+'-'+to+(format==='xlsx'?'.xlsx':'.csv');document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
-  toast('Đã tạo báo cáo CSV.');
+  toast(format==='xlsx'?'Đã tạo báo cáo Excel.':'Đã tạo báo cáo CSV.');
  }catch(x){toast(x.message)}finally{if(submit)submit.disabled=false}
 });
 $('content').addEventListener('submit',async e=>{
