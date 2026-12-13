@@ -80,7 +80,7 @@ Verify configuration and administration capabilities required by v1.5, including
 - Sync schedules and operational settings.
 - Telegram/notification configuration and templates.
 - System parameters, feature flags, configuration validation and change history.
-- Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
+- Plans/settings PR #47 is merged into `main` and remains `TESTED — NEEDS ACCEPTANCE`: plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete. Draft PR #62 adds runtime consumers for `default_history_limit` and Telegram batch cadence but is not in `main`; its exact-head CI was queued at the latest review.
 - Audit log access, search/filtering and traceability.
 
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
@@ -114,7 +114,7 @@ Important distinction: wallet-level D1 sync locking and stale-lock recovery are 
 
 No Node-related item should be added to the current Beta completion percentage or release blockers. Preserve the deferred requirements for a separate later-phase plan.
 
-## 5. Current known baseline (2026-12-12)
+## 5. Current known baseline (2026-12-13)
 
 The repository currently contains a wallet-focused Beta candidate with:
 
@@ -122,12 +122,25 @@ The repository currently contains a wallet-focused Beta candidate with:
 - Manual sync, stored sync status/logs, bounded history enrichment, per-wallet atomic sync lock and stale-lock recovery.
 - Pi Platform authentication, Owner/Admin/Staff/Member RBAC, member-wallet assignments, Staff teams/assignments, grants/denies and audit records.
 - In-app notification center with per-user ownership, read/read-all and preferences.
-- Additive D1 migrations and read-only D1 preflight documentation.
+- Additive D1 migrations and read-only D1 preflight documentation; PR #60 (merged to main) removed the long compound-SELECT patterns that had failed in the Cloudflare D1 Console.
+- Wallet sync now replaces account, token, claimable and balance-history snapshots atomically; PR #59 is merged to main and exact-head CI included rollback fault-injection and chunking tests.
+- Legacy Wallet hard-delete is disabled in main by PR #61; legacy DELETE returns 405 in automated tests and history/queue preservation is covered. Live Worker version/behavior still needs target verification.
+- Owner transfer recipient acceptance now requires fresh Pi authentication in main (PR #50).
+- Mainline Notification Center remains the in-app foundation. Telegram/security-event/Web Push/CSV-XLSX work from PRs #52/#53 is currently merged only into the open PR #51 feature branch, not main. PDF export remains outstanding in that workstream.
+- Draft PR #55 contains Support Ticket Center; open PR #56 contains audit-log search/filtering; Draft PR #62 contains Admin runtime defaults; Draft PR #63 contains the Owner-approved maintenance workflow. None is merged to main.
 - Automated evidence is commit-specific. Consult the current Beta Wallet and RBAC workflow runs for the exact commit SHA; historical test totals in this traceability document must not be treated as current CI evidence. Miniflare D1 and SQLite migration smoke do not equal live Cloudflare D1 or browser acceptance.
 
 This baseline is **not** proof that every v1.5 requirement is complete. Known outstanding wallet-phase work includes the exhaustive route-by-route authorization matrix, complete end-to-end role scenarios, full browser testing, notification event/delivery/deduplication verification, Admin Configuration completeness, and target Cloudflare D1/Pi Browser acceptance. Check the current completion plan and CI before relying on these statements.
 
 No production Worker deployment or live D1 migration is implied by this document.
+
+### Live repository/acceptance snapshot (2026-12-13 UTC)
+
+- Main HEAD: `78d56143f6a01181ff64fb03ba061c311a16224b`.
+- Mainline merged PRs relevant to this review: #50, #59, #60, #61. PRs #52 and #53 were merged into PR #51's feature branch only.
+- Open PRs: #51, #55, #56, #57, #62, #63. See the completion plan for the dated dependency and CI snapshot; always re-fetch exact head SHAs before relying on it.
+- No Cloudflare Worker upgrade, live D1 migration, Owner bootstrap, PI_SANDBOX/PI_NETWORK change, or Pi Browser acceptance is evidenced by these repository changes.
+- D1 status is sourced only from Issue #48; no new D1 action was performed during this review.
 
 ## 6. Mandatory review cadence
 
