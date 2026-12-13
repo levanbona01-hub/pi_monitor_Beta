@@ -156,6 +156,8 @@ test('Support Ticket create, reply and update commit with their event and audit 
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-a','owner-a','owner','active'),('admin-a','admin-a','admin','active'),('member-a','member-a','member','active')").run();
     for(const permission of ['tickets.view','tickets.manage'])await grant(db,'admin-a',permission,'global','*');
     const tokens={member:await addSession(db,'member-a'),admin:await addSession(db,'admin-a')};
+    const preflight=await mf.dispatchFetch('https://pi-monitor-test.local/api/center/tickets',{method:'OPTIONS',headers:{Origin:'https://dashboard.example','Access-Control-Request-Headers':'content-type,idempotency-key'}});
+    assert.match(preflight.headers.get('Access-Control-Allow-Headers')||'',/Idempotency-Key/i);
     async function api(role,path,method='GET',body,headers={}){
       return mf.dispatchFetch('https://pi-monitor-test.local'+path,{method,headers:{Authorization:'Bearer '+tokens[role],...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
     }
@@ -236,7 +238,10 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
     for(let i=0;i<1005;i++)inserts.push(db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES('member-pages',?,'other','normal','open')").bind('Pagination ticket '+i));
     for(let i=0;i<inserts.length;i+=80)await db.batch(inserts.slice(i,i+80));
     const oldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets').first();
+    const secondOldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets WHERE id>?').bind(oldest.id).first();
     await grant(db,'staff-pages','tickets.view','ticket',String(oldest.id));
+    await grant(db,'staff-pages','tickets.view','ticket',String(secondOldest.id));
+    await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,reason) VALUES('staff-pages','tickets.view','deny','ticket',?,'pagination deny precedence')").bind(String(secondOldest.id)).run();
     const staffResponse=await mf.dispatchFetch('https://pi-monitor-test.local/api/center/tickets?limit=1',{headers:{Authorization:'Bearer '+staffToken}});
     assert.equal(staffResponse.status,200);
     const staffPayload=await staffResponse.json();
