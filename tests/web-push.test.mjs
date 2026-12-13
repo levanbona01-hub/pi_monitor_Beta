@@ -128,7 +128,7 @@ test('Web Push validates endpoints, encrypts and sends a deduplicated outbox eve
   }finally{await mf.dispose()}
 });
 
-test('Web Push rejects endpoint ownership collisions and retries temporary provider failures',async()=>{
+test('Web Push rejects endpoint ownership collisions, blocks redirects and retries temporary provider failures',async()=>{
   const {mf,db}=await createDb('pi-monitor-web-push-retry');
   try{
     const keys=await makeKeys(),env={DB:db,...keys};
@@ -140,11 +140,31 @@ test('Web Push rejects endpoint ownership collisions and retries temporary provi
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
       VALUES('push-a','security.alert','Security','Account changed','warning','{}','push-source-2')`).run();
     await enqueuePushForNotification(env,'push-source-2');
-    await processWebPushOutbox(env,async()=>new Response(null,{status:503}),10);
+    let redirectMode;
+    await processWebPushOutbox(env,async(url,options)=>{
+      redirectMode=options.redirect;
+      return new Response(null,{status:503});
+    },10);
+    assert.equal(redirectMode,'manual');
     const retry=await db.prepare("SELECT status,attempts,last_error FROM pi_web_push_outbox WHERE uid='push-a'").first();
     assert.equal(retry.status,'retry');
     assert.equal(Number(retry.attempts),1);
     assert.match(retry.last_error,/503/);
+
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-a','security.alert','Redirect check','No redirects','warning','{}','push-source-redirect')`).run();
+    await enqueuePushForNotification(env,'push-source-redirect');
+    let redirectRequest;
+    await processWebPushOutbox(env,async(url,options)=>{
+      redirectRequest={url,options};
+      return new Response(null,{status:302,headers:{Location:'https://attacker.example.test/collect'}});
+    },10);
+    assert.equal(redirectRequest.url,keys.subscription.endpoint);
+    assert.equal(redirectRequest.options.redirect,'manual');
+    const redirected=await db.prepare("SELECT status,attempts,last_error FROM pi_web_push_outbox WHERE uid='push-a' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key='push-source-redirect')").first();
+    assert.equal(redirected.status,'retry');
+    assert.equal(Number(redirected.attempts),1);
+    assert.match(redirected.last_error,/302/);
   }finally{await mf.dispose()}
 });
 
