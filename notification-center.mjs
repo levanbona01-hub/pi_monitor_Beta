@@ -370,7 +370,15 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
       const data=(()=>{try{return JSON.parse(row.data_json||'{}')}catch{return {}}})();
       const title=escapeHtml(row.title_template||'');
       const body=renderTemplate(row.body_template,data,row);
-      const message=(title?'<b>'+title+'</b>\n':'')+body;
+      let message=(title?'<b>'+title+'</b>\n':'')+body;
+      // Telegram rejects messages over 4096 characters. A template may expand far beyond
+      // its stored length (for example, a daily digest with many Wallets), so fall back
+      // to bounded, escaped notification content instead of repeatedly dead-lettering it.
+      if(message.length>3900){
+        const fallbackTitle=escapeHtml(cleanText(row.title,120));
+        const fallbackBody=escapeHtml(cleanText(row.body,450));
+        message=(fallbackTitle?'<b>'+fallbackTitle+'</b>\n':'')+fallbackBody;
+      }
       const next=combined?(combined+'\n\n'+message):message;
       if(claimed.length&&next.length>3900)break;
       const claim=await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sending',attempts=attempts+1,
