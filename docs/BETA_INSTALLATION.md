@@ -57,8 +57,9 @@ Before applying migrations to an existing database:
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
-9. Verify `/api/health` reports the expected tables.
-10. Keep the backup until the first Beta acceptance test succeeds.
+9. After migration 0010, run Query 9 and confirm all six Web Push objects report `PRESENT`.
+10. Verify `/api/health` reports the expected tables.
+11. Keep the backup until the first Beta acceptance test succeeds.
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
