@@ -23,12 +23,14 @@ on:
       - feature/beta-sync-page-progress
       - feature/beta-final-integration
       - feature/notification-center-push-delivery
+      - fix/admin-settings-runtime-consumers-2026-12-13
   pull_request:
     branches:
       - main
       - feature/notification-center-telegram
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
+      - feature/support-ticket-center
 jobs:
   wallet-beta:
     runs-on: ubuntu-latest
@@ -43,6 +45,7 @@ jobs:
           node --check web-push.mjs
           node --check service-worker.js
           node --check report-export.mjs
+          node --check support-tickets.mjs
       - name: Install Miniflare for isolated D1 integration tests
         run: npm install --no-save miniflare@3
       - name: Run automated tests

@@ -18,7 +18,8 @@ const migrations = [
   'migrations/0007_telegram_delivery.sql',
   'migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql',
-  'migrations/0010_web_push_delivery.sql'
+  'migrations/0010_web_push_delivery.sql',
+  'migrations/0011_support_tickets.sql'
 ];
 
 test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 database', async () => {
