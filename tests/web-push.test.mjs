@@ -204,6 +204,23 @@ test('daily digest is created for Push-only members without a Telegram link',asy
 });
 
 
+
+test('security alerts can reach an opted-in suspended member through Push',async()=>{
+  const {mf,db}=await createDb('pi-monitor-suspended-security-push');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-suspended','push-suspended','member','active')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'push-suspended',keys.subscription);
+    await db.prepare("UPDATE pi_auth_members SET status='suspended' WHERE uid='push-suspended'").run();
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-suspended','security.alert','Account suspended','Your account access was suspended.','critical','{}','push-suspended-security')`).run();
+    const queued=await enqueuePushForNotification(env,'push-suspended-security');
+    assert.equal(queued.queued,1);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_outbox WHERE uid='push-suspended'").first()).n),1);
+  }finally{await mf.dispose()}
+});
+
 test('expired Push subscriptions are retired while dead-letter history is preserved',async()=>{
   const {mf,db}=await createDb('pi-monitor-web-push-expired');
   try{
