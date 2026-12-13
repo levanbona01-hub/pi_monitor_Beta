@@ -28,12 +28,12 @@ After this change is reviewed and merged into `main`:
 
 ### Branch deletion
 - Rejects the default/protected branch names.
-- Refuses to delete a branch referenced by any open PR.
+- Refuses to delete a branch referenced as either the head or base of any open PR.
 - Requires at least one merged PR whose head branch is the exact target.
 - Deletes only the specified branch ref; it does not delete commits, PRs, issues, tags, or repository data.
 
 ### PR merge
-- Requires the exact PR to be open and not draft.
+- Requires the exact PR to be open, non-draft, and targeting the repository default branch (prevents merging a stacked PR out of dependency order).
 - Requires GitHub to report it mergeable.
 - Refuses a PR with a `CHANGES_REQUESTED` review decision; repository review rules and the separate Owner Environment approval still apply.
 - Requires at least one status check and every reported check to be successful.
