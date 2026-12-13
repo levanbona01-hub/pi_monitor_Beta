@@ -143,6 +143,7 @@ export async function saveWebPushSubscription(env,uid,input,userAgent='') {
 }
 export async function removeWebPushSubscription(env,uid,endpoint='') {
   const target=String(endpoint||'').trim();
+  if(!target)return {error:'Cần endpoint của thiết bị hiện tại để ngắt liên kết an toàn.',status:400};
   if(target){
     if(!isAllowedPushEndpoint(target))return {error:'Push endpoint không hợp lệ.',status:400};
     await env.DB.prepare('DELETE FROM pi_web_push_subscriptions WHERE uid=? AND endpoint=?').bind(uid,target).run();
