@@ -35,7 +35,7 @@ After this change is reviewed and merged into `main`:
 ### PR merge
 - Requires the exact PR to be open and not draft.
 - Requires GitHub to report it mergeable.
-- Requires review decision `APPROVED`.
+- Refuses a PR with a `CHANGES_REQUESTED` review decision; repository review rules and the separate Owner Environment approval still apply.
 - Requires at least one status check and every reported check to be successful.
 - Uses the reviewed head SHA as a lease in the merge request, preventing a changed head from being merged unnoticed.
 - Uses squash merge. Repository rules still apply; GitHub may reject a merge if additional protections are unmet.
