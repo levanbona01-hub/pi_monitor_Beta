@@ -108,6 +108,17 @@ Web Push requires HTTPS, a browser with Service Worker/Push API support, migrati
 
 Push subscription endpoints and cryptographic keys are stored server-side in D1 and are never returned by the status API. Browser permission can be revoked at any time. If Pi Browser does not expose Push APIs, use in-app notifications or Telegram instead.
 
+
+## 3C. Wallet CSV reports and permissions
+
+The Dashboard Reports page is visible to Pi-authenticated roles. The export API independently enforces `reports.view`, `reports.export` and Wallet visibility on every request:
+- Owner: global access.
+- Admin: explicit global report grants plus Wallet visibility grants.
+- Staff: report grants within assigned Member/team scope and Wallet visibility.
+- Member: explicit report grants and linked Wallets only.
+
+CSV exports are limited to 366 calendar days, 10,000 rows and 500 Wallets per request. Dates are interpreted in the supplied IANA timezone; output includes UTF-8 BOM, quoted values, formula-injection protection and an audit entry. PDF/XLSX formats and Node-specific reports are not yet implemented.
+
 ## 4. Pi Developer configuration
 
 - The current Nexus UI has `PI_SANDBOX=true`, which enables the Pi Sandbox development environment. The Pi SDK must be initialized before authentication; the UI now awaits the Promise returned by `Pi.init()`.
@@ -176,5 +187,5 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
-- The latest PR #53 CI run passes 89 automated tests in each Beta Wallet and RBAC workflow (89/89, 0 failed). These are isolated Miniflare/SQLite tests, not live D1 or browser acceptance.
+- The latest PR #53 CI run passes 94 automated tests in each Beta Wallet and RBAC workflow (94/94, 0 failed). These are isolated Miniflare/SQLite tests, not live D1 or browser acceptance.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
