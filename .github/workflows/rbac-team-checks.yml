@@ -2,7 +2,6 @@ name: RBAC team checks
 on:
   push:
     branches:
-      - feature/notification-security-event-producers
       - feature/staff-team-rbac-ui-v1
   pull_request:
     branches:
