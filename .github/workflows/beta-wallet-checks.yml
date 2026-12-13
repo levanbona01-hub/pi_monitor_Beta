@@ -2,7 +2,6 @@ name: Beta wallet checks
 on:
   push:
     branches:
-      - feature/notification-security-event-producers
       - feature/beta-wallet-completion
       - feature/beta-member-wallet-access
       - feature/beta-wallet-list-polish
