@@ -147,7 +147,7 @@ export async function unlinkTelegram(env, uid) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM pi_telegram_links WHERE uid=?').bind(uid),
     env.DB.prepare('UPDATE pi_telegram_link_codes SET invalidated_at=CURRENT_TIMESTAMP WHERE uid=? AND consumed_at IS NULL AND invalidated_at IS NULL').bind(uid),
-    env.DB.prepare("UPDATE pi_telegram_outbox SET status='dead',chat_id='',locked_until=NULL,last_error='Telegram link removed by account owner' WHERE uid=? AND status IN ('pending','retry')").bind(uid)
+    env.DB.prepare("UPDATE pi_telegram_outbox SET status='dead',chat_id='',locked_until=NULL,last_error='Telegram link removed by account owner' WHERE uid=? AND status IN ('pending','retry','sending')").bind(uid)
   ]);
   return {success:true};
 }
@@ -177,12 +177,14 @@ export async function handleTelegramWebhook(request, env) {
         SELECT ?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP WHERE changes()=1
         ON CONFLICT(uid) DO UPDATE SET chat_id=excluded.chat_id,telegram_username=excluded.telegram_username,
           linked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP`)
-        .bind(code.uid,String(chatId),cleanText(message?.from?.username,64))
+        .bind(code.uid,String(chatId),cleanText(message?.from?.username,64)),
+      env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',chat_id='',locked_until=NULL,
+        last_error='Telegram Chat ID changed; pending message suppressed'
+        WHERE uid=? AND chat_id<>? AND status IN ('pending','retry','sending')
+          AND EXISTS (SELECT 1 FROM pi_telegram_links WHERE uid=? AND chat_id=?)`)
+        .bind(code.uid,String(chatId),code.uid,String(chatId))
     ]);
     if (Number(results[0]?.meta?.changes||0)!==1) return json({ok:true});
-    await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',chat_id='',locked_until=NULL,
-      last_error='Telegram Chat ID changed; pending message suppressed'
-      WHERE uid=? AND chat_id<>? AND status IN ('pending','retry')`).bind(code.uid,String(chatId)).run();
   } catch (error) {
     await env.DB.prepare('UPDATE pi_telegram_link_codes SET attempts=MIN(5,attempts+1) WHERE id=? AND consumed_at IS NULL').bind(code.id).run();
     console.warn('[PiMonitor Telegram] link attempt rejected',String(error?.message||error).slice(0,160));
