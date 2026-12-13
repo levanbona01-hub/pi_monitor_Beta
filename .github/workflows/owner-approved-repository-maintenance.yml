@@ -37,6 +37,8 @@ jobs:
   preflight:
     name: Validate request and approval gate
     runs-on: ubuntu-latest
+    outputs:
+      target_sha: ${{ steps.snapshot.outputs.target_sha }}
     steps:
       - name: Require configured Owner reviewer
         env:
@@ -86,6 +88,48 @@ jobs:
               echo "::error::Unsupported operation."; exit 1 ;;
           esac
 
+      - name: Snapshot exact target and publish approval summary
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          BRANCH_NAME: ${{ inputs.branch_name }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REASON: ${{ inputs.reason }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$OPERATION" == "delete_merged_branch" ]]; then
+            open_pr_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
+            test "$open_pr_count" = "0" || { echo "::error::Branch is used by an open PR."; exit 1; }
+            branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
+            merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
+            match="$(jq --arg sha "$branch_sha" '[.[] | select(.headRefOid == $sha)] | length' <<< "$merged_prs")"
+            test "$match" -gt 0 || { echo "::error::Branch head is not the exact head of a merged PR."; exit 1; }
+            echo "target_sha=$branch_sha" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Owner approval required"
+              echo "- Operation: delete merged branch"
+              echo "- Branch: `$BRANCH_NAME`"
+              echo "- Exact head SHA: `$branch_sha`"
+              echo "- Reason: $REASON"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid)"
+            jq -e '.state == "OPEN" and .isDraft == false' <<< "$pr_json" >/dev/null || {
+              echo "::error::PR must be open and non-draft before approval."; exit 1;
+            }
+            head_sha="$(jq -r '.headRefOid' <<< "$pr_json")"
+            echo "target_sha=$head_sha" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Owner approval required"
+              echo "- Operation: merge PR #$PR_NUMBER"
+              echo "- PR: https://github.com/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
+              echo "- Exact head SHA: `$head_sha`"
+              echo "- Reason: $REASON"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   execute:
     name: Execute only after Owner approval
     needs: preflight
@@ -119,6 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH_NAME: ${{ inputs.branch_name }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.target_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -137,6 +182,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.target_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -153,6 +199,7 @@ jobs:
             exit 1
           }
           head_sha="$(jq -r '.headRefOid' <<< "$pr_json")"
+          test "$head_sha" = "$EXPECTED_SHA" || { echo "::error::PR head changed after approval request; refusing merge."; exit 1; }
           result="$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" -f "sha=$head_sha" -f "merge_method=squash")"
           jq -e '.merged == true' <<< "$result" >/dev/null
           echo "Merged PR #$PR_NUMBER at reviewed head $head_sha"
