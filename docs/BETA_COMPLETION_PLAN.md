@@ -113,7 +113,7 @@ Still open in the wallet workstream:
 - [x] Implement Web Push subscription/delivery and service-worker hosting in PR #53: VAPID ES256, RFC 8291 encryption, HTTPS provider allowlist, per-UID device subscriptions, bounded outbox/retry, service worker and member/Owner controls. Both CI workflows pass 89/89 tests, 0 failures; migration 0010 and VAPID/Cron are not deployed, and Pi Browser/HTTPS acceptance remains pending.
 - [ ] Wire remaining security-alert and system-announcement event producers.
 - [ ] Complete live Cloudflare webhook/Cron/D1 and Pi Browser event-to-delivery acceptance; PR #51 remains draft/open and has not been deployed or applied to D1.
-- [ ] Add permission-checked CSV export for wallet/operational reports.
+- [x] Add permission-checked Wallet history CSV export in PR #53: requires `reports.view` + `reports.export` and Wallet visibility; Member is limited to linked Wallets, Staff to assigned/team scope, Admin to granted scope and Owner is global. Includes IANA timezone/DST boundaries, 366-day/10,000-row/500-Wallet caps, spreadsheet formula-injection protection and audit trail. Both CI workflows pass 94/94 tests. PDF/XLSX exports and broader Node operational reports remain open.
 
 ### 5. Support and service foundation
 
