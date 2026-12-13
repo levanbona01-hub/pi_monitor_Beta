@@ -28,11 +28,12 @@ export async function getSupportTicket(env,ticketId,{includeInternal=false,inclu
   return {...ticket,messages:messages.results||[],events:events.results||[]};
 }
 export async function createSupportTicket(env,actor,input,idempotencyKey=''){
-  const title=cleanText(input?.title,120),body=cleanText(input?.body,5000),category=String(input?.category||'other');
-  if(title.length<3)return {error:'Tiêu đề phiếu hỗ trợ cần ít nhất 3 ký tự.',status:400};
-  if(!body)return {error:'Nội dung phiếu hỗ trợ không được để trống.',status:400};
+  const title=cleanText(input?.title,121),body=cleanText(input?.body,5001),category=String(input?.category||'other');
+  if(title.length<3||title.length>120)return {error:'Tiêu đề phiếu hỗ trợ phải từ 3 đến 120 ký tự.',status:400};
+  if(!body||body.length>5000)return {error:'Nội dung phiếu hỗ trợ phải từ 1 đến 5.000 ký tự.',status:400};
   if(!TICKET_CATEGORIES.has(category))return {error:'Nhóm phiếu hỗ trợ không hợp lệ.',status:400};
-  const key=cleanText(idempotencyKey,128);
+  const key=cleanText(idempotencyKey,129);
+  if(key.length>128)return {error:'Idempotency-Key không được vượt quá 128 ký tự.',status:400};
   if(key&&!/^[A-Za-z0-9._:-]+$/.test(key))return {error:'Idempotency-Key không hợp lệ.',status:400};
   if(key){
     const existing=await env.DB.prepare('SELECT id FROM pi_support_tickets WHERE requester_uid=? AND idempotency_key=?').bind(actor.uid,key).first();
@@ -67,7 +68,7 @@ export async function createSupportTicket(env,actor,input,idempotencyKey=''){
   return {success:true,duplicate:false,ticket:await getSupportTicket(env,id)};
 }
 export async function addSupportTicketMessage(env,actor,ticketId,input,{internal=false}={}){
-  const body=cleanText(input?.body,5000);
+  const body=cleanText(input?.body,5001);
   if(!body)return {error:'Nội dung phản hồi không được để trống.',status:400};
   if(body.length>5000)return {error:'Phản hồi vượt quá 5.000 ký tự.',status:400};
   const ticket=await env.DB.prepare('SELECT * FROM pi_support_tickets WHERE id=?').bind(ticketId).first();
