@@ -8,7 +8,7 @@ import {
   getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
   enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint
 } from '../web-push.mjs';
-import { createDailyDigests } from '../notification-center.mjs';
+import { processTelegramOutbox } from '../notification-center.mjs';
 
 const migrations=[
   'migrations/0000_wallet_core.sql',
@@ -161,8 +161,9 @@ test('daily digest is created for Push-only members without a Telegram link',asy
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
       VALUES('digest-push-only','wallet.activity','Wallet activity','Two effects','info',
         '{"wallet_id":1,"wallet_name":"Wallet A","effects_inserted":2}','digest-source-activity')`).run();
-    const result=await createDailyDigests(env,Date.UTC(2026,11,13,12,0,0));
-    assert.equal(result.created,1);
+    const result=await processTelegramOutbox(env,async()=>{throw new Error('Telegram send must not run when Bot Token is absent');});
+    assert.equal(result.processed,0);
+    assert.equal(result.daily_digests_created,1);
     const digest=await db.prepare("SELECT id,notification_type FROM pi_member_notifications WHERE uid='digest-push-only' AND notification_type='wallet.digest'").first();
     assert.ok(digest);
     const outbox=await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_outbox WHERE uid='digest-push-only' AND notification_id=?").bind(digest.id).first();
