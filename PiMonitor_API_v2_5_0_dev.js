@@ -1068,9 +1068,13 @@ export default {
           const val=typeof value==='string'?value.slice(0,2000):JSON.stringify(value);
           stmts.push(env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(val)));
         }
+        const keys=entries.map(([key])=>key),placeholders=keys.map(()=>'?').join(',');
+        const previous=await env.DB.prepare('SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('+placeholders+')').bind(...keys).all();
+        const before=Object.fromEntries((previous.results||[]).map(row=>[row.setting_key,row.setting_value]));
+        const after=Object.fromEntries(entries.map(([key,value])=>[key,typeof value==='string'?value.slice(0,2000):JSON.stringify(value)]));
         await env.DB.batch(stmts);
-        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','settings.update','system_settings','global','success',?)")
-          .bind(JSON.stringify({changed_keys:entries.map(([key])=>key)})).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','settings.update','system_settings','global','success',?,?)")
+          .bind(JSON.stringify(before),JSON.stringify(after)).run();
         return json({success:true,message:'Đã cập nhật cấu hình nền tảng.'});
       }
       if (url.pathname === '/api/admin/plans' && method === 'GET') {
