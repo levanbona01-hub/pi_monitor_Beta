@@ -4,7 +4,7 @@ import { Miniflare } from 'miniflare';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { enqueueTelegramForNotification, processTelegramOutbox, previewNotificationTemplate, sendTelegramTemplateTest, createDailyDigests, getDailyReportSnapshots, createSecurityAlert } from '../notification-center.mjs';
+import { enqueueTelegramForNotification, processTelegramOutbox, previewNotificationTemplate, sendTelegramTemplateTest, createDailyDigests, getDailyReportSnapshots, createSecurityAlert, createSystemAnnouncement } from '../notification-center.mjs';
 
 const migrations = [
   'migrations/0000_wallet_core.sql',
@@ -224,5 +224,40 @@ test('security alerts are private, deduplicated and eligible for opted-in Telegr
     assert.equal(Number(queued.n),1);
     const template=await db.prepare("SELECT body_template FROM pi_notification_templates WHERE template_key='security.alert' AND channel='telegram' AND is_active=1").first();
     assert.equal(template.body_template,'{{notification_body}}');
+  } finally { await mf.dispose(); }
+});
+
+
+test('system announcements fan out to active accounts and respect Telegram opt-in and event preferences', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-system-announcements'},
+    bindings:{PI_AUTH_ENABLED:'true',TELEGRAM_BOT_TOKEN:'test-bot-token'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations) {
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-a','owner','owner','active'),('member-a','member-a','member','active'),('member-b','member-b','member','active'),('disabled-a','disabled','member','suspended')").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-a','123456'),('member-b','654321')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-a','telegram',1),('member-b','telegram',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('member-b','system.announcement',0)").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('member-a','selected')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
+    const result=await createSystemAnnouncement({DB:db},{uid:'owner-a'},{title:'Bảo trì định kỳ',body:'Hệ thống sẽ bảo trì theo lịch đã thông báo.'});
+    assert.equal(result.success,true);
+    assert.equal(result.recipients,3);
+    const rows=await db.prepare("SELECT uid,notification_type,title,source_key FROM pi_member_notifications WHERE source_key LIKE 'system.announcement:%' ORDER BY uid").all();
+    assert.equal(rows.results.length,3);
+    assert.deepEqual(rows.results.map(x=>x.uid),['member-a','member-b','owner-a']);
+    assert.ok(rows.results.every(x=>x.notification_type==='system.announcement'&&x.title==='Bảo trì định kỳ'));
+    const outbox=await db.prepare("SELECT uid FROM pi_telegram_outbox ORDER BY uid").all();
+    assert.deepEqual(outbox.results.map(x=>x.uid),['member-a']);
+    const auditData=await db.prepare("SELECT data_json FROM pi_member_notifications WHERE uid='member-a' AND source_key=?").bind(rows.results.find(x=>x.uid==='member-a').source_key).first();
+    assert.match(auditData.data_json,/owner-a/);
   } finally { await mf.dispose(); }
 });
