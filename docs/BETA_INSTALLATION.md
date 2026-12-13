@@ -53,7 +53,7 @@ Before applying migrations to an existing database:
    - `migrations/0006_plans_settings.sql` (creates the plan catalog and non-secret system settings; no wallet/history rows are modified)
    - `migrations/0007_telegram_delivery.sql` (adds Telegram link codes, versioned templates and a separate outbox; does not alter legacy `telegram_queue`)
    - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)
-   - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)
+   - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)\n   - `migrations/0010_web_push_delivery.sql` (adds Push settings, device subscriptions and bounded outbox; global Push defaults OFF)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
@@ -62,7 +62,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0009; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0010; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 3A. Telegram delivery configuration (optional; disabled by default)
 
@@ -76,11 +76,35 @@ Telegram is opt-in. Migration 0007 seeds `telegram_enabled=false`; do not enable
    `https://pi-monitoring-api.levanb01.workers.dev/api/telegram/webhook`
    Use Telegram Bot API `setWebhook` with the `secret_token` value matching `TELEGRAM_WEBHOOK_SECRET`. Do not paste the bot token or webhook secret into GitHub, Dashboard HTML, issue logs or chat.
 3. Confirm the existing API Worker Cron Trigger is enabled. The Telegram sender uses the same `scheduled()` handler as bounded history enrichment; it processes at most 20 due outbox rows per invocation.
-4. Apply migration 0007 only after backup and the usual preflight. Run new read-only Query 8 and confirm all fifteen objects report `PRESENT`. Query 8 intentionally does not inspect or assume the schema of legacy `telegram_queue`.
+4. Apply migration 0007 only after backup and the usual preflight. Run read-only Query 8 and confirm all seventeen Telegram/template objects report `PRESENT`; Query 8 intentionally does not inspect or assume the schema of legacy `telegram_queue`. After migration 0010, run Query 9 and confirm all six Push objects report `PRESENT`.
 5. Sign in as Owner, open Notification Center and enable the non-secret `telegram_enabled` setting in Admin Configuration. Members must separately link their Telegram Chat ID with the one-time code and opt in to the Telegram channel.
 6. Use Template Designer to preview the current template and send a test only to the linked Chat ID of the signed-in administrator. Configure instant, fixed-window batch (default 5 minutes) or daily digest and the IANA timezone per member. Keep Telegram disabled until a test account completes link → wallet activity event → grouped/daily delivery. Verify retry/dead-letter and delivery history before enabling for other members.
 
-No Bot Token, Chat ID, access token or webhook secret is exposed in the browser. Push delivery remains a separate follow-up item until implemented and tested. Security alert and system-announcement templates are seeded by migration 0009. The API emits security alerts for member role/status changes and Owner-transfer request/completion; Owner can publish a system-wide announcement through Notification Center, with audit, UID-scoped inbox fan-out and optional Telegram delivery to opted-in members.
+No Bot Token, Chat ID, access token, webhook secret or VAPID private key is exposed in the browser. Security alert and system-announcement templates are seeded by migration 0009. The API emits security alerts for member role/status changes and Owner-transfer request/completion; Owner can publish system-wide announcements through Notification Center with audit and UID-scoped fan-out. Web Push is implemented in PR #53, but remains disabled until migration 0010, VAPID configuration and explicit Owner/member opt-in are complete.
+
+
+## 3B. Web Push configuration (optional; disabled by default)
+
+Web Push requires HTTPS, a browser with Service Worker/Push API support, migration 0010 and an active Cloudflare Cron Trigger. The Dashboard must serve `service-worker.js` from the same origin as `Nexus_Monitor_Centers_v1.html`.
+
+1. Generate a VAPID P-256 key pair on a trusted local machine (do not commit the output):
+   ```sh
+   node --input-type=module <<'NODE'
+   import { webcrypto } from 'node:crypto';
+   const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+   const pub = Buffer.from(await webcrypto.subtle.exportKey('raw', pair.publicKey)).toString('base64url');
+   const priv = (await webcrypto.subtle.exportKey('jwk', pair.privateKey)).d;
+   console.log('VAPID_PUBLIC_KEY=' + pub);
+   console.log('VAPID_PRIVATE_KEY=' + priv);
+   NODE
+   ```
+2. Store `VAPID_PRIVATE_KEY` as a **Worker Secret**. Set `VAPID_PUBLIC_KEY` and `VAPID_SUBJECT` as Worker variables; use a contact value such as `mailto:ops@your-domain.example` and replace it with a real monitored address.
+3. Back up D1, apply `migrations/0010_web_push_delivery.sql`, then run Query 9 from `docs/D1_PREFLIGHT.sql`. Never apply this migration to live D1 without the normal preflight.
+4. As Owner, enable `push_enabled` in Admin Configuration only after the VAPID keys and HTTPS Dashboard origin are ready. The setting defaults to false.
+5. Each Member opens Notification Center and explicitly selects **Bật thông báo Push** on each device. The Worker accepts up to five device subscriptions per UID and only stores HTTPS endpoints from supported Push providers.
+6. Confirm the Worker Cron Trigger invokes `scheduled()`; the Push sender processes a bounded batch, retries transient failures, suppresses items older than 48 hours, and retires expired subscriptions. Test on a non-production account before enabling broadly.
+
+Push subscription endpoints and cryptographic keys are stored server-side in D1 and are never returned by the status API. Browser permission can be revoked at any time. If Pi Browser does not expose Push APIs, use in-app notifications or Telegram instead.
 
 ## 4. Pi Developer configuration
 
