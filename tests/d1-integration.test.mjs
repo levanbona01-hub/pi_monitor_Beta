@@ -370,6 +370,15 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 200);
     response = await api('/api/center/admin/audit', { token: adminToken });
     assert.equal(response.status, 403);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'admin-1',permission_code:'audit.view',effect:'allow',scope_type:'global',scope_id:'*',reason:'Audit view integration test'}});
+    assert.equal(response.status,201);
+    const auditViewGrantId=(await response.json()).grant_id;
+    response=await api('/api/center/admin/audit',{token:adminToken});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/permission-grants/'+auditViewGrantId,{method:'DELETE'});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/audit',{token:adminToken});
+    assert.equal(response.status,403);
     await db.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at)
       VALUES('owner-1','owner','audit.filter.alpha','member','member-1','member','member-1','success','needle-alpha','2026-12-12 10:00:00'),
             ('owner-1','owner','audit.filter.beta','wallet','2','wallet','2','denied','needle-beta','2026-12-13 10:00:00')`).run();
