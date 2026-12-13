@@ -167,7 +167,7 @@ export async function enqueuePushForNotification(env,sourceKey) {
     FROM pi_member_notifications n
     INNER JOIN pi_member_push_settings p ON p.uid=n.uid AND p.enabled=1
     INNER JOIN pi_web_push_subscriptions s ON s.uid=n.uid
-    INNER JOIN pi_auth_members m ON m.uid=n.uid AND m.status='active'
+    INNER JOIN pi_auth_members m ON m.uid=n.uid AND (m.status='active' OR n.notification_type='security.alert')
     LEFT JOIN pi_member_notification_event_preferences ep ON ep.uid=n.uid AND ep.event_type=n.notification_type
     WHERE n.source_key=? AND COALESCE(ep.enabled,1)=1
       AND (n.notification_type IN ('wallet.digest','security.alert','system.announcement')
