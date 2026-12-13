@@ -228,7 +228,7 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
     }catch(error){
       const attempts=Number(row.attempts||0)+1,dead=attempts>=8,delay=Math.min(21600,30*Math.pow(2,Math.min(10,attempts-1)));
       await env.DB.prepare(`UPDATE pi_web_push_outbox SET status=?,next_attempt_at=datetime('now',?),locked_until=NULL,last_error=?
-        WHERE id=? AND status='sending'`).bind(dead?'dead':'retry','+'+delay+' seconds',clean(error?.message||'Push delivery failed',300),row.id).run();
+        WHERE id=? AND status='sending'`).bind(dead?'dead':'retry','+'+delay+' seconds','Push provider request failed',row.id).run();
     }
   }
   return {processed};
