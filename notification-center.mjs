@@ -1,3 +1,4 @@
+import { enqueuePushForNotification } from './web-push.mjs';
 const TEMPLATE_VARIABLES = new Set(['wallet_name','effects_inserted','notification_title','notification_body','created_at','total_events','total_effects','wallet_summary']);
 const ALLOWED_TAGS = /<\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre)>/gi;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
