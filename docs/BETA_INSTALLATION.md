@@ -55,8 +55,8 @@ Before applying migrations to an existing database:
    - `migrations/0008_notification_delivery_settings.sql` (adds per-member instant/batch/daily schedule settings; additive only)
    - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts/system announcements; additive only)
    - `migrations/0010_web_push_delivery.sql` (adds Push settings, device subscriptions and bounded outbox; global Push defaults OFF)
-   - `migrations/0011_support_tickets.sql` (adds ticket, message, event and append-only guard tables)
-   - `migrations/0012_support_ticket_message_idempotency.sql` (adds reply idempotency key/index; existing message rows remain valid)
+   - `migrations/0011_support_tickets.sql` (adds ticket, message and event tables, append-only guards and nullable reply idempotency key)
+   - `migrations/0012_support_ticket_message_idempotency.sql` (adds the unique reply idempotency index; existing message rows remain valid)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
