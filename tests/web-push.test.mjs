@@ -182,13 +182,21 @@ test('expired Push subscriptions are retired while dead-letter history is preser
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
     await saveWebPushSubscription(env,'push-expired',keys.subscription);
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
-      VALUES('push-expired','security.alert','Security','Session revoked','warning','{}','push-source-expired')`).run();
-    await enqueuePushForNotification(env,'push-source-expired');
-    await processWebPushOutbox(env,async()=>new Response(null,{status:410}),10);
-    const row=await db.prepare("SELECT status,subscription_id,last_error FROM pi_web_push_outbox WHERE uid='push-expired'").first();
-    assert.equal(row.status,'dead');
-    assert.equal(row.subscription_id,null);
-    assert.match(row.last_error,/expired/i);
+      VALUES('push-expired','security.alert','Security','Session revoked','warning','{}','push-source-expired-1'),
+            ('push-expired','security.alert','Security','New device signed in','warning','{}','push-source-expired-2')`).run();
+    await enqueuePushForNotification(env,'push-source-expired-1');
+    await enqueuePushForNotification(env,'push-source-expired-2');
+    let sendCount=0;
+    const result=await processWebPushOutbox(env,async()=>{sendCount++;return new Response(null,{status:410})},10);
+    assert.equal(result.processed,1);
+    assert.equal(sendCount,1);
+    const rows=await db.prepare("SELECT status,subscription_id,last_error FROM pi_web_push_outbox WHERE uid='push-expired' ORDER BY id").all();
+    assert.equal(rows.results.length,2);
+    for(const row of rows.results){
+      assert.equal(row.status,'dead');
+      assert.equal(row.subscription_id,null);
+      assert.match(row.last_error,/expired/i);
+    }
     assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_subscriptions WHERE uid='push-expired'").first()).n),0);
   }finally{await mf.dispose()}
 });
