@@ -732,9 +732,25 @@ export default {
           .bind(actor.uid,permission,walletId,actor.uid,walletId,actor.uid).first();
         return !!grant;
       }
+      async function centerAdminReportPermissionAllowed(actor,permission,walletId) {
+        if(actor.role!=='admin')return false;
+        const deny=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
+          WHERE uid=? AND permission_code=? AND effect='deny'
+            AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND ((scope_type='global' AND scope_id='*')
+              OR (scope_type='wallet' AND scope_id=?)) LIMIT 1`)
+          .bind(actor.uid,permission,String(walletId)).first();
+        if(deny)return false;
+        const allow=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
+          WHERE uid=? AND permission_code=? AND effect='allow'
+            AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND scope_type='global' AND scope_id='*' LIMIT 1`)
+          .bind(actor.uid,permission).first();
+        return !!allow;
+      }
       async function centerReportPermissionAllowed(actor,permission,walletId) {
         if(actor.role==='owner')return true;
-        if(actor.role==='admin')return await centerAdminAllowed(actor,permission)&&await centerWalletViewAllowed(actor,walletId);
+        if(actor.role==='admin')return await centerAdminReportPermissionAllowed(actor,permission,walletId)&&await centerWalletViewAllowed(actor,walletId);
         if(actor.role==='staff'){
           const scoped=await staffDirectWalletAllowed(actor.uid,permission,walletId)||await staffTeamWalletAllowed(actor.uid,permission,walletId);
           return scoped&&await centerWalletViewAllowed(actor,walletId);

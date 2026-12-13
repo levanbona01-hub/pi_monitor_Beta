@@ -8,7 +8,7 @@ import {
   getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
   enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint
 } from '../web-push.mjs';
-import { createDailyDigests } from '../notification-center.mjs';
+import { processTelegramOutbox } from '../notification-center.mjs';
 
 const migrations=[
   'migrations/0000_wallet_core.sql',
@@ -162,14 +162,21 @@ test('daily digest is created for Push-only members without a Telegram link',asy
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
       VALUES('digest-push-only','wallet.activity','Wallet activity','Two effects','info',
         '{"wallet_id":1,"wallet_name":"Wallet A","effects_inserted":2}','digest-source-activity')`).run();
-    const result=await createDailyDigests(env,Date.UTC(2026,11,13,12,0,0));
-    assert.equal(result.created,1);
+    const result=await processTelegramOutbox(env,async()=>{throw new Error('Telegram send must not run when Bot Token is absent');});
+    assert.equal(result.processed,0);
+    assert.equal(result.daily_digests_created,1);
     const digest=await db.prepare("SELECT id,notification_type FROM pi_member_notifications WHERE uid='digest-push-only' AND notification_type='wallet.digest'").first();
     assert.ok(digest);
     const outbox=await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_outbox WHERE uid='digest-push-only' AND notification_id=?").bind(digest.id).first();
     assert.equal(Number(outbox.n),1);
     const telegram=await db.prepare("SELECT COUNT(*) AS n FROM pi_telegram_outbox WHERE uid='digest-push-only'").first();
     assert.equal(Number(telegram.n),0);
+    await db.prepare("DELETE FROM pi_web_push_outbox WHERE uid='digest-push-only'").run();
+    const recovered=await processTelegramOutbox(env,async()=>{throw new Error('Telegram send must not run when Bot Token is absent');});
+    assert.equal(recovered.daily_digests_created,0);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_member_notifications WHERE uid='digest-push-only' AND notification_type='wallet.digest'").first()).n),1);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_notification_report_snapshots WHERE uid='digest-push-only'").first()).n),1);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_outbox WHERE uid='digest-push-only'").first()).n),1);
   }finally{await mf.dispose()}
 });
 
@@ -182,13 +189,21 @@ test('expired Push subscriptions are retired while dead-letter history is preser
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
     await saveWebPushSubscription(env,'push-expired',keys.subscription);
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
-      VALUES('push-expired','security.alert','Security','Session revoked','warning','{}','push-source-expired')`).run();
-    await enqueuePushForNotification(env,'push-source-expired');
-    await processWebPushOutbox(env,async()=>new Response(null,{status:410}),10);
-    const row=await db.prepare("SELECT status,subscription_id,last_error FROM pi_web_push_outbox WHERE uid='push-expired'").first();
-    assert.equal(row.status,'dead');
-    assert.equal(row.subscription_id,null);
-    assert.match(row.last_error,/expired/i);
+      VALUES('push-expired','security.alert','Security','Session revoked','warning','{}','push-source-expired-1'),
+            ('push-expired','security.alert','Security','New device signed in','warning','{}','push-source-expired-2')`).run();
+    await enqueuePushForNotification(env,'push-source-expired-1');
+    await enqueuePushForNotification(env,'push-source-expired-2');
+    let sendCount=0;
+    const result=await processWebPushOutbox(env,async()=>{sendCount++;return new Response(null,{status:410})},10);
+    assert.equal(result.processed,1);
+    assert.equal(sendCount,1);
+    const rows=await db.prepare("SELECT status,subscription_id,last_error FROM pi_web_push_outbox WHERE uid='push-expired' ORDER BY id").all();
+    assert.equal(rows.results.length,2);
+    for(const row of rows.results){
+      assert.equal(row.status,'dead');
+      assert.equal(row.subscription_id,null);
+      assert.match(row.last_error,/expired/i);
+    }
     assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_subscriptions WHERE uid='push-expired'").first()).n),0);
   }finally{await mf.dispose()}
 });
