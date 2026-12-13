@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS pi_web_push_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid TEXT NOT NULL,
   notification_id INTEGER NOT NULL,
-  subscription_id INTEGER NOT NULL,
+  subscription_id INTEGER,
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sending','retry','sent','dead')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts>=0),
   next_attempt_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS pi_web_push_outbox (
   UNIQUE(uid,notification_id,subscription_id),
   FOREIGN KEY(uid) REFERENCES pi_auth_members(uid) ON DELETE CASCADE,
   FOREIGN KEY(notification_id) REFERENCES pi_member_notifications(id) ON DELETE CASCADE,
-  FOREIGN KEY(subscription_id) REFERENCES pi_web_push_subscriptions(id) ON DELETE CASCADE
+  FOREIGN KEY(subscription_id) REFERENCES pi_web_push_subscriptions(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pi_web_push_outbox_due
   ON pi_web_push_outbox(status,next_attempt_at,id);
