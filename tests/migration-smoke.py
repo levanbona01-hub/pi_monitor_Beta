@@ -11,7 +11,8 @@ MIGRATIONS = [
     "migrations/0005_owner_transfer.sql",
     "migrations/0006_plans_settings.sql",
     "migrations/0007_telegram_delivery.sql",
-    "migrations/0008_notification_delivery_settings.sql",\n    "migrations/0009_security_notification_templates.sql",
+    "migrations/0008_notification_delivery_settings.sql",
+    "migrations/0009_security_notification_templates.sql",
 ]
 
 def apply_one(db, relative):
