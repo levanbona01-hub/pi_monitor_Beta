@@ -30,6 +30,7 @@ on:
       - feature/notification-center-telegram
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
+      - feature/support-ticket-center
 jobs:
   wallet-beta:
     runs-on: ubuntu-latest
