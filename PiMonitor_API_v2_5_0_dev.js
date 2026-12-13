@@ -1404,7 +1404,7 @@ function snapshotInsertStatements(env, table, columns, walletId, rows) {
 }
 
 export async function replaceWalletSnapshots(env, { id, address, account, claimables, available, locked, total, now }) {
-  if (!Number.isInteger(Number(id)) || !Array.isArray(account?.balances) || !Array.isArray(claimables)) {
+  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0 || !Array.isArray(account?.balances) || !Array.isArray(claimables)) {
     throw new Error('Dữ liệu snapshot Wallet không hợp lệ; giữ nguyên snapshot hiện tại.');
   }
 
@@ -1495,8 +1495,8 @@ async function syncWallet(env,wallet) {
     const total=available+locked;
     const now=new Date().toISOString();
 
-    await setWalletSyncProgress(env,id,42,'snapshot_prepare','Đang chuẩn bị dữ liệu số dư PI, Token và khoản khóa.');
-    await setWalletSyncProgress(env,id,58,'snapshot_commit','Đang lưu snapshot Wallet trong một giao dịch D1 nguyên tử.');
+    await setWalletSyncProgress(env,id,42,'tokens','Đang chuẩn bị snapshot số dư PI và Token.');
+    await setWalletSyncProgress(env,id,58,'claimables_save','Đang lưu snapshot PI, Token và khoản khóa trong một giao dịch D1 nguyên tử.');
     await replaceWalletSnapshots(env,{id,address:wallet.address,account,claimables,available,locked,total,now});
 
     await setWalletSyncProgress(env,id,68,'history','Đang quét lịch sử giao dịch.');
