@@ -98,6 +98,9 @@ test('Admin defaults are consumed by wallet creation and Telegram notification c
     payload=await response.json();
     assert.equal(Number(payload.batch_minutes),18);
 
+    response=await api(ownerToken,'/api/center/admin/settings','PATCH',{settings:{default_history_limit:100001}});
+    assert.equal(response.status,400);
+
     for(const value of [0,61]){
       response=await api(ownerToken,'/api/center/admin/settings','PATCH',{
         settings:{notification_batch_minutes_default:value}
