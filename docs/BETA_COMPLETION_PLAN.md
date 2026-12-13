@@ -10,7 +10,9 @@ Prepare the first complete, testable Pi Monitor Beta for Owner, Admin, Staff, an
 
 This checklist is an engineering acceptance plan, not a claim that unchecked features are implemented.
 
-## Historical handoff baseline (2026-12-12)\n\n> The bullets below preserve the handoff snapshot from 2026-12-12. They are historical context, not a live status feed. For current PR/head/CI state, inspect GitHub directly and record evidence against exact SHAs.
+## Historical handoff baseline (2026-12-12)
+
+> The bullets below preserve the handoff snapshot from 2026-12-12. They are historical context, not a live status feed. For current PR/head/CI state, inspect GitHub directly and record evidence against exact SHAs.
 
 - The `main` baseline now includes PR #46 (secure Pi Owner transfer) and PR #47 (Plans/System Settings), both merged on 2026-12-12. Automated tests pass; live Cloudflare deployment and acceptance remain pending.
 - At that snapshot, PR #47's Beta Wallet and RBAC workflows passed and migrations 0000–0006 passed local migration smoke. These historical runs do not establish current `main` CI or target-environment acceptance.
@@ -19,12 +21,26 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
 - Node Monitor remains explicitly deferred until the wallet Beta has been installed, tested, and accepted.
 
+## Live repository status snapshot — 2026-12-13 UTC
+
+This is a dated evidence snapshot, not an automatic status feed. Recheck GitHub before each release decision.
+
+- `main` HEAD: `78d56143f6a01181ff64fb03ba061c311a16224b`.
+- Merged into `main`: PR #50 (fresh Pi re-authentication for Owner-transfer acceptance), #59 (atomic Wallet balance snapshots), #60 (D1 preflight compound-SELECT compatibility), and #61 (legacy Wallet hard-delete disabled).
+- PR #52 and #53 are marked merged by GitHub **into the feature branch for PR #51**, not into `main`. Their security-event producers, Web Push and CSV/XLSX export must not be represented as mainline features until PR #51 is integrated and merged.
+- Open PRs at this snapshot: #51 (Draft, integrated Notification Center; mergeable=false), #55 (Draft Support Ticket Center; based on PR #53 branch), #56 (audit-log search/filter; open, mergeable=false), #57 (this documentation PR; 5 commits ahead and 18 behind main at the recorded comparison), #62 (Draft Admin runtime defaults; based on PR #53 branch), and #63 (Draft Owner-approved maintenance workflow).
+- PR #55 exact-head Beta Wallet/RBAC runs #49066963895/#49066963902 were still in progress. PR #62 exact-head runs #49071498733/#49071498737 and PR #63 runs #49072137023/#49072136991 were queued. PR #56 and PR #57 exact-head workflows had completed successfully; this does not make either PR merged or accepted.
+- PR #51 integrated head `c78836cdaacfe0cd2b1c26fc6e4dac68f472912a` has no exact-head PR workflow run in the latest lookup and its branch is divergent from main. Do not merge until its ancestry/diff is reconciled and integrated-head CI passes.
+- D1 evidence remains limited to Issue #48: QUERY 3 schema PASS; QUERY 4 counts for 21 tables (20 zero, `app_settings` 7); QUERY 5 26/26 indexes PASS; QUERY 6 returned no foreign-key violation rows. Pre-migration baselines for QUERY 1/1A/2 are unavailable. No new live D1 verification or migration was performed for this snapshot.
+- Last recorded Cloudflare observation remains Worker v2.4.4; no newer live Worker deployment/version or Pi Browser acceptance is verified. Main source code and local CI are not proof of target-environment acceptance.
+
 ## Confirmed repository baseline
 
 - Worker: `PiMonitor_API_v2_5_0_dev.js`.
 - Main multi-center UI: `Nexus_Monitor_Centers_v1.html`.
 - Default entry point: `index.html` (redirects to the authenticated Nexus Center).
-- Archived wallet-first UI: `legacy-wallet-first.html`.\n- Legacy Admin Dashboard: `PiMonitor_Admin_Dashboard_v1.html` (do not use as the current entry point; its Delete control is unsafe on the old API).
+- Archived wallet-first UI: `legacy-wallet-first.html`.
+- Legacy Admin Dashboard: `PiMonitor_Admin_Dashboard_v1.html` (do not use as the current entry point; its Delete control is unsafe on the old API).
 - Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`, `0004_wallet_sync_progress.sql`, `0005_owner_transfer.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
 - Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker. Pi SDK initialization is awaited before authentication, and Horizon network selection is controlled by `PI_NETWORK`.
@@ -47,7 +63,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - `tests/migration-smoke.py` applies migrations 0000–0005 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
-## Implementation status (after PRs #7–#41)
+## Historical implementation checklist (baseline after PRs #7–#41)
 
 Completed and merged to `main`:
 - Pi-authenticated Owner/Admin wallet create/update APIs with global `wallets.manage` checks and audit entries. Partial history scans are capped at 1,000 effects to match bounded Horizon pagination; all-history mode continues in bounded sync runs.
@@ -89,7 +105,7 @@ Still open in the wallet workstream:
 - [x] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner. D1 tests cover repeat bootstrap and Owner demotion/suspension denial.
 - [x] Verify pending/active/suspended account session gating, session expiry, and server-side Pi logout revocation.
 - [ ] Complete the role-change transition matrix.
-- [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. Both GitHub workflows and Miniflare/SQLite tests passed; live Cloudflare D1/Pi Browser acceptance remains pending.
+- [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail, and fresh Pi re-authentication at recipient acceptance. PR #50 is merged into `main`; its exact-head Beta Wallet and RBAC workflows each passed 80/80 tests. Live Worker version and Pi Browser/Cloudflare acceptance remain pending.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
@@ -101,7 +117,7 @@ Still open in the wallet workstream:
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
-- [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit are implemented in PR #47; runtime application of maintenance/sync/history/Telegram settings remains pending; both CI workflows and migration smoke passed. Live D1/Pi Browser acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
+- [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit from PR #47 are merged into `main`. Runtime consumption of `default_history_limit` and the canonical Telegram batch setting is being addressed by Draft PR #62 (not in `main`; exact-head CI was queued at the latest review). Other settings such as maintenance mode/default sync interval still require consumer verification. Live D1/Pi Browser acceptance, subscription checkout/payment and entitlement activation remain incomplete.
 
 ### 4. Notifications and reports
 
