@@ -34,8 +34,28 @@ async function makeKeys(){
     VAPID_PUBLIC_KEY:b64u(vapidPublic),
     VAPID_PRIVATE_KEY:vapidPrivate.d,
     VAPID_SUBJECT:'mailto:ops@example.test',
+    clientPrivateKey:client.privateKey,
     subscription:{endpoint:'https://fcm.googleapis.com/fcm/send/test-endpoint',keys:{p256dh:b64u(clientPublic),auth:b64u(randomBytes(16))}}
   };
+}
+const unb64u=value=>new Uint8Array(Buffer.from(value,'base64url'));
+const encoder=new TextEncoder(),decoder=new TextDecoder();
+const concat=(...parts)=>{const all=parts.map(x=>new Uint8Array(x));const out=new Uint8Array(all.reduce((n,x)=>n+x.length,0));let p=0;for(const x of all){out.set(x,p);p+=x.length}return out};
+async function hmac(keyBytes,data){const key=await webcrypto.subtle.importKey('raw',keyBytes,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await webcrypto.subtle.sign('HMAC',key,data))}
+async function expand(prk,info,length){let prev=new Uint8Array(0),out=new Uint8Array(0),counter=1;while(out.length<length){prev=await hmac(prk,concat(prev,info,new Uint8Array([counter++])));out=concat(out,prev)}return out.slice(0,length)}
+async function decryptRecord(record,keys){
+ const bytes=new Uint8Array(record),salt=bytes.slice(0,16),serverPublic=bytes.slice(21,21+bytes[20]),ciphertext=bytes.slice(21+bytes[20]);
+ const uaPublic=unb64u(keys.subscription.keys.p256dh),auth=unb64u(keys.subscription.keys.auth);
+ const peer=await webcrypto.subtle.importKey('raw',serverPublic,{name:'ECDH',namedCurve:'P-256'},false,[]);
+ const shared=new Uint8Array(await webcrypto.subtle.deriveBits({name:'ECDH',public:peer},keys.clientPrivateKey,256));
+ const prkKey=await hmac(auth,shared),info=concat(encoder.encode('WebPush: info\\0'),uaPublic,serverPublic);
+ const ikm=await expand(prkKey,info,32),prk=await hmac(salt,ikm);
+ const cek=await expand(prk,encoder.encode('Content-Encoding: aes128gcm\\0'),16);
+ const nonce=await expand(prk,encoder.encode('Content-Encoding: nonce\\0'),12);
+ const aes=await webcrypto.subtle.importKey('raw',cek,{name:'AES-GCM'},false,['decrypt']);
+ const plain=new Uint8Array(await webcrypto.subtle.decrypt({name:'AES-GCM',iv:nonce,tagLength:128},aes,ciphertext));
+ assert.equal(plain.at(-1),2);
+ return JSON.parse(decoder.decode(plain.slice(0,-1)));
 }
 async function createDb(name){
   const mf=new Miniflare({
@@ -85,6 +105,18 @@ test('Web Push validates endpoints, encrypts and sends a deduplicated outbox eve
     assert.equal(sentRequest.options.headers['Content-Encoding'],'aes128gcm');
     assert.ok(sentRequest.options.body instanceof Uint8Array);
     assert.ok(sentRequest.options.body.length>100);
+    const authorization=sentRequest.options.headers.Authorization;
+    const token=authorization.match(/^vapid t=([^,]+), k=/)?.[1];
+    assert.ok(token);
+    const [jwtHeader,jwtClaims,jwtSignature]=token.split('.');
+    const claims=JSON.parse(Buffer.from(jwtClaims,'base64url').toString('utf8'));
+    assert.equal(claims.aud,'https://fcm.googleapis.com');
+    assert.equal(claims.sub,keys.VAPID_SUBJECT);
+    const vapidPublic=await webcrypto.subtle.importKey('raw',unb64u(keys.VAPID_PUBLIC_KEY),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    assert.equal(await webcrypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},vapidPublic,unb64u(jwtSignature),encoder.encode(jwtHeader+'.'+jwtClaims)),true);
+    const decrypted=await decryptRecord(sentRequest.options.body,keys);
+    assert.equal(decrypted.title,'Wallet activity');
+    assert.equal(decrypted.body,'New wallet activity');
     const savedOutbox=await db.prepare("SELECT status,attempts,sent_at FROM pi_web_push_outbox WHERE uid='push-user'").first();
     assert.equal(savedOutbox.status,'sent');
     assert.equal(Number(savedOutbox.attempts),1);
