@@ -123,7 +123,7 @@ The repository currently contains a wallet-focused Beta candidate with:
 - Pi Platform authentication, Owner/Admin/Staff/Member RBAC, member-wallet assignments, Staff teams/assignments, grants/denies and audit records.
 - In-app notification center with per-user ownership, read/read-all and preferences.
 - Additive D1 migrations and read-only D1 preflight documentation.
-- 78 passing JavaScript tests reported by the latest CI baseline, including isolated Miniflare D1 integration scenarios and SQLite migration smoke checks.
+- Automated evidence is commit-specific. Consult the current Beta Wallet and RBAC workflow runs for the exact commit SHA; historical test totals in this traceability document must not be treated as current CI evidence. Miniflare D1 and SQLite migration smoke do not equal live Cloudflare D1 or browser acceptance.
 
 This baseline is **not** proof that every v1.5 requirement is complete. Known outstanding wallet-phase work includes the exhaustive route-by-route authorization matrix, complete end-to-end role scenarios, full browser testing, notification event/delivery/deduplication verification, Admin Configuration completeness, and target Cloudflare D1/Pi Browser acceptance. Check the current completion plan and CI before relying on these statements.
 
