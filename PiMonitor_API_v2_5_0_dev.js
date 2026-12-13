@@ -687,9 +687,55 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (!await centerAdminAllowed(actor,'audit.view')) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
-        const limit=Math.max(1,Math.min(200,Math.floor(Number(url.searchParams.get('limit')||100))));
-        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
-        return json({success:true,logs:rows.results||[]});
+        const params=url.searchParams,filters=[],values=[];
+        const exactFilters=[
+          ['actor_uid','actor_uid',200],['actor_role','actor_role',32],['action','action',120],
+          ['target_type','target_type',80],['target_id','target_id',200],
+          ['scope_type','scope_type',32],['scope_id','scope_id',200],['outcome','outcome',16]
+        ];
+        for(const [key,column,max] of exactFilters){
+          const raw=params.get(key);
+          if(raw===null||raw.trim()==='')continue;
+          const value=raw.trim();
+          if(value.length>max)return error('Bộ lọc '+key+' vượt quá độ dài cho phép.',400);
+          if(key==='outcome'&&!['success','denied','failed'].includes(value))return error('Outcome không hợp lệ.',400);
+          filters.push(column+'=?');values.push(value);
+        }
+        const q=String(params.get('q')||'').trim();
+        if(q){
+          if(q.length>120)return error('Từ khóa tìm kiếm tối đa 120 ký tự.',400);
+          filters.push("(actor_uid LIKE ? OR actor_role LIKE ? OR action LIKE ? OR target_type LIKE ? OR target_id LIKE ? OR scope_type LIKE ? OR scope_id LIKE ? OR reason LIKE ?)");
+          const term='%'+q+'%';values.push(term,term,term,term,term,term,term,term);
+        }
+        const from=params.get('from'),to=params.get('to');
+        const validDate=value=>{
+          if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||'')))return false;
+          const date=new Date(String(value)+'T00:00:00.000Z');
+          return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+        };
+        if(from&&!validDate(from))return error('Ngày bắt đầu phải theo định dạng YYYY-MM-DD.',400);
+        if(to&&!validDate(to))return error('Ngày kết thúc phải theo định dạng YYYY-MM-DD.',400);
+        if(from&&to&&from>to)return error('Khoảng ngày kiểm toán không hợp lệ.',400);
+        if(from){filters.push('created_at>=?');values.push(from+' 00:00:00')}
+        if(to){
+          const nextDay=new Date(Date.parse(to+'T00:00:00.000Z')+86400000).toISOString().slice(0,19).replace('T',' ');
+          filters.push('created_at<?');values.push(nextDay);
+        }
+        const rawBefore=params.get('before_id');
+        let beforeId=null;
+        if(rawBefore!==null){
+          beforeId=Number(rawBefore);
+          if(!Number.isSafeInteger(beforeId)||beforeId<1)return error('before_id không hợp lệ.',400);
+          filters.push('id<?');values.push(beforeId);
+        }
+        const rawLimit=params.get('limit');
+        const limit=rawLimit===null?50:Number(rawLimit);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>200)return error('limit phải từ 1 đến 200.',400);
+        const where=filters.length?' WHERE '+filters.join(' AND '):'';
+        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log'+where+' ORDER BY id DESC LIMIT ?')
+          .bind(...values,limit+1).all();
+        const all=rows.results||[],hasMore=all.length>limit,logs=hasMore?all.slice(0,limit):all;
+        return json({success:true,logs,has_more:hasMore,next_before_id:hasMore?Number(logs[logs.length-1].id):null});
       }
             // Owner transfer is a two-party Pi-authenticated workflow. The old Owner becomes Admin.
             // Pi-authenticated package catalog and non-secret system configuration.
