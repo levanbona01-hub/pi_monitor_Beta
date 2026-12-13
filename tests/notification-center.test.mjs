@@ -137,23 +137,25 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     const preview=previewNotificationTemplate({title_template:'Test title',body_template:'Ví: <b>{{wallet_name}}</b> — {{effects_inserted}}'});
     assert.match(preview.preview,/Ví thử nghiệm/);
     assert.throws(()=>previewNotificationTemplate({body_template:'{{private_key}}'}),/allowlist/);
-    let testBody;
+    let testBody,testRedirect;
     const testSend=await sendTelegramTemplateTest({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},'member-1',1,async(url,options)=>{
-      testBody=JSON.parse(options.body);
+      testBody=JSON.parse(options.body);testRedirect=options.redirect;
       return new Response(JSON.stringify({ok:true,result:{message_id:776}}),{status:200,headers:{'Content-Type':'application/json'}});
     });
     assert.equal(testSend.success,true);
     assert.equal(testBody.chat_id,'123456');
+    assert.equal(testRedirect,'manual');
 
-    let sentBody,sendCalls=0;
+    let sentBody,sendCalls=0,sendRedirect;
     const successFetch=async(url,options)=>{
-      sentBody=JSON.parse(options.body);sendCalls++;
+      sentBody=JSON.parse(options.body);sendCalls++;sendRedirect=options.redirect;
       return new Response(JSON.stringify({ok:true,result:{message_id:777}}),{status:200,headers:{'Content-Type':'application/json'}});
     };
     const sent=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},successFetch,10);
     assert.equal(sent.processed,2);
     assert.equal(sendCalls,1);
     assert.equal(sentBody.chat_id,'123456');
+    assert.equal(sendRedirect,'manual');
     assert.match(sentBody.text,/Ví: <b>&lt;Wallet &amp; One&gt;<\/b>/);
     assert.match(sentBody.text,/Wallet Selected Two/);
     const delivered=await db.prepare("SELECT status,telegram_message_id FROM pi_telegram_outbox WHERE uid='member-1' ORDER BY id LIMIT 1").first();
