@@ -359,6 +359,17 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     filtered=await response.json();
     assert.equal(filtered.logs.length,1);
     assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    response=await api('/api/center/admin/audit?actor_role=owner&target_type=wallet&target_id=2&scope_type=wallet&scope_id=2&outcome=denied');
+    filtered=await response.json();
+    assert.equal(response.status,200);
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    response=await api('/api/center/admin/audit?from=2026-02-30');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?limit=201');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?before_id=0');
+    assert.equal(response.status,400);
     response=await api('/api/center/admin/audit?outcome=invalid');
     assert.equal(response.status,400);
     response=await api('/api/center/admin/audit?from=2026-12-14&to=2026-12-13');
