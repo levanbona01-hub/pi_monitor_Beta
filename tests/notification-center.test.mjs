@@ -246,6 +246,7 @@ test('oversized Telegram template expansion falls back to bounded notification c
       .bind(JSON.stringify({wallet_summary:'<b>'+'x'.repeat(5000)+'</b>'})).run();
 
     assert.equal((await enqueueTelegramForNotification({DB:db},'message-size-source')).queued,1);
+    await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE uid='message-size'").run();
     let sent;
     const result=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async(url,options)=>{
       sent=JSON.parse(options.body);
@@ -406,6 +407,7 @@ test('Telegram outbox rechecks account status at delivery time while allowing su
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
       VALUES('drain-user','wallet.activity','Wallet activity','Wallet changed','info','{}','drain-wallet-event')`).run();
     assert.equal((await enqueueTelegramForNotification({DB:db},'drain-wallet-event')).queued,1);
+    await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE uid='drain-user' AND status='pending'").run();
     await db.prepare("UPDATE pi_auth_members SET status='suspended' WHERE uid='drain-user'").run();
 
     let sends=0;
@@ -422,6 +424,7 @@ test('Telegram outbox rechecks account status at delivery time while allowing su
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
       VALUES('drain-user','security.alert','Security alert','Account access was suspended','critical','{}','drain-security-event')`).run();
     assert.equal((await enqueueTelegramForNotification({DB:db},'drain-security-event')).queued,1);
+    await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE uid='drain-user' AND status='pending'").run();
     const allowed=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=> {
       sends++;
       return new Response(JSON.stringify({ok:true,result:{message_id:902}}),{status:200});
