@@ -6,6 +6,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/notification-center-telegram
 jobs:
   rbac-tests:
     runs-on: ubuntu-latest
