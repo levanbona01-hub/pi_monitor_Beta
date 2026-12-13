@@ -718,7 +718,11 @@ export default {
         if(from&&to&&from>to)return error('Khoảng ngày kiểm toán không hợp lệ.',400);
         if(from){filters.push('created_at>=?');values.push(from+' 00:00:00')}
         if(to){
-          const nextDay=new Date(Date.parse(to+'T00:00:00.000Z')+86400000).toISOString().slice(0,19).replace('T',' ');
+          // The maximum supported ISO date has no representable next calendar day in Date#toISOString.
+          // Use an exclusive lexical boundary after every conventional timestamp on that date.
+          const nextDay=to==='9999-12-31'
+            ? '9999-12-31 24:00:00'
+            : new Date(Date.parse(to+'T00:00:00.000Z')+86400000).toISOString().slice(0,19).replace('T',' ');
           filters.push('created_at<?');values.push(nextDay);
         }
         const rawBefore=params.get('before_id');
