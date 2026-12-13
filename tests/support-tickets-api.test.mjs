@@ -163,9 +163,9 @@ test('Support Ticket create, reply and update commit with their event and audit 
     await db.prepare("CREATE TRIGGER fail_ticket_create_audit BEFORE INSERT ON pi_auth_audit_log WHEN NEW.target_type='support_ticket' AND NEW.action='ticket.create' BEGIN SELECT RAISE(ABORT,'injected create audit failure'); END").run();
     let response=await api('member','/api/center/tickets','POST',{title:'Atomic create',category:'technical',body:'Create rollback check.'},{'Idempotency-Key':'atomic-create-001'});
     assert.equal(response.status,500);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_tickets').then(x=>x.n),0);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').then(x=>x.n),0);
-    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE target_type='support_ticket'").then(x=>x.n),0);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_tickets').first().then(x=>x.n),0);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').first().then(x=>x.n),0);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE target_type='support_ticket'").first().then(x=>x.n),0);
     await db.prepare('DROP TRIGGER fail_ticket_create_audit').run();
 
     response=await api('member','/api/center/tickets','POST',{title:'Atomic create',category:'technical',body:'Create rollback check.'},{'Idempotency-Key':'atomic-create-001'});
@@ -175,10 +175,10 @@ test('Support Ticket create, reply and update commit with their event and audit 
     await db.prepare("CREATE TRIGGER fail_ticket_reply_audit BEFORE INSERT ON pi_auth_audit_log WHEN NEW.action='ticket.reply' BEGIN SELECT RAISE(ABORT,'injected reply audit failure'); END").run();
     response=await api('member','/api/center/tickets/'+ticket.id+'/messages','POST',{body:'Atomic reply check.'},{'Idempotency-Key':'atomic-reply-001'});
     assert.equal(response.status,500);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages WHERE ticket_id=?').bind(ticket.id).then(x=>x.n),1);
-    assert.equal(await db.prepare('SELECT status FROM pi_support_tickets WHERE id=?').bind(ticket.id).then(x=>x.status),'open');
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_events WHERE ticket_id=?').bind(ticket.id).then(x=>x.n),1);
-    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE target_type='support_ticket' AND target_id=?").bind(String(ticket.id)).then(x=>x.n),1);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages WHERE ticket_id=?').bind(ticket.id).first().then(x=>x.n),1);
+    assert.equal(await db.prepare('SELECT status FROM pi_support_tickets WHERE id=?').bind(ticket.id).first().then(x=>x.status),'open');
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_events WHERE ticket_id=?').bind(ticket.id).first().then(x=>x.n),1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE target_type='support_ticket' AND target_id=?").bind(String(ticket.id)).first().then(x=>x.n),1);
     await db.prepare('DROP TRIGGER fail_ticket_reply_audit').run();
 
     response=await api('member','/api/center/tickets/'+ticket.id+'/messages','POST',{body:'Atomic reply check.'},{'Idempotency-Key':'atomic-reply-001'});
@@ -187,13 +187,13 @@ test('Support Ticket create, reply and update commit with their event and audit 
     response=await api('member','/api/center/tickets/'+ticket.id+'/messages','POST',{body:'Atomic reply check.'},{'Idempotency-Key':'atomic-reply-001'});
     assert.equal(response.status,200);
     assert.equal((await response.json()).duplicate,true);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages WHERE ticket_id=?').bind(ticket.id).then(x=>x.n),2);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages WHERE ticket_id=?').bind(ticket.id).first().then(x=>x.n),2);
 
     await db.prepare("CREATE TRIGGER fail_ticket_update_audit BEFORE INSERT ON pi_auth_audit_log WHEN NEW.action='ticket.update' BEGIN SELECT RAISE(ABORT,'injected update audit failure'); END").run();
     response=await api('admin','/api/center/tickets/'+ticket.id,'PATCH',{status:'resolved',priority:'high'});
     assert.equal(response.status,500);
-    assert.equal(await db.prepare('SELECT status FROM pi_support_tickets WHERE id=?').bind(ticket.id).then(x=>x.status),'waiting_staff');
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_events WHERE ticket_id=?').bind(ticket.id).then(x=>x.n),2);
+    assert.equal(await db.prepare('SELECT status FROM pi_support_tickets WHERE id=?').bind(ticket.id).first().then(x=>x.status),'waiting_staff');
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_events WHERE ticket_id=?').bind(ticket.id).first().then(x=>x.n),2);
     await db.prepare('DROP TRIGGER fail_ticket_update_audit').run();
 
     response=await api('admin','/api/center/tickets/'+ticket.id,'PATCH',{status:'resolved',priority:'high'});
@@ -215,15 +215,15 @@ test('Support Ticket active-ticket cap is race-safe and create idempotency survi
     const same=await Promise.all([create('same-key-001'),create('same-key-001')]);
     const samePayload=await Promise.all(same.map(async r=>({status:r.status,payload:await r.json()})));
     assert.deepEqual(samePayload.map(x=>x.status).sort(),[200,201]);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_tickets').then(x=>x.n),1);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').then(x=>x.n),1);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_tickets').first().then(x=>x.n),1);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').first().then(x=>x.n),1);
     const remaining=await Promise.all(['race-002','race-003','race-004','race-005','race-006'].map(create));
     const statuses=remaining.map(r=>r.status).sort((a,b)=>a-b);
     assert.deepEqual(statuses,[201,201,201,201,429]);
-    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_support_tickets WHERE status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')").then(x=>x.n),5);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').then(x=>x.n),5);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_events').then(x=>x.n),5);
-    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE target_type='support_ticket' AND action='ticket.create'").then(x=>x.n),5);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_support_tickets WHERE status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')").first().then(x=>x.n),5);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').first().then(x=>x.n),5);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_events').first().then(x=>x.n),5);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE target_type='support_ticket' AND action='ticket.create'").first().then(x=>x.n),5);
   }finally{await mf.dispose()}
 });
 
