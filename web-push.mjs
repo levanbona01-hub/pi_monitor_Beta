@@ -144,11 +144,14 @@ export async function saveWebPushSubscription(env,uid,input,userAgent='') {
 export async function removeWebPushSubscription(env,uid,endpoint='') {
   const target=String(endpoint||'').trim();
   if(!target)return {error:'Cần endpoint của thiết bị hiện tại để ngắt liên kết an toàn.',status:400};
-  if(target){
-    if(!isAllowedPushEndpoint(target))return {error:'Push endpoint không hợp lệ.',status:400};
-    await env.DB.prepare('DELETE FROM pi_web_push_subscriptions WHERE uid=? AND endpoint=?').bind(uid,target).run();
-  }else{
-    await env.DB.prepare('DELETE FROM pi_web_push_subscriptions WHERE uid=?').bind(uid).run();
+  if(!isAllowedPushEndpoint(target))return {error:'Push endpoint không hợp lệ.',status:400};
+  const existing=await env.DB.prepare('SELECT id FROM pi_web_push_subscriptions WHERE uid=? AND endpoint=?').bind(uid,target).first();
+  if(existing){
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE pi_web_push_outbox SET status='dead',locked_until=NULL,last_error='Subscription removed by member'
+        WHERE uid=? AND subscription_id=? AND status IN ('pending','retry','sending')`).bind(uid,existing.id),
+      env.DB.prepare('DELETE FROM pi_web_push_subscriptions WHERE uid=? AND id=?').bind(uid,existing.id)
+    ]);
   }
   const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_web_push_subscriptions WHERE uid=?').bind(uid).first();
   await env.DB.prepare('INSERT INTO pi_member_push_settings(uid,enabled,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP')
