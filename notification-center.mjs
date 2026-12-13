@@ -329,11 +329,12 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
 }
 
 export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
-  const token=String(env.TELEGRAM_BOT_TOKEN||'');
-  if(!token)return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured'};
-  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
-  if(!isEnabled(setting?.setting_value))return {processed:0,skipped:'Telegram delivery is disabled'};
+  // Daily digests are channel-independent: create in-app/Push reports even when Telegram is OFF.
   const daily=await createDailyDigests(env);
+  const token=String(env.TELEGRAM_BOT_TOKEN||'');
+  if(!token)return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured',daily_digests_created:daily.created};
+  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
+  if(!isEnabled(setting?.setting_value))return {processed:0,skipped:'Telegram delivery is disabled',daily_digests_created:daily.created};
   await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Expired after 48 hours; suppressed to prevent recovery burst'
     WHERE status IN ('pending','retry','sending') AND created_at<datetime('now','-48 hours')`).run();
   const rows=await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,
