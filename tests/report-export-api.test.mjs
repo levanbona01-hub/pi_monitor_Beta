@@ -78,8 +78,9 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
     response=await api('member-r','/api/center/reports/wallet-history.csv'+query);
     assert.equal(response.status,200);
     assert.match(response.headers.get('content-type'),/text\/csv/);
-    const csv=await response.text();
-    assert.ok(csv.startsWith('\uFEFF'));
+    const csvBytes=new Uint8Array(await response.arrayBuffer());
+    assert.deepEqual([...csvBytes.slice(0,3)],[0xef,0xbb,0xbf]);
+    const csv=new TextDecoder('utf-8',{ignoreBOM:true}).decode(csvBytes);
     assert.match(csv,/'=HYPERLINK/);
     assert.match(csv,/"2026-12-13 09:00:00"/);
     assert.match(csv,/"hello, ""world"""/);
