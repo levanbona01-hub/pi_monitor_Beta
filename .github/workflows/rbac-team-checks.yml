@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/staff-team-rbac-ui-v1
+      - feature/audit-log-search-filter
   pull_request:
     branches:
       - main
