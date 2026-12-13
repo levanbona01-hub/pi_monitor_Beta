@@ -25,6 +25,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/notification-center-telegram
 jobs:
   wallet-beta:
     runs-on: ubuntu-latest
