@@ -642,17 +642,19 @@ export default {
       }
       async function centerAdminReportPermissionAllowed(actor,permission,walletId) {
         if(actor.role!=='admin')return false;
-        const grant=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
-          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
-            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
-            AND g.scope_type='global' AND g.scope_id='*'
-            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d
-              WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
-                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
-                AND ((d.scope_type='global' AND d.scope_id='*')
-                  OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1`)
-          .bind(actor.uid,permission,walletId).first();
-        return !!grant;
+        const deny=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
+          WHERE uid=? AND permission_code=? AND effect='deny'
+            AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND ((scope_type='global' AND scope_id='*')
+              OR (scope_type='wallet' AND scope_id=?)) LIMIT 1`)
+          .bind(actor.uid,permission,String(walletId)).first();
+        if(deny)return false;
+        const allow=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
+          WHERE uid=? AND permission_code=? AND effect='allow'
+            AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND scope_type='global' AND scope_id='*' LIMIT 1`)
+          .bind(actor.uid,permission).first();
+        return !!allow;
       }
       async function centerReportPermissionAllowed(actor,permission,walletId) {
         if(actor.role==='owner')return true;
