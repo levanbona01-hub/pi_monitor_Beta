@@ -13,6 +13,23 @@ function escapeHtml(value) {
 function cleanText(value, max=500) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
 }
+
+export async function createSecurityAlert(env, uid, input={}) {
+  const target=cleanText(uid,200);
+  const sourceKey=cleanText(input.sourceKey,200);
+  const title=cleanText(input.title||'Cảnh báo bảo mật',120);
+  const body=cleanText(input.body,1000);
+  const severity=['info','success','warning','critical'].includes(input.severity)?input.severity:'warning';
+  if(!target||!sourceKey||!body)return {created:false,error:'Security notification payload is incomplete.'};
+  const data=input.data&&typeof input.data==='object'&&!Array.isArray(input.data)?input.data:{};
+  const result=await env.DB.prepare(`INSERT OR IGNORE INTO pi_member_notifications
+    (uid,notification_type,title,body,severity,data_json,source_key)
+    VALUES(?,'security.alert',?,?,?,?,?)`)
+    .bind(target,title,body,severity,JSON.stringify(data),sourceKey).run();
+  const created=Number(result.meta?.changes||0)===1;
+  if(created) await enqueueTelegramForNotification(env,sourceKey);
+  return {created,notification_id:created?Number(result.meta?.last_row_id||0):null};
+}
 function validateTemplate(value) {
   const body = String(value ?? '');
   if (!body.trim() || body.length > 3000) throw new Error('Nội dung mẫu phải có 1–3.000 ký tự.');
