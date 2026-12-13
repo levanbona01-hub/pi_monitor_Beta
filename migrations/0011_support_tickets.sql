@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS pi_support_ticket_messages (
   author_role TEXT NOT NULL CHECK(author_role IN ('owner','admin','staff','member','system')),
   message_type TEXT NOT NULL DEFAULT 'reply' CHECK(message_type IN ('reply','internal_note','system')),
   body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 5000),
+  idempotency_key TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(ticket_id) REFERENCES pi_support_tickets(id) ON DELETE CASCADE,
   FOREIGN KEY(author_uid) REFERENCES pi_auth_members(uid) ON DELETE SET NULL
