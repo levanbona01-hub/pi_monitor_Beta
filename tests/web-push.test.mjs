@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import {
   getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
-  enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint
+  enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint,validatePushSubscription
 } from '../web-push.mjs';
 import { processTelegramOutbox } from '../notification-center.mjs';
 
@@ -84,6 +84,7 @@ test('Web Push validates endpoints, encrypts and sends a deduplicated outbox eve
     assert.equal(isAllowedPushEndpoint(keys.subscription.endpoint),true);
     assert.equal(isAllowedPushEndpoint('https://evil.example.test/push'),false);
     assert.equal(isAllowedPushEndpoint('http://fcm.googleapis.com/push'),false);
+    assert.throws(()=>validatePushSubscription({endpoint:keys.subscription.endpoint,keys:{p256dh:'A'.repeat(129),auth:'A'.repeat(22)}}),/kích thước/);
     const saved=await saveWebPushSubscription(env,'push-user',keys.subscription,'Pi Browser test');
     assert.equal(saved.success,true);
     assert.equal(saved.enabled,true);
