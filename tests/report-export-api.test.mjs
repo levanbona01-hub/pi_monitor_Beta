@@ -67,6 +67,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
     let response=await api('admin-denied','/api/center/reports/export-options');
     assert.equal(response.status,403);
 
+    const query='?from=2026-12-13&to=2026-12-13&timezone=Asia%2FHo_Chi_Minh';
     response=await api('admin-wallet-denied','/api/center/reports/export-options');
     assert.equal(response.status,200);
     const deniedOptions=await response.json();
@@ -85,7 +86,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
       assert.equal(options.timezone,'Asia/Ho_Chi_Minh');
     }
 
-    const query='?from=2026-12-13&to=2026-12-13&timezone=Asia%2FHo_Chi_Minh';
+
     response=await api('member-r','/api/center/reports/wallet-history.csv'+query+'&wallet_id=2');
     assert.equal(response.status,403);
     response=await api('member-r','/api/center/reports/wallet-history.csv'+query);
