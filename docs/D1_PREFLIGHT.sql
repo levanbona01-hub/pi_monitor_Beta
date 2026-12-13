@@ -259,3 +259,33 @@ UNION ALL SELECT 'idx_pi_web_push_outbox_due',
 UNION ALL SELECT 'push_enabled setting',
   CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='push_enabled') THEN 'PRESENT' ELSE 'MISSING' END
 ORDER BY object_name;
+
+
+-- QUERY 10: Verify Support Ticket tables, indexes and append-only guards after migration 0011.
+SELECT 'pi_support_tickets' AS object_name,
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_tickets') THEN 'PRESENT' ELSE 'MISSING' END AS result
+UNION ALL SELECT 'pi_support_ticket_messages',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_ticket_messages') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_support_ticket_events',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_ticket_events') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_support_tickets_requester_updated',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_requester_updated') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_support_tickets_status_updated',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_status_updated') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_support_tickets_assignee_status',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_assignee_status') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_support_tickets_team_status',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_team_status') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_support_ticket_messages_ticket_created',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_messages_ticket_created') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_support_ticket_events_ticket_created',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_events_ticket_created') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'trg_pi_support_ticket_messages_no_update',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_messages_no_update') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'trg_pi_support_ticket_messages_no_delete',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_messages_no_delete') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'trg_pi_support_ticket_events_no_update',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_events_no_update') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'trg_pi_support_ticket_events_no_delete',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_events_no_delete') THEN 'PRESENT' ELSE 'MISSING' END
+ORDER BY object_name;
