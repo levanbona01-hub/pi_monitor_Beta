@@ -317,7 +317,7 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
     FROM pi_member_notifications n
     INNER JOIN pi_telegram_links l ON l.uid=n.uid
     INNER JOIN pi_member_notification_preferences p ON p.uid=n.uid AND p.channel='telegram' AND p.enabled=1
-    INNER JOIN pi_auth_members m ON m.uid=n.uid AND m.status='active'
+    INNER JOIN pi_auth_members m ON m.uid=n.uid AND (m.status='active' OR n.notification_type='security.alert')
     INNER JOIN pi_notification_templates t ON t.template_key=n.notification_type AND t.channel='telegram' AND t.is_active=1
     LEFT JOIN pi_member_notification_settings s ON s.uid=n.uid
     LEFT JOIN pi_member_notification_event_preferences ep ON ep.uid=n.uid AND ep.event_type=n.notification_type
