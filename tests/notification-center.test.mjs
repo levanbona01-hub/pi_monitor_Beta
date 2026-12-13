@@ -294,6 +294,17 @@ test('security alerts are private, deduplicated and eligible for opted-in Telegr
     assert.equal(Number(queued.n),1);
     const template=await db.prepare("SELECT body_template FROM pi_notification_templates WHERE template_key='security.alert' AND channel='telegram' AND is_active=1").first();
     assert.equal(template.body_template,'{{notification_body}}');
+    await db.prepare("UPDATE pi_auth_members SET status='suspended' WHERE uid='member-security'").run();
+    const suspendedAlert=await createSecurityAlert({DB:db},'member-security',{
+      sourceKey:'security.member.suspend:member-security:test-event',
+      title:'Tài khoản đã bị tạm ngưng',
+      body:'Quyền truy cập tài khoản đã bị tạm ngưng.',
+      severity:'critical',
+      data:{event:'member.update',status:'suspended'}
+    });
+    assert.equal(suspendedAlert.created,true);
+    const suspendedOutbox=await db.prepare("SELECT COUNT(*) AS n FROM pi_telegram_outbox WHERE uid='member-security' AND notification_id=?").bind(suspendedAlert.notification_id).first();
+    assert.equal(Number(suspendedOutbox.n),1);
   } finally { await mf.dispose(); }
 });
 
