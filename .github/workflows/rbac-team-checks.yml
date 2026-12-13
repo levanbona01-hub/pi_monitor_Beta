@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - feature/staff-team-rbac-ui-v1
-      - feature/notification-center-push-delivery
   pull_request:
     branches:
       - main
