@@ -39,7 +39,7 @@ test('CSV quotes fields, neutralizes spreadsheet formulas and formats local time
   assert.match(csv,/'=cmd\|x/);
   assert.match(csv,/"hello, ""world"""/);
   assert.match(csv,/"2026-12-14 00:00:00"/);
-  assert.match(csv,/, -1\.25,/);
+  assert.match(csv,/,\"payment\",-1\.25,/);
   assert.equal(formatReportLocalTime('2026-12-13T17:00:00.000Z','Asia/Ho_Chi_Minh'),'2026-12-14 00:00:00');
 });
 
