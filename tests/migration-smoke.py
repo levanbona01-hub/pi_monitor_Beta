@@ -43,8 +43,6 @@ def preflight_queries(db):
     assert len(queries) == 9, f"Expected 9 read-only D1 preflight queries, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
-    for number, query in enumerate(queries, start=1):
-        assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
 
 def assert_no_missing(rows, label):
