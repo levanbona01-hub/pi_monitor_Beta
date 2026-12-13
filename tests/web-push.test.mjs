@@ -21,7 +21,8 @@ const migrations=[
   'migrations/0007_telegram_delivery.sql',
   'migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql',
-  'migrations/0010_web_push_delivery.sql'
+  'migrations/0010_web_push_delivery.sql',
+  'migrations/0011_support_tickets.sql'
 ];
 const b64u=value=>Buffer.from(value).toString('base64url');
 async function makeKeys(){
