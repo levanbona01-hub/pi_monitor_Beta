@@ -100,6 +100,8 @@ async function sendWebPush(env,subscription,payload,fetcher=fetch) {
   const authorization=await createVapidAuthorization(subscription.endpoint,env);
   return fetcher(subscription.endpoint,{
     method:'POST',
+    // Never follow a provider redirect: it could forward the authenticated Push request off the allowlisted origin.
+    redirect:'manual',
     headers:{
       Authorization:authorization,
       'Content-Encoding':'aes128gcm',
