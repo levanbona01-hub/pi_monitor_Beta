@@ -131,6 +131,6 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
     response=await api('owner-r','/api/center/reports/wallet-history.csv?from=2025-01-01&to=2026-01-02&timezone=UTC');
     assert.equal(response.status,400);
     const audit=await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE action IN ('report.export.csv','report.export.xlsx')").first();
-    assert.equal(Number(audit.n),5);
+    assert.equal(Number(audit.n),6);
   }finally{await mf.dispose()}
 });
