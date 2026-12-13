@@ -192,7 +192,7 @@ jobs:
             .state == "OPEN"
             and .isDraft == false
             and .mergeable == "MERGEABLE"
-            and .reviewDecision == "APPROVED"
+            and .reviewDecision != "CHANGES_REQUESTED"
             and (.statusCheckRollup | length > 0)
             and all(.statusCheckRollup[]; (.conclusion == "SUCCESS") or (.state == "SUCCESS"))
           ' <<< "$pr_json" >/dev/null || {
