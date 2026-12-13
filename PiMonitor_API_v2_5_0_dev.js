@@ -3,6 +3,19 @@
  * Bindings required: DB (D1 database pi-monitoring-db), ADMIN_KEY (Secret)
  * Existing wallet/history data is preserved. A small additive table stores history-enrichment progress.
  */
+import {
+  createTelegramLinkCode, getTelegramLinkStatus, unlinkTelegram,
+  getNotificationSettings, saveNotificationSettings, getDailyReportSnapshots,
+  handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
+  listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
+  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert, createSystemAnnouncement
+} from './notification-center.mjs';
+import {
+  getWebPushConfig, getWebPushStatus, saveWebPushSubscription, removeWebPushSubscription,
+  enqueuePushForNotification, processWebPushOutbox
+} from './web-push.mjs';
+import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
+
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
 const PAGE_SIZE = 200;
@@ -25,6 +38,7 @@ export default {
     const method = request.method.toUpperCase();
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
     try {
+      if (url.pathname === '/api/telegram/webhook' && method === 'POST') return handleTelegramWebhook(request,env);
       if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Nexus Monitor API', version: '2.5.0', message: 'Worker is running. Use /api/health.' });
       if (url.pathname === '/api/health' && method === 'GET') {
         const r = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
@@ -70,8 +84,20 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const limit = Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit')||30))));
         const rows = await env.DB.prepare(`SELECT id,notification_type,title,body,severity,data_json,created_at,read_at
-          FROM pi_member_notifications WHERE uid=? ORDER BY created_at DESC,id DESC LIMIT ?`).bind(actor.uid,limit).all();
-        const counts = await env.DB.prepare('SELECT COUNT(*) AS total,SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread FROM pi_member_notifications WHERE uid=?').bind(actor.uid).first();
+          FROM pi_member_notifications n WHERE uid=? AND NOT EXISTS (
+            SELECT 1 FROM pi_member_notification_preferences p WHERE p.uid=n.uid AND p.channel='in_app' AND p.enabled=0
+          ) AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=n.uid AND ep.event_type=n.notification_type),1)=1
+          AND (n.notification_type='wallet.digest' OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+            OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
+              AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
+          ORDER BY created_at DESC,id DESC LIMIT ?`).bind(actor.uid,limit).all();
+        const counts = await env.DB.prepare(`SELECT COUNT(*) AS total,SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread
+          FROM pi_member_notifications n WHERE uid=? AND NOT EXISTS (
+            SELECT 1 FROM pi_member_notification_preferences p WHERE p.uid=n.uid AND p.channel='in_app' AND p.enabled=0
+          ) AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=n.uid AND ep.event_type=n.notification_type),1)=1
+          AND (n.notification_type='wallet.digest' OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+            OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
+              AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))`).bind(actor.uid).first();
         return json({success:true,notifications:rows.results||[],total:Number(counts?.total||0),unread:Number(counts?.unread||0)});
       }
       const notificationReadMatch = url.pathname.match(/^\/api\/center\/notifications\/(\d+)\/read$/);
@@ -97,13 +123,224 @@ export default {
         if (method === 'PATCH') {
           const body=await readJson(request);
           for (const channel of ['in_app','telegram']) if (body[channel] !== undefined) {
+            if (typeof body[channel] !== 'boolean') return error('Tùy chọn thông báo phải là true hoặc false.',400);
             await env.DB.prepare(`INSERT INTO pi_member_notification_preferences(uid,channel,enabled,updated_at)
               VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid,channel) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
               .bind(actor.uid,channel,body[channel]?1:0).run();
           }
+          if (body.event_preferences !== undefined) {
+            if (!body.event_preferences || typeof body.event_preferences !== 'object' || Array.isArray(body.event_preferences)) return error('Danh sách loại sự kiện không hợp lệ.',400);
+            const allowedEvents=['wallet.activity','wallet.digest','security.alert','system.announcement'];
+            for (const [eventType,enabled] of Object.entries(body.event_preferences)) {
+              if (!allowedEvents.includes(eventType) || typeof enabled !== 'boolean') return error('Loại sự kiện hoặc trạng thái không hợp lệ.',400);
+              await env.DB.prepare(`INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled,updated_at)
+                VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid,event_type) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
+                .bind(actor.uid,eventType,enabled?1:0).run();
+            }
+          }
+          if (body.wallet_scope !== undefined || body.wallet_ids !== undefined) {
+            const scope=body.wallet_scope===undefined?'selected':String(body.wallet_scope);
+            if (!['all','selected'].includes(scope)) return error('Phạm vi Wallet thông báo không hợp lệ.',400);
+            let ids=body.wallet_ids;
+            if (ids!==undefined && (!Array.isArray(ids)||ids.length>200)) return error('Danh sách Wallet không hợp lệ.',400);
+            if (ids!==undefined) {
+              ids=[...new Set(ids.map(Number))];
+              if (ids.some(id=>!Number.isSafeInteger(id)||id<=0)) return error('Wallet ID không hợp lệ.',400);
+              for (const id of ids) if (!await centerWalletViewAllowed(actor,id)) return error('Bạn không có quyền chọn một Wallet trong danh sách.',403);
+            }
+            await env.DB.prepare(`INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope,updated_at)
+              VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET wallet_scope=excluded.wallet_scope,updated_at=CURRENT_TIMESTAMP`)
+              .bind(actor.uid,scope).run();
+            if (scope==='all') await env.DB.prepare('DELETE FROM pi_member_notification_wallets WHERE uid=?').bind(actor.uid).run();
+            else if (ids!==undefined) {
+              await env.DB.prepare('DELETE FROM pi_member_notification_wallets WHERE uid=?').bind(actor.uid).run();
+              for (const id of ids) await env.DB.prepare(`INSERT INTO pi_member_notification_wallets(uid,wallet_id,enabled,updated_at)
+                VALUES(?,?,1,CURRENT_TIMESTAMP)`).bind(actor.uid,id).run();
+            }
+          }
         }
-        const prefs=await env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all();
-        return json({success:true,preferences:prefs.results||[]});
+        const [prefs,events,scope,selected,allWallets]=await Promise.all([
+          env.DB.prepare('SELECT channel,enabled,updated_at FROM pi_member_notification_preferences WHERE uid=?').bind(actor.uid).all(),
+          env.DB.prepare('SELECT event_type,enabled,updated_at FROM pi_member_notification_event_preferences WHERE uid=?').bind(actor.uid).all(),
+          env.DB.prepare('SELECT wallet_scope FROM pi_member_notification_wallet_scope WHERE uid=?').bind(actor.uid).first(),
+          env.DB.prepare('SELECT wallet_id FROM pi_member_notification_wallets WHERE uid=? AND enabled=1 ORDER BY wallet_id').bind(actor.uid).all(),
+          env.DB.prepare('SELECT id,wallet_name FROM wallets ORDER BY wallet_name,id').all()
+        ]);
+        const visibleWallets=[];
+        for (const wallet of allWallets.results||[]) if (await centerWalletViewAllowed(actor,wallet.id)) visibleWallets.push(wallet);
+        return json({success:true,preferences:prefs.results||[],event_preferences:events.results||[],
+          wallet_scope:scope?.wallet_scope||'all',wallet_ids:(selected.results||[]).map(x=>Number(x.wallet_id)),wallets:visibleWallets});
+      }
+      if (url.pathname === '/api/center/push/config' && method==='GET') {
+        return json({success:true,...await getWebPushConfig(env)});
+      }
+      if (url.pathname.startsWith('/api/center/push/')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (url.pathname === '/api/center/push/status' && method==='GET') {
+          return json({success:true,...await getWebPushStatus(env,actor.uid)});
+        }
+        if (url.pathname === '/api/center/push/subscription' && method==='POST') {
+          const body=await readJson(request);
+          const result=await saveWebPushSubscription(env,actor.uid,body,request.headers.get('User-Agent')||'');
+          if (result.error) return error(result.error,result.status||400);
+          return json(result,201);
+        }
+        if (url.pathname === '/api/center/push/subscription' && method==='DELETE') {
+          let body={};try{body=await readJson(request)}catch{}
+          const result=await removeWebPushSubscription(env,actor.uid,body.endpoint||'');
+          if (result.error) return error(result.error,result.status||400);
+          return json(result);
+        }
+      }
+      if (url.pathname === '/api/center/reports/export-options' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const allowed=await getReportExportableWallets(actor);
+        if (!allowed.length) return error('Bạn chưa được cấp đồng thời quyền reports.view, reports.export và wallets.view cho Wallet nào.',403);
+        const settings=await getNotificationSettings(env,actor.uid);
+        const timezone=validReportTimeZone(settings.timezone)?settings.timezone:'Asia/Ho_Chi_Minh';
+        return json({success:true,wallets:allowed.map(w=>({id:w.id,wallet_name:w.wallet_name})),
+          ...defaultReportDateRange(timezone),max_days:366,max_rows:10000});
+      }
+      if ((url.pathname === '/api/center/reports/wallet-history.csv' || url.pathname === '/api/center/reports/wallet-history.xlsx') && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const report=await getWalletHistoryExportData(actor,url);
+        if(report.error)return error(report.error,report.status||400);
+        const isXlsx=url.pathname.endsWith('.xlsx');
+        const action=isXlsx?'report.export.xlsx':'report.export.csv';
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+          VALUES(?,?,?,'wallet_report',?,'success',?)`)
+          .bind(actor.uid,actor.role,action,report.requestedWallet||'all',JSON.stringify({
+            wallet_ids:report.ids,from:report.from,to:report.to,timezone:report.timezone,row_count:report.rows.length
+          })).run();
+        if(isXlsx){
+          const xlsx=buildWalletHistoryXlsx(report.rows,report.timezone);
+          return new Response(xlsx,{status:200,headers:{
+            ...cors(),'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition':'attachment; filename="pi-monitor-wallet-report-'+report.from+'-'+report.to+'.xlsx"',
+            'Cache-Control':'no-store'
+          }});
+        }
+        const csv=buildWalletHistoryCsv(report.rows,report.timezone);
+        return new Response(csv,{status:200,headers:{
+          ...cors(),'Content-Type':'text/csv; charset=utf-8',
+          'Content-Disposition':'attachment; filename="pi-monitor-wallet-report-'+report.from+'-'+report.to+'.csv"',
+          'Cache-Control':'no-store'
+        }});
+      }
+      if (url.pathname === '/api/center/reports/daily' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        return json({success:true,reports:await getDailyReportSnapshots(env,actor.uid,url.searchParams.get('limit')||30)});
+      }
+      if (url.pathname === '/api/center/notification-settings' && (method === 'GET' || method === 'PATCH')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (method==='GET') return json({success:true,...await getNotificationSettings(env,actor.uid)});
+        const body=await readJson(request);
+        const result=await saveNotificationSettings(env,actor.uid,body);
+        if (result.error) return error(result.error,result.status||400);
+        return json(result);
+      }
+      if (url.pathname === '/api/center/telegram/link-code' && method === 'POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) return error('Telegram Bot chưa được cấu hình đầy đủ ở phía máy chủ.',503);
+        const result=await createTelegramLinkCode(env,actor.uid);
+        if (result.error) return error(result.error,result.status||400);
+        return json({success:true,code:result.code,expires_at:result.expires_at,
+          bot_username:String(env.TELEGRAM_BOT_USERNAME||'').replace(/^@/,'').slice(0,64),
+          instructions:'Mở Telegram Bot của Pi Monitor và gửi /start cùng mã liên kết này. Mã chỉ dùng một lần và hết hạn sau 10 phút.'},201);
+      }
+      if (url.pathname === '/api/center/telegram/link-status' && method === 'GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        return json({success:true,...await getTelegramLinkStatus(env,actor.uid)});
+      }
+      if (url.pathname === '/api/center/telegram/link' && method === 'DELETE') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        return json(await unlinkTelegram(env,actor.uid));
+      }
+      if (url.pathname === '/api/center/admin/notification-templates/preview' && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền xem trước mẫu thông báo.',403);
+        try { return json({success:true,...previewNotificationTemplate(await readJson(request))}); }
+        catch(e) { return error(e.message||'Mẫu thông báo không hợp lệ.',400); }
+      }
+      const notificationTemplateTest=url.pathname.match(/^\/api\/center\/admin\/notification-templates\/(\d+)\/test$/);
+      if (notificationTemplateTest && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền gửi thử mẫu thông báo.',403);
+        const result=await sendTelegramTemplateTest(env,actor.uid,Number(notificationTemplateTest[1]));
+        if (result.error) return error(result.error,result.status||400);
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason)
+          VALUES(?,?,?,'notification_template',?,'success','Sent test message to the actor linked Telegram Chat ID')`)
+          .bind(actor.uid,actor.role,'notification.template.test',String(notificationTemplateTest[1])).run();
+        return json(result);
+      }
+      if (url.pathname === '/api/center/admin/notification-templates' && (method === 'GET' || method === 'POST')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền quản lý mẫu thông báo.',403);
+        if (method === 'GET') return json({success:true,templates:await listNotificationTemplates(env)});
+        const body=await readJson(request);
+        try {
+          const result=await saveNotificationTemplate(env,actor,body);
+          if (result.error) return error(result.error,result.status||400);
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason)
+            VALUES(?,?,?,'notification_template',?,'success',?)`).bind(actor.uid,actor.role,'notification.template.create',String(result.template_id),'Created template version '+result.version).run();
+          return json({success:true,...result,message:'Đã lưu phiên bản mẫu mới.'},201);
+        } catch(e) { return error(e.message||'Mẫu thông báo không hợp lệ.',400); }
+      }
+      const notificationTemplateActivate=url.pathname.match(/^\/api\/center\/admin\/notification-templates\/(\d+)\/activate$/);
+      if (notificationTemplateActivate && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền quản lý mẫu thông báo.',403);
+        const result=await activateNotificationTemplate(env,Number(notificationTemplateActivate[1]));
+        if (result.error) return error(result.error,result.status||400);
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason)
+          VALUES(?,?,?,'notification_template',?,'success','Activated template version')`).bind(actor.uid,actor.role,'notification.template.activate',String(result.template_id)).run();
+        return json(result);
+      }
+      if (url.pathname === '/api/center/admin/notification-deliveries' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.view')) return error('Bạn không có quyền xem lịch sử gửi thông báo.',403);
+        const report=await notificationDeliveryReport(env,url.searchParams.get('limit')||100);
+        return json({success:true,...report});
+      }
+      if (url.pathname === '/api/center/admin/notifications/announcements' && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền phát hành thông báo hệ thống.',403);
+        const body=await readJson(request);
+        const result=await createSystemAnnouncement(env,actor,body);
+        if (result.error) return error(result.error,result.status||400);
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason,after_json)
+          VALUES(?,?,?,'system_announcement',?,'success','Published system announcement',?)`)
+          .bind(actor.uid,actor.role,'notification.announcement.publish',result.announcement_id,
+            JSON.stringify({recipients:result.recipients})).run();
+        return json({success:true,...result,message:'Đã phát hành thông báo hệ thống.'},201);
       }
       const centerWalletSyncMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync$/);
       if (centerWalletSyncMatch && method === 'POST') {
@@ -385,6 +622,87 @@ export default {
             ) LIMIT 1`).bind(permission,uid,walletId,permission).first();
         return !!row;
       }
+      async function memberScopedPermissionAllowed(actor,permission,walletId) {
+        const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
+        if(!link)return false;
+        const grant=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
+            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            AND ((g.scope_type='global' AND g.scope_id='*')
+              OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT))
+              OR (g.scope_type='member' AND g.scope_id=?))
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d
+              WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
+                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*')
+                  OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT))
+                  OR (d.scope_type='member' AND d.scope_id=?))) LIMIT 1`)
+          .bind(actor.uid,permission,walletId,actor.uid,walletId,actor.uid).first();
+        return !!grant;
+      }
+      async function centerAdminReportPermissionAllowed(actor,permission,walletId) {
+        if(actor.role!=='admin')return false;
+        const deny=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
+          WHERE uid=? AND permission_code=? AND effect='deny'
+            AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND ((scope_type='global' AND scope_id='*')
+              OR (scope_type='wallet' AND scope_id=?)) LIMIT 1`)
+          .bind(actor.uid,permission,String(walletId)).first();
+        if(deny)return false;
+        const allow=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
+          WHERE uid=? AND permission_code=? AND effect='allow'
+            AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND scope_type='global' AND scope_id='*' LIMIT 1`)
+          .bind(actor.uid,permission).first();
+        return !!allow;
+      }
+      async function centerReportPermissionAllowed(actor,permission,walletId) {
+        if(actor.role==='owner')return true;
+        if(actor.role==='admin')return await centerAdminReportPermissionAllowed(actor,permission,walletId)&&await centerWalletViewAllowed(actor,walletId);
+        if(actor.role==='staff'){
+          const scoped=await staffDirectWalletAllowed(actor.uid,permission,walletId)||await staffTeamWalletAllowed(actor.uid,permission,walletId);
+          return scoped&&await centerWalletViewAllowed(actor,walletId);
+        }
+        if(actor.role==='member')return await memberScopedPermissionAllowed(actor,permission,walletId);
+        return false;
+      }
+      async function getWalletHistoryExportData(actor,url) {
+        const timezone=url.searchParams.get('timezone')||'Asia/Ho_Chi_Minh';
+        const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
+        let range;
+        try{range=reportDateRangeToUtc(from,to,timezone)}catch(e){return {error:e.message,status:400}}
+        const allowed=await getReportExportableWallets(actor);
+        if(!allowed.length)return {error:'Bạn chưa được cấp quyền xuất báo cáo Wallet.',status:403};
+        const requestedWallet=url.searchParams.get('wallet_id')||'';
+        let selected=allowed;
+        if(requestedWallet){
+          if(!/^\d+$/.test(requestedWallet)||!Number.isSafeInteger(Number(requestedWallet)))return {error:'Wallet ID không hợp lệ.',status:400};
+          selected=allowed.filter(w=>Number(w.id)===Number(requestedWallet));
+          if(!selected.length)return {error:'Bạn không có quyền xuất dữ liệu Wallet này.',status:403};
+        }
+        if(selected.length>500)return {error:'Phạm vi có hơn 500 Wallet; hãy chọn một Wallet hoặc thu hẹp phạm vi được cấp quyền.',status:413};
+        const ids=selected.map(w=>Number(w.id)),placeholders=ids.map(()=>'?').join(',');
+        const result=await env.DB.prepare(`SELECT h.wallet_id,w.wallet_name,w.address AS wallet_address,
+          h.time_vn,h.time_utc,h.change_type,h.effect_type,h.asset_amount,h.asset_type,h.asset_code,h.asset_issuer,
+          h.fee_stroops,h.from_address,h.to_address,h.source_account,h.ledger,h.memo_type,h.memo,h.tx_hash,h.effect_id
+          FROM wallet_history h INNER JOIN wallets w ON w.id=h.wallet_id
+          WHERE h.wallet_id IN (${placeholders}) AND h.time_utc>=? AND h.time_utc<?
+          ORDER BY h.time_utc ASC,h.id ASC LIMIT 10001`).bind(...ids,range.fromUtc,range.toUtc).all();
+        const rows=result.results||[];
+        if(rows.length>10000)return {error:'Báo cáo vượt quá 10.000 dòng. Hãy chọn khoảng thời gian ngắn hơn hoặc một Wallet.',status:413};
+        return {rows,ids,requestedWallet,from,to,timezone};
+      }
+      async function getReportExportableWallets(actor) {
+        const all=await env.DB.prepare('SELECT id,wallet_name,address,enabled FROM wallets ORDER BY id').all();
+        const allowed=[];
+        for(const wallet of all.results||[]){
+          const view=await centerReportPermissionAllowed(actor,'reports.view',wallet.id);
+          if(!view)continue;
+          const exportAllowed=await centerReportPermissionAllowed(actor,'reports.export',wallet.id);
+          if(exportAllowed)allowed.push(wallet);
+        }
+        return allowed;
+      }
       // Pi-session Admin Center APIs. Admin actions require explicit permission grants; Owner is the sole global authority.
       async function centerAdminAllowed(actor, permission) {
         if (actor.role === 'owner') return true;
@@ -557,6 +875,18 @@ export default {
         await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,uid).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
           VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
+        if(role!==current.role||status!==current.status){
+          const details=[];
+          if(role!==current.role)details.push('Vai trò đã thay đổi thành '+role+'.');
+          if(status!==current.status)details.push('Trạng thái tài khoản đã thay đổi thành '+status+'.');
+          await createSecurityAlert(env,uid,{
+            sourceKey:'security.member.update:'+uid+':'+Date.now()+':'+crypto.randomUUID(),
+            title:'Thông tin tài khoản đã thay đổi',
+            body:details.join(' '),
+            severity:status==='suspended'?'critical':'warning',
+            data:{event:'member.update',role,status}
+          });
+        }
         return json({success:true,member:{uid,role,status}});
       }
       if (url.pathname === '/api/center/admin/staff-directory' && method === 'GET') {
@@ -799,6 +1129,7 @@ export default {
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=1000000,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
             telegram_enabled:v=>typeof v==='boolean',
+            push_enabled:v=>typeof v==='boolean',
             notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
             support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
           };
@@ -863,6 +1194,13 @@ export default {
             await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
               VALUES(?,'owner','owner.transfer.request','owner_transfer',?,'success',?)`)
               .bind(actor.uid,String(id),JSON.stringify({target_uid:targetUid,expires_at:expiresAt})).run();
+            await createSecurityAlert(env,targetUid,{
+              sourceKey:'security.owner-transfer.request:'+id+':'+targetUid,
+              title:'Bạn nhận được yêu cầu chuyển nhượng Owner',
+              body:'Một Owner đã gửi yêu cầu chuyển nhượng quyền sở hữu cho tài khoản của bạn. Hãy kiểm tra yêu cầu trong Pi Monitor.',
+              severity:'warning',
+              data:{event:'owner.transfer.request',request_id:id}
+            });
             return json({success:true,message:'Đã gửi yêu cầu chuyển nhượng. Người nhận cần đăng nhập Pi và chấp thuận trong 24 giờ.',request:{id,target_uid:targetUid,target_username:target.username,status:'pending',expires_at:expiresAt}},201);
           } catch(e) {
             if (/unique/i.test(String(e.message))) return error('Đã có một yêu cầu chuyển nhượng Owner đang chờ xử lý.',409);
@@ -930,6 +1268,22 @@ export default {
               throw e;
             }
             if (Number(result[2]?.meta?.changes||0)!==1) return error('Yêu cầu đã được xử lý hoặc trạng thái Owner đã thay đổi. Hãy tải lại.',409);
+            await Promise.all([
+              createSecurityAlert(env,actor.uid,{
+                sourceKey:'security.owner-transfer.accepted:'+transferId+':recipient',
+                title:'Bạn đã trở thành Owner',
+                body:'Yêu cầu chuyển nhượng đã hoàn tất. Tài khoản của bạn hiện có vai trò Owner.',
+                severity:'success',
+                data:{event:'owner.transfer.accepted',request_id:transferId}
+              }),
+              createSecurityAlert(env,transfer.current_owner_uid,{
+                sourceKey:'security.owner-transfer.accepted:'+transferId+':previous-owner',
+                title:'Quyền Owner đã được chuyển giao',
+                body:'Yêu cầu chuyển nhượng đã hoàn tất. Vai trò tài khoản của bạn hiện là Admin.',
+                severity:'warning',
+                data:{event:'owner.transfer.accepted',request_id:transferId}
+              })
+            ]);
             return json({success:true,message:'Chuyển nhượng Owner thành công. Owner cũ đã chuyển thành Admin.',owner:{uid:actor.uid,role:'owner'},previous_owner:{uid:transfer.current_owner_uid,role:'admin'}});
           }
 
@@ -1006,7 +1360,7 @@ export default {
         const b=await readJson(request), entries=Object.entries(b.settings||{});
         if(!entries.length) return error('Không có cài đặt nào để cập nhật.',400);
         if(entries.length>50) return error('Mỗi lần chỉ cập nhật tối đa 50 cài đặt.',400);
-        const allowed=/^(app_name|maintenance_mode|default_history_limit|default_sync_interval|telegram_enabled|notification_digest_minutes|support_url)$/;
+        const allowed=/^(app_name|maintenance_mode|default_history_limit|default_sync_interval|telegram_enabled|push_enabled|notification_digest_minutes|support_url)$/;
         const stmts=[];
         for(const [key,value] of entries){
           if(!allowed.test(key)) return error(`Không cho phép cập nhật khóa: ${key}`,400);
@@ -1268,6 +1622,18 @@ export default {
       });
       throw error;
     }));
+    ctx.waitUntil(processTelegramOutbox(env).catch(error => {
+      console.error('[PiMonitor Cron] Telegram delivery batch failed', {
+        message: String(error?.message || error || 'Unknown error').slice(0,300)
+      });
+      throw error;
+    }));
+    ctx.waitUntil(processWebPushOutbox(env).catch(error => {
+      console.error('[PiMonitor Cron] Web Push delivery batch failed', {
+        message: String(error?.message || error || 'Unknown error').slice(0,300)
+      });
+      throw error;
+    }));
   }
 };
 
@@ -1520,17 +1886,19 @@ async function syncWallet(env,wallet) {
       .bind(runId,id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,duration,`Số dư/token/claimable đã cập nhật. Lịch sử: quét ${hist.scanned}, thêm ${hist.inserted}. Bổ sung lịch sử cũ: ${backfill.updated}/${backfill.processed}; lỗi ${backfill.failed}. ${backfill.errors?.length?JSON.stringify(backfill.errors.slice(0,5)):''} ${hist.note}`).run();
     if (env.PI_AUTH_ENABLED === 'true' && hist.inserted > 0) {
       try {
+        const newest=await env.DB.prepare('SELECT MAX(id) AS id FROM wallet_history WHERE wallet_id=?').bind(id).first();
+        const sourceKey='wallet-activity:'+id+':'+String(newest?.id||runId);
         await env.DB.prepare(`INSERT OR IGNORE INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
           SELECT a.uid,'wallet.activity','Ví có biến động mới',?,'info',?,?
           FROM pi_member_wallet_access a
-          WHERE a.wallet_id=? AND NOT EXISTS (
-            SELECT 1 FROM pi_member_notification_preferences p
-            WHERE p.uid=a.uid AND p.channel='in_app' AND p.enabled=0
-          )`).bind(`Ví ${wallet.wallet_name} vừa ghi nhận ${hist.inserted} biến động mới.`,
+          INNER JOIN pi_auth_members m ON m.uid=a.uid AND m.status='active'
+          WHERE a.wallet_id=?`).bind(`Ví ${wallet.wallet_name} vừa ghi nhận ${hist.inserted} biến động mới.`,
             JSON.stringify({wallet_id:id,wallet_name:wallet.wallet_name,effects_inserted:hist.inserted}),
-            'wallet-sync:'+runId,id).run();
+            sourceKey,id).run();
+        await enqueueTelegramForNotification(env,sourceKey);
+        await enqueuePushForNotification(env,sourceKey);
       } catch (notificationError) {
-        console.error('[PiMonitor] Could not enqueue in-app wallet notification',String(notificationError?.message||notificationError));
+        console.error('[PiMonitor] Could not enqueue wallet notification',String(notificationError?.message||notificationError).slice(0,300));
       }
     }
     return {wallet_id:id,wallet_name:wallet.wallet_name,available_pi:available,locked_pi:locked,total_pi_assets:total,token_count:account.balances.length,claimable_count:claimables.length,effects_scanned:hist.scanned,effects_inserted:hist.inserted,history_complete:hist.complete,history_note:hist.note,history_backfill:backfill,duration_ms:duration};

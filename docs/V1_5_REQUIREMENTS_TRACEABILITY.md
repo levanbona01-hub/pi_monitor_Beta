@@ -64,6 +64,8 @@ Verify the full event-to-delivery workflow:
 - Wallet PI and Token activity events and other in-scope operational/security events.
 - In-app notification ownership, unread/read state, read-all, user preferences.
 - Telegram integration, bot configuration, templates, formatting, routing, delivery result, retries, and error handling as specified.
+- Historical stack status: PR #51 (`feature/notification-center-telegram`) was closed without merging to `main`; PR #52 and #53 were merged into that old stack, not into `main`. Replacement PR #64 is based on current `main` and carries the reconciled Telegram implementation: one-time Chat ID linking with webhook-secret verification; separate additive outbox (legacy `telegram_queue` untouched); event idempotency; server-only Bot secrets; member channel/event/Wallet-resource preferences; instant, fixed-window batch and timezone-aware daily digest schedules; immutable daily report snapshots; versioned templates with allowlist/escaping, preview, test-send to the signed-in admin's own linked Chat ID, and rollback; bounded grouped sender, retry/backoff, dead-letter and 48-hour stale-queue suppression; delivery reporting and read-only D1 Query 8. PR #64 exact-head CI is queued; historical PR #51 results are not current-head validation. No live D1 migration or deployment has occurred.
+- PR #52/#53 are historical stacked changes, not merged into `main` independently. Their distinct work (deduplicated security-event producers, migration 0009 templates, permission-checked system announcements, Web Push/VAPID/RFC 8291 delivery, device subscriptions, bounded outbox/retry and push-only daily digests) is carried in replacement PR #64. Tests for these areas are present in PR #64, but exact-head Beta Wallet/RBAC workflows are queued; previous 95/95 results on the old PR #53 head do not validate PR #64. Migration 0010 is not applied to live D1; VAPID/Cron and Pi Browser/HTTPS device acceptance remain pending. Broader security event coverage and real Cloudflare webhook/Cron acceptance remain pending.
 - Deduplication/idempotency so repeated syncs or retries do not send duplicate notifications.
 - Notification history and delivery status/reporting.
 - Keep future channels (for example Push) behind explicit scope/configuration; do not claim them complete unless implemented and tested.
@@ -123,7 +125,7 @@ The repository currently contains a wallet-focused Beta candidate with:
 - Pi Platform authentication, Owner/Admin/Staff/Member RBAC, member-wallet assignments, Staff teams/assignments, grants/denies and audit records.
 - In-app notification center with per-user ownership, read/read-all and preferences.
 - Additive D1 migrations and read-only D1 preflight documentation.
-- 78 passing JavaScript tests reported by the latest CI baseline, including isolated Miniflare D1 integration scenarios and SQLite migration smoke checks.
+- Main baseline and open PRs must be distinguished: PR #51 is closed without merging to `main`; PR #52 and #53 were merged only into the old PR #51 stack. Replacement PR #64 is open against `main`; its current exact-head CI is queued, and no pass is claimed. Historical CI results from PR #51/#53 do not validate PR #64 or `main`.
 
 This baseline is **not** proof that every v1.5 requirement is complete. Known outstanding wallet-phase work includes the exhaustive route-by-route authorization matrix, complete end-to-end role scenarios, full browser testing, notification event/delivery/deduplication verification, Admin Configuration completeness, and target Cloudflare D1/Pi Browser acceptance. Check the current completion plan and CI before relying on these statements.
 
@@ -164,3 +166,11 @@ Every PR that changes product behavior must answer:
 Only the user can approve a scope change that brings section 8, sections 37/38, or other deferred Node work into a development phase. Until then, treat this file as the standing scope instruction for all contributors and automated coding work in this repository.
 
 When this checklist and a later user-approved written scope decision differ, record the newer decision here with date and rationale; do not silently discard history.
+
+
+### Wallet CSV/XLSX export — replacement PR #64
+- Added authenticated `GET /api/center/reports/export-options`, `GET /api/center/reports/wallet-history.csv` and `GET /api/center/reports/wallet-history.xlsx`, plus a Dashboard Reports page with CSV/XLSX selection.
+- Export requires `reports.view`, `reports.export` and Wallet visibility. Owner is global; Admin requires explicit global report grants and Wallet visibility grants; Staff is limited to assigned/team scopes; Member requires report grants and is restricted to linked Wallets. Requested Wallet IDs outside the permitted scope return 403.
+- Date boundaries are computed from IANA local midnight (including DST), max 366 days, 10,000 rows and 500 Wallets per export. CSV uses UTF-8 BOM/CRLF, quoted fields, formula-injection neutralization and audit records with only scope/date/count metadata.
+- Historical CI on PR #53 head `1ba90108708fab607a3d5e8d985f054258c6cdb1` reported Beta Wallet run `49058599041` and RBAC Team run `49058599051` with 95/95 tests each and migration smoke 0000–0010. This evidence belongs to the old stacked PR #53 head only; it does not validate replacement PR #64. PR #64's exact-head CI is queued.
+- Status: `IMPLEMENTED — NEEDS TEST` on replacement PR #64; exact-head CI is queued, not passed. PR #64 is OPEN/not merged or deployed. PDF export and Node-specific reports remain outstanding; CSV/XLSX are implemented, but the full PDF/XLSX/CSV requirement is not yet complete.
