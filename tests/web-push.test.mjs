@@ -170,6 +170,12 @@ test('daily digest is created for Push-only members without a Telegram link',asy
     assert.equal(Number(outbox.n),1);
     const telegram=await db.prepare("SELECT COUNT(*) AS n FROM pi_telegram_outbox WHERE uid='digest-push-only'").first();
     assert.equal(Number(telegram.n),0);
+    await db.prepare("DELETE FROM pi_web_push_outbox WHERE uid='digest-push-only'").run();
+    const recovered=await processTelegramOutbox(env,async()=>{throw new Error('Telegram send must not run when Bot Token is absent');});
+    assert.equal(recovered.daily_digests_created,0);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_member_notifications WHERE uid='digest-push-only' AND notification_type='wallet.digest'").first()).n),1);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_notification_report_snapshots WHERE uid='digest-push-only'").first()).n),1);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_outbox WHERE uid='digest-push-only'").first()).n),1);
   }finally{await mf.dispose()}
 });
 
