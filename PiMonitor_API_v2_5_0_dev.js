@@ -14,6 +14,7 @@ import {
   getWebPushConfig, getWebPushStatus, saveWebPushSubscription, removeWebPushSubscription,
   enqueuePushForNotification, processWebPushOutbox
 } from './web-push.mjs';
+import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, validReportTimeZone } from './report-export.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -192,6 +193,55 @@ export default {
           if (result.error) return error(result.error,result.status||400);
           return json(result);
         }
+      }
+      if (url.pathname === '/api/center/reports/export-options' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const allowed=await getReportExportableWallets(actor);
+        if (!allowed.length) return error('Bạn chưa được cấp đồng thời quyền reports.view, reports.export và wallets.view cho Wallet nào.',403);
+        const settings=await getNotificationSettings(env,actor.uid);
+        const timezone=validReportTimeZone(settings.timezone)?settings.timezone:'Asia/Ho_Chi_Minh';
+        return json({success:true,wallets:allowed.map(w=>({id:w.id,wallet_name:w.wallet_name})),
+          ...defaultReportDateRange(timezone),max_days:366,max_rows:10000});
+      }
+      if (url.pathname === '/api/center/reports/wallet-history.csv' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const timezone=url.searchParams.get('timezone')||'Asia/Ho_Chi_Minh';
+        const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
+        let range;
+        try{range=reportDateRangeToUtc(from,to,timezone)}catch(e){return error(e.message,400)}
+        const allowed=await getReportExportableWallets(actor);
+        if(!allowed.length)return error('Bạn chưa được cấp quyền xuất báo cáo Wallet.',403);
+        const requestedWallet=url.searchParams.get('wallet_id')||'';
+        let selected=allowed;
+        if(requestedWallet){
+          if(!/^\\d+$/.test(requestedWallet)||!Number.isSafeInteger(Number(requestedWallet)))return error('Wallet ID không hợp lệ.',400);
+          selected=allowed.filter(w=>Number(w.id)===Number(requestedWallet));
+          if(!selected.length)return error('Bạn không có quyền xuất dữ liệu Wallet này.',403);
+        }
+        if(selected.length>500)return error('Phạm vi có hơn 500 Wallet; hãy chọn một Wallet hoặc thu hẹp phạm vi được cấp quyền.',413);
+        const ids=selected.map(w=>Number(w.id));
+        const placeholders=ids.map(()=>'?').join(',');
+        const result=await env.DB.prepare(`SELECT h.wallet_id,w.wallet_name,w.address AS wallet_address,
+          h.time_vn,h.time_utc,h.change_type,h.effect_type,h.asset_amount,h.asset_type,h.asset_code,h.asset_issuer,
+          h.fee_stroops,h.from_address,h.to_address,h.source_account,h.ledger,h.memo_type,h.memo,h.tx_hash,h.effect_id
+          FROM wallet_history h INNER JOIN wallets w ON w.id=h.wallet_id
+          WHERE h.wallet_id IN (${placeholders}) AND h.time_utc>=? AND h.time_utc<?
+          ORDER BY h.time_utc ASC,h.id ASC LIMIT 10001`).bind(...ids,range.fromUtc,range.toUtc).all();
+        const rows=result.results||[];
+        if(rows.length>10000)return error('Báo cáo vượt quá 10.000 dòng. Hãy chọn khoảng thời gian ngắn hơn hoặc một Wallet.',413);
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
+          VALUES(?,?,'report.export.csv','wallet_report',?,'success',?)`)
+          .bind(actor.uid,actor.role,requestedWallet||'all',JSON.stringify({wallet_ids:ids,from,to,timezone,row_count:rows.length})).run();
+        const csv=buildWalletHistoryCsv(rows,timezone);
+        return new Response(csv,{status:200,headers:{
+          ...cors(),'Content-Type':'text/csv; charset=utf-8',
+          'Content-Disposition':'attachment; filename="pi-monitor-wallet-report-'+from+'-'+to+'.csv"',
+          'Cache-Control':'no-store'
+        }});
       }
       if (url.pathname === '/api/center/reports/daily' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
@@ -581,6 +631,45 @@ export default {
                   OR (d.scope_type='team' AND d.scope_id=CAST(t.id AS TEXT)))
             ) LIMIT 1`).bind(permission,uid,walletId,permission).first();
         return !!row;
+      }
+      async function memberScopedPermissionAllowed(actor,permission,walletId) {
+        const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
+        if(!link)return false;
+        const grant=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
+            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            AND ((g.scope_type='global' AND g.scope_id='*')
+              OR (g.scope_type='wallet' AND g.scope_id=CAST(? AS TEXT))
+              OR (g.scope_type='member' AND g.scope_id=?))
+            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d
+              WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
+                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*')
+                  OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT))
+                  OR (d.scope_type='member' AND d.scope_id=?))) LIMIT 1`)
+          .bind(actor.uid,permission,walletId,actor.uid,walletId,actor.uid).first();
+        return !!grant;
+      }
+      async function centerReportPermissionAllowed(actor,permission,walletId) {
+        if(actor.role==='owner')return true;
+        if(actor.role==='admin')return await centerAdminAllowed(actor,permission)&&await centerWalletViewAllowed(actor,walletId);
+        if(actor.role==='staff'){
+          const scoped=await staffDirectWalletAllowed(actor.uid,permission,walletId)||await staffTeamWalletAllowed(actor.uid,permission,walletId);
+          return scoped&&await centerWalletViewAllowed(actor,walletId);
+        }
+        if(actor.role==='member')return await memberScopedPermissionAllowed(actor,permission,walletId);
+        return false;
+      }
+      async function getReportExportableWallets(actor) {
+        const all=await env.DB.prepare('SELECT id,wallet_name,address,enabled FROM wallets ORDER BY id').all();
+        const allowed=[];
+        for(const wallet of all.results||[]){
+          const view=await centerReportPermissionAllowed(actor,'reports.view',wallet.id);
+          if(!view)continue;
+          const exportAllowed=await centerReportPermissionAllowed(actor,'reports.export',wallet.id);
+          if(exportAllowed)allowed.push(wallet);
+        }
+        return allowed;
       }
       // Pi-session Admin Center APIs. Admin actions require explicit permission grants; Owner is the sole global authority.
       async function centerAdminAllowed(actor, permission) {
