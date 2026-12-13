@@ -8,7 +8,7 @@ import {
   getNotificationSettings, saveNotificationSettings, getDailyReportSnapshots,
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
   listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
-  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert
+  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert, createSystemAnnouncement
 } from './notification-center.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
@@ -260,6 +260,20 @@ export default {
         if (!await centerAdminAllowed(actor,'notifications.view')) return error('Bạn không có quyền xem lịch sử gửi thông báo.',403);
         const report=await notificationDeliveryReport(env,url.searchParams.get('limit')||100);
         return json({success:true,...report});
+      }
+      if (url.pathname === '/api/center/admin/notifications/announcements' && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền phát hành thông báo hệ thống.',403);
+        const body=await readJson(request);
+        const result=await createSystemAnnouncement(env,actor,body);
+        if (result.error) return error(result.error,result.status||400);
+        await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason,after_json)
+          VALUES(?,?,?,'system_announcement',?,'success','Published system announcement',?)`)
+          .bind(actor.uid,actor.role,'notification.announcement.publish',result.announcement_id,
+            JSON.stringify({recipients:result.recipients})).run();
+        return json({success:true,...result,message:'Đã phát hành thông báo hệ thống.'},201);
       }
       const centerWalletSyncMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync$/);
       if (centerWalletSyncMatch && method === 'POST') {
