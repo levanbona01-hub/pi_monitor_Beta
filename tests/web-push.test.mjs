@@ -248,3 +248,35 @@ test('expired Push subscriptions are retired while dead-letter history is preser
     assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_subscriptions WHERE uid='push-expired'").first()).n),0);
   }finally{await mf.dispose()}
 });
+
+ 
+test('Web Push outbox rechecks account status at delivery time while allowing suspended security alerts',async()=>{
+  const {mf,db}=await createDb('pi-monitor-push-suspended-drain');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-drain','push-drain','member','active')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'push-drain',keys.subscription);
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-drain','wallet.activity','Wallet activity','Wallet changed','info','{}','push-drain-wallet')`).run();
+    assert.equal((await enqueuePushForNotification(env,'push-drain-wallet')).queued,1);
+    await db.prepare("UPDATE pi_auth_members SET status='suspended' WHERE uid='push-drain'").run();
+
+    let sends=0;
+    const suppressed=await processWebPushOutbox(env,async()=>{sends++;return new Response(null,{status:201})},10);
+    assert.equal(suppressed.processed,0);
+    assert.equal(sends,0);
+    const suppressedRow=await db.prepare("SELECT status,last_error FROM pi_web_push_outbox WHERE uid='push-drain'").first();
+    assert.equal(suppressedRow.status,'dead');
+    assert.match(suppressedRow.last_error,/not eligible/i);
+
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-drain','security.alert','Security alert','Account access was suspended','critical','{}','push-drain-security')`).run();
+    assert.equal((await enqueuePushForNotification(env,'push-drain-security')).queued,1);
+    const allowed=await processWebPushOutbox(env,async()=>{sends++;return new Response(null,{status:201})},10);
+    assert.equal(allowed.processed,1);
+    assert.equal(sends,1);
+    const delivered=await db.prepare("SELECT status FROM pi_web_push_outbox WHERE uid='push-drain' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key='push-drain-security')").first();
+    assert.equal(delivered.status,'sent');
+  }finally{await mf.dispose()}
+});

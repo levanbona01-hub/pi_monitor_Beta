@@ -383,3 +383,52 @@ test('system announcement API requires notifications.manage and records an audit
     assert.equal(response.status,400);
   } finally { await mf.dispose(); }
 });
+
+ 
+test('Telegram outbox rechecks account status at delivery time while allowing suspended security alerts', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-telegram-suspended-drain'},
+    bindings:{TELEGRAM_BOT_TOKEN:'test-bot-token'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations) {
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('drain-user','drain-user','member','active')").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('drain-user','123456')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('drain-user','telegram',1)").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('drain-user','wallet.activity','Wallet activity','Wallet changed','info','{}','drain-wallet-event')`).run();
+    assert.equal((await enqueueTelegramForNotification({DB:db},'drain-wallet-event')).queued,1);
+    await db.prepare("UPDATE pi_auth_members SET status='suspended' WHERE uid='drain-user'").run();
+
+    let sends=0;
+    const suppressed=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=> {
+      sends++;
+      return new Response(JSON.stringify({ok:true,result:{message_id:901}}),{status:200});
+    },10);
+    assert.equal(suppressed.processed,0);
+    assert.equal(sends,0);
+    const suppressedRow=await db.prepare("SELECT status,last_error FROM pi_telegram_outbox WHERE uid='drain-user'").first();
+    assert.equal(suppressedRow.status,'dead');
+    assert.match(suppressedRow.last_error,/not eligible/i);
+
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('drain-user','security.alert','Security alert','Account access was suspended','critical','{}','drain-security-event')`).run();
+    assert.equal((await enqueueTelegramForNotification({DB:db},'drain-security-event')).queued,1);
+    const allowed=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=> {
+      sends++;
+      return new Response(JSON.stringify({ok:true,result:{message_id:902}}),{status:200});
+    },10);
+    assert.equal(allowed.processed,1);
+    assert.equal(sends,1);
+    const delivered=await db.prepare("SELECT status FROM pi_telegram_outbox WHERE uid='drain-user' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key='drain-security-event')").first();
+    assert.equal(delivered.status,'sent');
+  } finally { await mf.dispose(); }
+});

@@ -348,9 +348,10 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
   await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Expired after 48 hours; suppressed to prevent recovery burst'
     WHERE status IN ('pending','retry','sending') AND created_at<datetime('now','-48 hours')`).run();
   const rows=await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,
-      t.title_template,t.body_template
+      n.notification_type,m.status AS member_status,t.title_template,t.body_template
     FROM pi_telegram_outbox q
     JOIN pi_member_notifications n ON n.id=q.notification_id AND n.uid=q.uid
+    LEFT JOIN pi_auth_members m ON m.uid=q.uid
     JOIN pi_notification_templates t ON t.id=q.template_id
     WHERE ((q.status IN ('pending','retry') AND q.next_attempt_at<=CURRENT_TIMESTAMP)
        OR (q.status='sending' AND q.locked_until<=CURRENT_TIMESTAMP))
@@ -358,6 +359,13 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
     ORDER BY q.chat_id,q.template_id,q.id LIMIT ?`).bind(Math.max(1,Math.min(50,Number(limit)||20))).all();
   const groups=new Map();
   for(const row of rows.results||[]){
+    const eligible=row.member_status==='active'||(row.member_status==='suspended'&&row.notification_type==='security.alert');
+    if(!eligible){
+      await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,
+        last_error='Recipient account is not eligible for notification delivery'
+        WHERE id=? AND status IN ('pending','retry','sending')`).bind(row.id).run();
+      continue;
+    }
     const key=row.chat_id+'|'+row.template_id+'|'+row.attempts;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
@@ -384,7 +392,11 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
       const claim=await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sending',attempts=attempts+1,
         locked_until=datetime('now','+2 minutes'),last_error=NULL
         WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=CURRENT_TIMESTAMP)
-          OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP))`).bind(row.id).run();
+          OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP))
+        AND EXISTS (SELECT 1 FROM pi_auth_members m JOIN pi_member_notifications n
+          ON n.id=pi_telegram_outbox.notification_id AND n.uid=m.uid
+          WHERE m.uid=pi_telegram_outbox.uid
+            AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert')))`).bind(row.id).run();
       if(Number(claim.meta?.changes||0)===1){claimed.push(row);combined=next;}
     }
     if(!claimed.length)continue;
