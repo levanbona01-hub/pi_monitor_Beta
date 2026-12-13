@@ -13,6 +13,7 @@ MIGRATIONS = [
     "migrations/0007_telegram_delivery.sql",
     "migrations/0008_notification_delivery_settings.sql",
     "migrations/0009_security_notification_templates.sql",
+    "migrations/0010_web_push_delivery.sql",
 ]
 
 def apply_one(db, relative):
@@ -25,6 +26,11 @@ def apply_all(db):
 def scalar(db, sql, args=()):
     return db.execute(sql, args).fetchone()[0]
 
+def scalar_row(db, sql):
+    cursor = db.execute(sql)
+    values = cursor.fetchone()
+    return dict(zip((column[0] for column in cursor.description), values))
+
 def preflight_queries(db):
     source = (ROOT / "docs/D1_PREFLIGHT.sql").read_text(encoding="utf-8")
     blocks = source.split("-- QUERY ")
@@ -34,7 +40,9 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 8, f"Expected 8 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 9, f"Expected 9 read-only D1 preflight queries, found {len(queries)}"
+    for number, query in enumerate(queries, start=1):
+        assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
 
 def assert_no_missing(rows, label):
@@ -64,7 +72,7 @@ def main():
     optional_legacy_schema = list(db.execute(queries[1]))
     assert_no_missing(optional_legacy_schema, "Optional plans/settings preflight")
     assert any(row[2].startswith("OK") for row in optional_legacy_schema), "Optional plans/settings preflight did not return OK"
-    pre_counts = {row[0]: row[1] for row in db.execute(queries[2])}
+    pre_counts = scalar_row(db, queries[2])
     assert pre_counts["wallets"] == 1
     assert pre_counts["wallet_history"] == 1
 
@@ -79,7 +87,7 @@ def main():
     post_migration_schema = list(db.execute(queries[3]))
     assert_no_missing(post_migration_schema, "Post-migration Beta schema preflight")
     assert any(row[2].startswith("OK") for row in post_migration_schema), "Post-migration schema preflight did not return OK"
-    post_counts = {row[0]: row[1] for row in db.execute(queries[4])}
+    post_counts = scalar_row(db, queries[4])
     assert post_counts["wallets"] == pre_counts["wallets"]
     assert post_counts["wallet_history"] == pre_counts["wallet_history"]
     assert set(row[0] for row in db.execute(queries[5])) >= {
@@ -90,8 +98,10 @@ def main():
     assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
     assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
-    telegram_objects = list(db.execute(queries[7]))
-    assert len(telegram_objects) == 15 and all(row[1] == "PRESENT" for row in telegram_objects), telegram_objects
+    telegram_objects = scalar_row(db, queries[7])
+    assert len(telegram_objects) == 17 and all(value == "PRESENT" for value in telegram_objects.values()), telegram_objects
+    push_objects = scalar_row(db, queries[8])
+    assert len(push_objects) == 6 and all(value == "PRESENT" for value in push_objects.values()), push_objects
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
@@ -99,7 +109,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0009, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0010, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()

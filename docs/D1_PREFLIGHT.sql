@@ -19,15 +19,12 @@ WITH required(table_name, column_name) AS (
   ('wallet_sync_logs','id'),('wallet_sync_logs','run_id'),('wallet_sync_logs','wallet_id'),('wallet_sync_logs','wallet_name'),('wallet_sync_logs','wallet_address'),('wallet_sync_logs','history_mode'),('wallet_sync_logs','history_limit'),('wallet_sync_logs','status'),('wallet_sync_logs','duration_ms'),('wallet_sync_logs','detail'),('wallet_sync_logs','created_at')
 ),
 actual(table_name, column_name) AS (
-  SELECT 'wallets', name FROM pragma_table_info('wallets')
-  UNION ALL SELECT 'wallet_accounts', name FROM pragma_table_info('wallet_accounts')
-  UNION ALL SELECT 'wallet_tokens', name FROM pragma_table_info('wallet_tokens')
-  UNION ALL SELECT 'wallet_claimables', name FROM pragma_table_info('wallet_claimables')
-  UNION ALL SELECT 'wallet_balance_history', name FROM pragma_table_info('wallet_balance_history')
-  UNION ALL SELECT 'wallet_history', name FROM pragma_table_info('wallet_history')
-  UNION ALL SELECT 'wallet_effects', name FROM pragma_table_info('wallet_effects')
-  UNION ALL SELECT 'wallet_sync_state', name FROM pragma_table_info('wallet_sync_state')
-  UNION ALL SELECT 'wallet_sync_logs', name FROM pragma_table_info('wallet_sync_logs')
+  SELECT t.name, p.name
+  FROM sqlite_master AS t
+  JOIN pragma_table_info(t.name) AS p
+  WHERE t.type='table'
+    AND t.name IN ('wallets','wallet_accounts','wallet_tokens','wallet_claimables',
+      'wallet_balance_history','wallet_history','wallet_effects','wallet_sync_state','wallet_sync_logs')
 ),
 missing AS (
   SELECT r.table_name, r.column_name
@@ -35,10 +32,11 @@ missing AS (
   LEFT JOIN actual a ON a.table_name=r.table_name AND a.column_name=r.column_name
   WHERE a.column_name IS NULL
 )
-SELECT table_name, column_name, 'MISSING' AS result FROM missing
-UNION ALL
-SELECT '', '', 'OK — existing wallet-core columns are present' WHERE NOT EXISTS (SELECT 1 FROM missing)
-ORDER BY table_name, column_name;
+SELECT
+  '' AS table_name,
+  COALESCE((SELECT json_group_array(json_object('table_name',table_name,'column_name',column_name)) FROM missing),'[]') AS column_name,
+  CASE WHEN EXISTS(SELECT 1 FROM missing) THEN 'MISSING'
+       ELSE 'OK — existing wallet-core columns are present' END AS result;
 
 -- QUERY 1A: Check existing legacy plan/settings tables before migration 0006.
 -- Missing tables are expected; if either table already exists, every listed column must be present.
@@ -53,8 +51,9 @@ required(table_name,column_name) AS (
   ('app_settings','setting_key'),('app_settings','setting_value'),('app_settings','updated_at')
 ),
 actual(table_name,column_name) AS (
-  SELECT 'plans',name FROM pragma_table_info('plans')
-  UNION ALL SELECT 'app_settings',name FROM pragma_table_info('app_settings')
+  SELECT e.name, p.name
+  FROM existing_tables AS e
+  JOIN pragma_table_info(e.name) AS p
 ),
 missing AS (
   SELECT r.table_name,r.column_name FROM required r
@@ -62,22 +61,24 @@ missing AS (
   LEFT JOIN actual a ON a.table_name=r.table_name AND a.column_name=r.column_name
   WHERE a.column_name IS NULL
 )
-SELECT table_name,column_name,'MISSING' AS result FROM missing
-UNION ALL
-SELECT '','','OK — existing plan/settings columns are compatible or the tables will be created by migration 0006'
-WHERE NOT EXISTS (SELECT 1 FROM missing);
+SELECT
+  '' AS table_name,
+  COALESCE((SELECT json_group_array(json_object('table_name',table_name,'column_name',column_name)) FROM missing),'[]') AS column_name,
+  CASE WHEN EXISTS(SELECT 1 FROM missing) THEN 'MISSING'
+       ELSE 'OK — existing plan/settings columns are compatible or the tables will be created by migration 0006' END AS result;
 
 -- QUERY 2: Wallet data row-count baseline. Run BEFORE and AFTER migrations.
 -- Existing wallet/history counts must not decrease.
-SELECT 'wallets' AS table_name, COUNT(*) AS row_count FROM wallets
-UNION ALL SELECT 'wallet_accounts', COUNT(*) FROM wallet_accounts
-UNION ALL SELECT 'wallet_tokens', COUNT(*) FROM wallet_tokens
-UNION ALL SELECT 'wallet_claimables', COUNT(*) FROM wallet_claimables
-UNION ALL SELECT 'wallet_balance_history', COUNT(*) FROM wallet_balance_history
-UNION ALL SELECT 'wallet_history', COUNT(*) FROM wallet_history
-UNION ALL SELECT 'wallet_effects', COUNT(*) FROM wallet_effects
-UNION ALL SELECT 'wallet_sync_state', COUNT(*) FROM wallet_sync_state
-UNION ALL SELECT 'wallet_sync_logs', COUNT(*) FROM wallet_sync_logs;
+SELECT
+  (SELECT COUNT(*) FROM wallets) AS wallets,
+  (SELECT COUNT(*) FROM wallet_accounts) AS wallet_accounts,
+  (SELECT COUNT(*) FROM wallet_tokens) AS wallet_tokens,
+  (SELECT COUNT(*) FROM wallet_claimables) AS wallet_claimables,
+  (SELECT COUNT(*) FROM wallet_balance_history) AS wallet_balance_history,
+  (SELECT COUNT(*) FROM wallet_history) AS wallet_history,
+  (SELECT COUNT(*) FROM wallet_effects) AS wallet_effects,
+  (SELECT COUNT(*) FROM wallet_sync_state) AS wallet_sync_state,
+  (SELECT COUNT(*) FROM wallet_sync_logs) AS wallet_sync_logs;
 
 -- QUERY 3: Full Beta schema check. Run AFTER applying migrations 0000-0006.
 WITH required(table_name, column_name) AS (
@@ -110,32 +111,17 @@ WITH required(table_name, column_name) AS (
   ('app_settings','setting_key'),('app_settings','setting_value'),('app_settings','updated_at')
 ),
 actual(table_name, column_name) AS (
-  SELECT 'wallets', name FROM pragma_table_info('wallets')
-  UNION ALL SELECT 'wallet_accounts', name FROM pragma_table_info('wallet_accounts')
-  UNION ALL SELECT 'wallet_tokens', name FROM pragma_table_info('wallet_tokens')
-  UNION ALL SELECT 'wallet_claimables', name FROM pragma_table_info('wallet_claimables')
-  UNION ALL SELECT 'wallet_balance_history', name FROM pragma_table_info('wallet_balance_history')
-  UNION ALL SELECT 'wallet_history', name FROM pragma_table_info('wallet_history')
-  UNION ALL SELECT 'wallet_effects', name FROM pragma_table_info('wallet_effects')
-  UNION ALL SELECT 'wallet_sync_state', name FROM pragma_table_info('wallet_sync_state')
-  UNION ALL SELECT 'wallet_sync_logs', name FROM pragma_table_info('wallet_sync_logs')
-  UNION ALL SELECT 'wallet_history_enrich_state', name FROM pragma_table_info('wallet_history_enrich_state')
-  UNION ALL SELECT 'wallet_sync_progress', name FROM pragma_table_info('wallet_sync_progress')
-  UNION ALL SELECT 'pi_auth_members', name FROM pragma_table_info('pi_auth_members')
-  UNION ALL SELECT 'pi_auth_sessions', name FROM pragma_table_info('pi_auth_sessions')
-  UNION ALL SELECT 'pi_member_wallet_access', name FROM pragma_table_info('pi_member_wallet_access')
-  UNION ALL SELECT 'pi_auth_permissions', name FROM pragma_table_info('pi_auth_permissions')
-  UNION ALL SELECT 'pi_auth_staff_roles', name FROM pragma_table_info('pi_auth_staff_roles')
-  UNION ALL SELECT 'pi_auth_permission_grants', name FROM pragma_table_info('pi_auth_permission_grants')
-  UNION ALL SELECT 'pi_auth_staff_teams', name FROM pragma_table_info('pi_auth_staff_teams')
-  UNION ALL SELECT 'pi_auth_staff_team_members', name FROM pragma_table_info('pi_auth_staff_team_members')
-  UNION ALL SELECT 'pi_auth_staff_member_assignments', name FROM pragma_table_info('pi_auth_staff_member_assignments')
-  UNION ALL SELECT 'pi_auth_audit_log', name FROM pragma_table_info('pi_auth_audit_log')
-  UNION ALL SELECT 'pi_member_notifications', name FROM pragma_table_info('pi_member_notifications')
-  UNION ALL SELECT 'pi_member_notification_preferences', name FROM pragma_table_info('pi_member_notification_preferences')
-  UNION ALL SELECT 'pi_owner_transfer_requests', name FROM pragma_table_info('pi_owner_transfer_requests')
-  UNION ALL SELECT 'plans', name FROM pragma_table_info('plans')
-  UNION ALL SELECT 'app_settings', name FROM pragma_table_info('app_settings')
+  SELECT t.name, p.name
+  FROM sqlite_master AS t
+  JOIN pragma_table_info(t.name) AS p
+  WHERE t.type='table'
+    AND t.name IN ('wallets','wallet_accounts','wallet_tokens','wallet_claimables',
+      'wallet_balance_history','wallet_history','wallet_effects','wallet_sync_state','wallet_sync_logs',
+      'wallet_history_enrich_state','wallet_sync_progress','pi_auth_members','pi_auth_sessions',
+      'pi_member_wallet_access','pi_auth_permissions','pi_auth_staff_roles','pi_auth_permission_grants',
+      'pi_auth_staff_teams','pi_auth_staff_team_members','pi_auth_staff_member_assignments',
+      'pi_auth_audit_log','pi_member_notifications','pi_member_notification_preferences',
+      'pi_owner_transfer_requests','plans','app_settings')
 ),
 missing AS (
   SELECT r.table_name, r.column_name
@@ -143,34 +129,36 @@ missing AS (
   LEFT JOIN actual a ON a.table_name=r.table_name AND a.column_name=r.column_name
   WHERE a.column_name IS NULL
 )
-SELECT table_name, column_name, 'MISSING' AS result FROM missing
-UNION ALL
-SELECT '', '', 'OK — all required columns are present' WHERE NOT EXISTS (SELECT 1 FROM missing)
-ORDER BY table_name, column_name;
+SELECT
+  '' AS table_name,
+  COALESCE((SELECT json_group_array(json_object('table_name',table_name,'column_name',column_name)) FROM missing),'[]') AS column_name,
+  CASE WHEN EXISTS(SELECT 1 FROM missing) THEN 'MISSING'
+       ELSE 'OK — all required columns are present' END AS result;
 
 -- QUERY 4: Capture full wallet/auth row counts AFTER migrations.
 -- Run before and after; existing wallet/history counts must not decrease.
-SELECT 'wallets' AS table_name, COUNT(*) AS row_count FROM wallets
-UNION ALL SELECT 'wallet_accounts', COUNT(*) FROM wallet_accounts
-UNION ALL SELECT 'wallet_tokens', COUNT(*) FROM wallet_tokens
-UNION ALL SELECT 'wallet_claimables', COUNT(*) FROM wallet_claimables
-UNION ALL SELECT 'wallet_balance_history', COUNT(*) FROM wallet_balance_history
-UNION ALL SELECT 'wallet_history_enrich_state', COUNT(*) FROM wallet_history_enrich_state
-UNION ALL SELECT 'wallet_sync_progress', COUNT(*) FROM wallet_sync_progress
-UNION ALL SELECT 'wallet_history', COUNT(*) FROM wallet_history
-UNION ALL SELECT 'wallet_effects', COUNT(*) FROM wallet_effects
-UNION ALL SELECT 'wallet_sync_state', COUNT(*) FROM wallet_sync_state
-UNION ALL SELECT 'wallet_sync_logs', COUNT(*) FROM wallet_sync_logs
-UNION ALL SELECT 'pi_auth_members', COUNT(*) FROM pi_auth_members
-UNION ALL SELECT 'pi_auth_sessions', COUNT(*) FROM pi_auth_sessions
-UNION ALL SELECT 'pi_member_wallet_access', COUNT(*) FROM pi_member_wallet_access
-UNION ALL SELECT 'pi_auth_staff_roles', COUNT(*) FROM pi_auth_staff_roles
-UNION ALL SELECT 'pi_auth_permission_grants', COUNT(*) FROM pi_auth_permission_grants
-UNION ALL SELECT 'pi_auth_audit_log', COUNT(*) FROM pi_auth_audit_log
-UNION ALL SELECT 'pi_member_notifications', COUNT(*) FROM pi_member_notifications
-UNION ALL SELECT 'pi_owner_transfer_requests', COUNT(*) FROM pi_owner_transfer_requests
-UNION ALL SELECT 'plans', COUNT(*) FROM plans
-UNION ALL SELECT 'app_settings', COUNT(*) FROM app_settings;
+SELECT
+  (SELECT COUNT(*) FROM wallets) AS wallets,
+  (SELECT COUNT(*) FROM wallet_accounts) AS wallet_accounts,
+  (SELECT COUNT(*) FROM wallet_tokens) AS wallet_tokens,
+  (SELECT COUNT(*) FROM wallet_claimables) AS wallet_claimables,
+  (SELECT COUNT(*) FROM wallet_balance_history) AS wallet_balance_history,
+  (SELECT COUNT(*) FROM wallet_history_enrich_state) AS wallet_history_enrich_state,
+  (SELECT COUNT(*) FROM wallet_sync_progress) AS wallet_sync_progress,
+  (SELECT COUNT(*) FROM wallet_history) AS wallet_history,
+  (SELECT COUNT(*) FROM wallet_effects) AS wallet_effects,
+  (SELECT COUNT(*) FROM wallet_sync_state) AS wallet_sync_state,
+  (SELECT COUNT(*) FROM wallet_sync_logs) AS wallet_sync_logs,
+  (SELECT COUNT(*) FROM pi_auth_members) AS pi_auth_members,
+  (SELECT COUNT(*) FROM pi_auth_sessions) AS pi_auth_sessions,
+  (SELECT COUNT(*) FROM pi_member_wallet_access) AS pi_member_wallet_access,
+  (SELECT COUNT(*) FROM pi_auth_staff_roles) AS pi_auth_staff_roles,
+  (SELECT COUNT(*) FROM pi_auth_permission_grants) AS pi_auth_permission_grants,
+  (SELECT COUNT(*) FROM pi_auth_audit_log) AS pi_auth_audit_log,
+  (SELECT COUNT(*) FROM pi_member_notifications) AS pi_member_notifications,
+  (SELECT COUNT(*) FROM pi_owner_transfer_requests) AS pi_owner_transfer_requests,
+  (SELECT COUNT(*) FROM plans) AS plans,
+  (SELECT COUNT(*) FROM app_settings) AS app_settings;
 
 -- QUERY 5: Confirm critical indexes exist.
 SELECT name FROM sqlite_master
@@ -209,34 +197,30 @@ PRAGMA foreign_key_check;
 
 -- QUERY 8: Verify additive Telegram delivery and report objects after migrations 0007–0008.
 -- This query does not inspect, alter, or assume the schema of the legacy telegram_queue.
-SELECT 'pi_telegram_links' AS object_name,
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_links') THEN 'PRESENT' ELSE 'MISSING' END AS result
-UNION ALL SELECT 'pi_telegram_link_codes',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_link_codes') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_notification_templates',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_templates') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_telegram_outbox',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_outbox') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_member_notification_settings',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_settings') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_notification_report_snapshots',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_report_snapshots') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_member_notification_event_preferences',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_event_preferences') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_member_notification_wallet_scope',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallet_scope') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'pi_member_notification_wallets',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallets') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'idx_pi_telegram_outbox_due',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_telegram_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'idx_pi_notification_report_snapshots_uid_date',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_notification_report_snapshots_uid_date') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'idx_pi_member_notification_wallets_wallet',
-  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_member_notification_wallets_wallet') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'wallet.activity default Telegram template',
-  CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'notification_batch_minutes_default setting',
-  CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='notification_batch_minutes_default') THEN 'PRESENT' ELSE 'MISSING' END
-UNION ALL SELECT 'wallet.digest default Telegram template',
-  CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.digest' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
-ORDER BY object_name;
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_links') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_telegram_links,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_link_codes') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_telegram_link_codes,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_templates') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_notification_templates,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_outbox') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_telegram_outbox,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_settings') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_settings,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_report_snapshots') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_notification_report_snapshots,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_event_preferences') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_event_preferences,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallet_scope') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_wallet_scope,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallets') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_wallets,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_telegram_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_telegram_outbox_due,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_notification_report_snapshots_uid_date') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_notification_report_snapshots_uid_date,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_member_notification_wallets_wallet') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_member_notification_wallets_wallet,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS wallet_activity_default_telegram_template,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='notification_batch_minutes_default') THEN 'PRESENT' ELSE 'MISSING' END) AS notification_batch_minutes_default_setting,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.digest' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS wallet_digest_default_telegram_template,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='security.alert' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS security_alert_default_telegram_template,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='system.announcement' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS system_announcement_default_telegram_template;
+
+-- QUERY 9: Verify Web Push subscription and delivery objects after migration 0010.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_push_settings') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_push_settings,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_web_push_subscriptions') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_web_push_subscriptions,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_web_push_outbox') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_web_push_outbox,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_subscriptions_uid') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_web_push_subscriptions_uid,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_web_push_outbox_due,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='push_enabled') THEN 'PRESENT' ELSE 'MISSING' END) AS push_enabled_setting;

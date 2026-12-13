@@ -1,3 +1,4 @@
+import { enqueuePushForNotification } from './web-push.mjs';
 const TEMPLATE_VARIABLES = new Set(['wallet_name','effects_inserted','notification_title','notification_body','created_at','total_events','total_effects','wallet_summary']);
 const ALLOWED_TAGS = /<\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre)>/gi;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,7 +28,7 @@ export async function createSystemAnnouncement(env, actor, input={}) {
     FROM pi_auth_members WHERE status='active' AND role IN ('owner','admin','staff','member')`)
     .bind(title,body,JSON.stringify(data),sourceKey).run();
   const recipients=Number(result.meta?.changes||0);
-  if(recipients>0)await enqueueTelegramForNotification(env,sourceKey);
+  if(recipients>0){await enqueueTelegramForNotification(env,sourceKey);await enqueuePushForNotification(env,sourceKey);}
   return {success:true,announcement_id:announcementId,recipients};
 }
 
@@ -44,7 +45,7 @@ export async function createSecurityAlert(env, uid, input={}) {
     VALUES(?,'security.alert',?,?,?,?,?)`)
     .bind(target,title,body,severity,JSON.stringify(data),sourceKey).run();
   const created=Number(result.meta?.changes||0)===1;
-  if(created) await enqueueTelegramForNotification(env,sourceKey);
+  if(created){await enqueueTelegramForNotification(env,sourceKey);await enqueuePushForNotification(env,sourceKey);}
   return {created,notification_id:created?Number(result.meta?.last_row_id||0):null};
 }
 function validateTemplate(value) {
@@ -218,14 +219,16 @@ export async function saveNotificationSettings(env,uid,input) {
 }
 
 export async function createDailyDigests(env, now=Date.now()) {
-  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
-  if(!isEnabled(setting?.setting_value))return {created:0};
-  const users=await env.DB.prepare(`SELECT s.uid,s.daily_report_hour,s.timezone,s.report_format,l.chat_id,t.id AS template_id
+  const telegramSetting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
+  const telegramEnabled=isEnabled(telegramSetting?.setting_value);
+  const users=await env.DB.prepare(`SELECT s.uid,s.daily_report_hour,s.timezone,s.report_format,
+      CASE WHEN p.uid IS NOT NULL THEN l.chat_id ELSE NULL END AS chat_id,
+      CASE WHEN p.uid IS NOT NULL THEN t.id ELSE NULL END AS template_id
     FROM pi_member_notification_settings s
-    INNER JOIN pi_telegram_links l ON l.uid=s.uid
-    INNER JOIN pi_member_notification_preferences p ON p.uid=s.uid AND p.channel='telegram' AND p.enabled=1
     INNER JOIN pi_auth_members m ON m.uid=s.uid AND m.status='active'
-    INNER JOIN pi_notification_templates t ON t.template_key='wallet.digest' AND t.channel='telegram' AND t.is_active=1
+    LEFT JOIN pi_telegram_links l ON l.uid=s.uid
+    LEFT JOIN pi_member_notification_preferences p ON p.uid=s.uid AND p.channel='telegram' AND p.enabled=1
+    LEFT JOIN pi_notification_templates t ON t.template_key='wallet.digest' AND t.channel='telegram' AND t.is_active=1
     WHERE s.delivery_mode='daily'
       AND COALESCE((SELECT enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=s.uid AND ep.event_type='wallet.digest'),1)=1
       AND NOT EXISTS (SELECT 1 FROM pi_member_notification_event_preferences ep
@@ -235,13 +238,21 @@ export async function createDailyDigests(env, now=Date.now()) {
           AND nw.wallet_id IN (SELECT CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER)
             FROM pi_member_notifications n WHERE n.uid=s.uid AND n.notification_type='wallet.activity') AND nw.enabled=1))`).all();
   let created=0;
+  const pushSources=new Set();
   for(const user of users.results||[]){
     const timezone=validTimeZone(user.timezone)?user.timezone:'Asia/Ho_Chi_Minh';
     const local=localDateParts(now,timezone);
     if(local.hour<Number(user.daily_report_hour||0))continue;
     const reportDate=[local.year,String(local.month).padStart(2,'0'),String(local.day).padStart(2,'0')].join('-');
-    const exists=await env.DB.prepare('SELECT id FROM pi_notification_report_snapshots WHERE uid=? AND report_date=?').bind(user.uid,reportDate).first();
-    if(exists)continue;
+    const exists=await env.DB.prepare('SELECT id,notification_id FROM pi_notification_report_snapshots WHERE uid=? AND report_date=?').bind(user.uid,reportDate).first();
+    if(exists){
+      if(exists.notification_id&&telegramEnabled&&user.chat_id&&user.template_id){
+        await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
+          VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,exists.notification_id,user.chat_id,user.template_id).run();
+      }
+      pushSources.add('wallet-digest:'+reportDate);
+      continue;
+    }
     const previous=await env.DB.prepare('SELECT MAX(last_notification_id) AS last_id FROM pi_notification_report_snapshots WHERE uid=?').bind(user.uid).first();
     const events=await env.DB.prepare(`SELECT id,title,body,data_json,created_at FROM pi_member_notifications
       WHERE uid=? AND notification_type='wallet.activity' AND id>COALESCE(?,0)
@@ -279,10 +290,14 @@ export async function createDailyDigests(env, now=Date.now()) {
       VALUES(?,?,?,?,?,?,?,?,?)`)
       .bind(user.uid,reportDate,notification.id,events.results[0].id,events.results[events.results.length-1].id,
         events.results.length,totalEffects,user.report_format,JSON.stringify(snapshot)).run();
-    await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
-      VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,notification.id,user.chat_id,user.template_id).run();
+    if(telegramEnabled&&user.chat_id&&user.template_id){
+      await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
+        VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,notification.id,user.chat_id,user.template_id).run();
+    }
+    pushSources.add(sourceKey);
     created++;
   }
+  for(const sourceKey of pushSources) await enqueuePushForNotification(env,sourceKey);
   return {created};
 }
 export async function getDailyReportSnapshots(env,uid,limit=30) {
@@ -325,11 +340,12 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
 }
 
 export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
-  const token=String(env.TELEGRAM_BOT_TOKEN||'');
-  if(!token)return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured'};
-  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
-  if(!isEnabled(setting?.setting_value))return {processed:0,skipped:'Telegram delivery is disabled'};
+  // Daily digests are channel-independent: create in-app/Push reports even when Telegram is OFF.
   const daily=await createDailyDigests(env);
+  const token=String(env.TELEGRAM_BOT_TOKEN||'');
+  if(!token)return {processed:0,skipped:'TELEGRAM_BOT_TOKEN is not configured',daily_digests_created:daily.created};
+  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
+  if(!isEnabled(setting?.setting_value))return {processed:0,skipped:'Telegram delivery is disabled',daily_digests_created:daily.created};
   await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,last_error='Expired after 48 hours; suppressed to prevent recovery burst'
     WHERE status IN ('pending','retry','sending') AND created_at<datetime('now','-48 hours')`).run();
   const rows=await env.DB.prepare(`SELECT q.id,q.uid,q.chat_id,q.template_id,q.attempts,n.title,n.body,n.data_json,n.created_at,

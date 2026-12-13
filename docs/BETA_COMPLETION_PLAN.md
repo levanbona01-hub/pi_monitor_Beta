@@ -37,7 +37,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ### D1 integration validation
 
 - `tests/d1-integration.test.mjs` runs the actual Worker module inside Miniflare with a disposable local D1 database.
-- The test applies migrations 0000–0009, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access and assignment revocation, Admin global allow/deny, Staff direct/team access, global/wallet/member/team deny precedence, expired Staff assignments and team grants, inactive teams, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, Owner transfer request/reject/cancel/expiry/acceptance and single-Owner preservation, audit access, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
+- The test applies migrations 0000–0010, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access and assignment revocation, Admin global allow/deny, Staff direct/team access, global/wallet/member/team deny precedence, expired Staff assignments and team grants, inactive teams, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, Owner transfer request/reject/cancel/expiry/acceptance and single-Owner preservation, audit access, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
 - This is a local D1 integration test using Miniflare's D1 runtime, not a live remote Cloudflare D1 test. Production D1 still requires backup and schema preflight.
 
 ### Database baseline
@@ -45,7 +45,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
 - PR #51 adds migrations `0007_telegram_delivery.sql` and `0008_notification_delivery_settings.sql`; both are additive, preserve the legacy `telegram_queue` table without schema assumptions, and have SQLite migration-smoke coverage. They have **not** been applied to the live D1.
 - It uses `CREATE TABLE/INDEX IF NOT EXISTS` only; it does not alter existing tables or delete records.
-- `tests/migration-smoke.py` applies migrations 0000–0008 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
+- `tests/migration-smoke.py` applies migrations 0000–0010 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
 ## Implementation status (after PRs #7–#41)
@@ -110,10 +110,10 @@ Still open in the wallet workstream:
 - [x] Verify per-user notification ownership, read/read-all, channel preferences, event preferences, and selected Wallet resource scope against Miniflare D1.
 - [x] Add Telegram one-time Chat ID linking, webhook secret validation, server-only Bot secrets, versioned templates, allowlist/escaping, preview, test-send to the acting administrator's own linked Chat ID, and version rollback.
 - [x] Add instant delivery, fixed-window batch delivery (default 5 minutes), timezone-aware daily digest snapshots, grouped messages, delivery reports, retry/backoff, dead-letter and stale-queue suppression. PR #51 CI: 82/82 tests in both workflows; migrations 0007–0008 pass SQLite smoke. The existing legacy `telegram_queue` schema/data are not altered.
-- [ ] Implement Web Push subscription/delivery and service-worker hosting; Push is not implemented and must not be represented as complete.
+- [x] Implement Web Push subscription/delivery and service-worker hosting in PR #53: VAPID ES256, RFC 8291 encryption, HTTPS provider allowlist, per-UID device subscriptions, bounded outbox/retry, service worker and member/Owner controls. Both CI workflows pass 95/95 tests, 0 failures. Regression tests cover Push-only daily digest creation with Telegram disabled/no Bot Token, repair of a missing Push outbox for an existing daily snapshot, and dead-lettering all queued rows when a Push subscription expires (404/410). Migration 0010 and VAPID/Cron are not deployed, and Pi Browser/HTTPS acceptance remains pending.
 - [ ] Wire remaining security-alert and system-announcement event producers.
 - [ ] Complete live Cloudflare webhook/Cron/D1 and Pi Browser event-to-delivery acceptance; PR #51 remains draft/open and has not been deployed or applied to D1.
-- [ ] Add permission-checked CSV export for wallet/operational reports.
+- [x] Add permission-checked Wallet history CSV export in PR #53: requires `reports.view` + `reports.export` and Wallet visibility; Member is limited to linked Wallets, Staff to assigned/team scope, Admin to granted scope and Owner is global. Includes IANA timezone/DST boundaries, 366-day/10,000-row/500-Wallet caps, spreadsheet formula-injection protection and audit trail. Both CI workflows pass 95/95 tests. Report tests also verify wallet-scoped Admin deny precedence over global report grants. XLSX is implemented; PDF export and broader Node operational reports remain open.
 
 ### 5. Support and service foundation
 
