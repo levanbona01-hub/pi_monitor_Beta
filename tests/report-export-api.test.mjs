@@ -40,7 +40,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
   try{
     await db.prepare(`INSERT INTO pi_auth_members(uid,username,role,status) VALUES
       ('owner-r','owner-r','owner','active'),('admin-denied','admin-denied','admin','active'),
-      ('admin-r','admin-r','admin','active'),('staff-r','staff-r','staff','active'),
+      ('admin-r','admin-r','admin','active'),('admin-wallet-denied','admin-wallet-denied','admin','active'),('staff-r','staff-r','staff','active'),
       ('member-r','member-r','member','active'),('other-member','other-member','member','active')`).run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('=HYPERLINK(\"https://bad.example\")','GREPORTWALLETONE'),('Wallet B','GREPORTWALLETTWO')").run();
     await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('member-r',1),('other-member',2)").run();
@@ -53,16 +53,29 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
     await addGrant(db,'admin-r','reports.view','global','*');
     await addGrant(db,'admin-r','reports.export','global','*');
     await addGrant(db,'admin-r','wallets.view','global','*');
+    for(const permission of ['reports.view','reports.export'])await addGrant(db,'admin-wallet-denied',permission,'global','*');
+    await addGrant(db,'admin-wallet-denied','wallets.view','global','*');
+    await addGrant(db,'admin-wallet-denied','reports.export','wallet','2','deny');
     for(const permission of ['reports.view','reports.export'])await addGrant(db,'member-r',permission,'global','*');
     for(const permission of ['wallets.view','reports.view','reports.export'])await addGrant(db,'staff-r',permission,'member','member-r');
 
     const tokens={};
-    for(const uid of ['owner-r','admin-denied','admin-r','staff-r','member-r'])tokens[uid]=await addSession(db,uid);
+    for(const uid of ['owner-r','admin-denied','admin-r','admin-wallet-denied','staff-r','member-r'])tokens[uid]=await addSession(db,uid);
     async function api(uid,path,method='GET'){
       return mf.dispatchFetch('https://pi-monitor-test.local'+path,{method,headers:{Authorization:'Bearer '+tokens[uid]}});
     }
     let response=await api('admin-denied','/api/center/reports/export-options');
     assert.equal(response.status,403);
+
+    response=await api('admin-wallet-denied','/api/center/reports/export-options');
+    assert.equal(response.status,200);
+    const deniedOptions=await response.json();
+    assert.deepEqual(deniedOptions.wallets.map(w=>Number(w.id)),[1]);
+    response=await api('admin-wallet-denied','/api/center/reports/wallet-history.csv'+query);
+    assert.equal(response.status,200);
+    const deniedAdminCsv=await response.text();
+    assert.match(deniedAdminCsv,/TX1/);
+    assert.doesNotMatch(deniedAdminCsv,/TX3/);
 
     for(const uid of ['member-r','staff-r','admin-r']){
       response=await api(uid,'/api/center/reports/export-options');
