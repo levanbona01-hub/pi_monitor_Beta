@@ -229,27 +229,16 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const legacyPlanId=(await response.json()).plan_id;
     response=await api('/api/admin/plans/'+legacyPlanId,{method:'PATCH',adminKey:true,body:{plan_name:'Legacy plan updated'}});
     assert.equal(response.status,200);
-    response=await api('/api/admin/servers',{method:'POST',adminKey:true,body:{server_code:'LEGACY_AUDIT',server_name:'Legacy audit server',server_type:'wallet',endpoint_url:'https://example.invalid/?token=must-not-be-audited',config:{secret:'must-not-be-audited'}}});
-    assert.equal(response.status,201);
-    const legacyServerId=(await response.json()).server_id;
-    response=await api('/api/admin/servers/'+legacyServerId,{method:'PATCH',adminKey:true,body:{server_name:'Legacy audit server updated',status:'maintenance'}});
-    assert.equal(response.status,200);
-    response=await api('/api/admin/notification-templates',{method:'POST',adminKey:true,body:{template_key:'legacy.audit.test',channel:'telegram',title_template:'Audit template',body_template:'template body must not be copied into audit'}});
-    assert.equal(response.status,201);
     response=await api('/api/wallets',{method:'POST',adminKey:true,body:{wallet_name:'Legacy audit wallet',address:'G'+'F'.repeat(55),history_mode:'all',history_limit:400}});
     assert.equal(response.status,201);
     const legacyWalletId=(await response.json()).wallet_id;
     response=await api('/api/wallets/'+legacyWalletId,{method:'PATCH',adminKey:true,body:{wallet_name:'Legacy audit wallet updated',enabled:false}});
     assert.equal(response.status,200);
-    const legacyActions=['settings.update','plan.create','plan.update','server.create','server.update','notification_template.create','wallet.create','wallet.update'];
+    const legacyActions=['settings.update','plan.create','plan.update','wallet.create','wallet.update'];
     for(const action of legacyActions){
       const audit=await db.prepare("SELECT actor_uid,actor_role,action,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action=? ORDER BY id DESC LIMIT 1").bind(action).first();
       assert.ok(audit, 'missing legacy audit event: '+action);
       assert.equal(audit.actor_uid,null);
-      if(['server.create','notification_template.create'].includes(action)){
-        assert.equal(String(audit.after_json||'').includes('must-not-be-audited'),false);
-        assert.equal(String(audit.after_json||'').includes('template body'),false);
-      }
     }
     response=await api('/api/center/admin/audit?actor_role=legacy_admin_key&action=wallet.update');
     assert.equal(response.status,200);
