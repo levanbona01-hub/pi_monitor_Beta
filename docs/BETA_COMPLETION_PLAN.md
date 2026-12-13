@@ -92,8 +92,8 @@ Still open in the wallet workstream:
 - [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. Both GitHub workflows and Miniflare/SQLite tests passed; live Cloudflare D1/Pi Browser acceptance remains pending.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
-- [x] Record successful and authenticated denied member role/status changes as append-only `member.update` audit events; integration tests cover permission denial, Admin-role restrictions, self/Owner protection, invalid roles and Owner/Admin transitions.
-- [ ] Extend success/denial audit coverage route-by-route across wallet, assignment, grant, notification and system-setting operations; complete the full role-transition matrix.
+- [x] Record successful and authenticated denied member role/status changes, staff assignment denials, and non-Owner permission-grant access denials as append-only audit events; Miniflare tests verify these paths.
+- [ ] Extend success/denial audit coverage route-by-route across wallet, notification and system-setting operations; complete the full role-transition matrix.
 - [ ] Remove legacy ADMIN_KEY UI access only after Pi-authenticated Admin flows and regression tests pass.
 
 ### 3. Staff and Admin Center
