@@ -61,6 +61,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     await addMember('member-2', 'member-two', 'member');
     await addMember('staff-1', 'staff-one', 'staff');
     await addMember('admin-1', 'admin-one', 'admin');
+    await addMember('admin-2', 'admin-two', 'admin');
 
     const ownerToken = await addSession('owner-1', 'owner-integration-token');
     const memberToken = await addSession('member-1', 'member-integration-token');
@@ -313,6 +314,28 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     await db.prepare("UPDATE pi_auth_sessions SET expires_at='2020-01-01T00:00:00.000Z' WHERE session_hash=?")
       .bind(expiredSessionHash).run();
     assert.equal((await api('/api/auth/me', { token: unlinkedToken })).status, 401);
+
+    // Role transition matrix: Admin may manage Member/Staff but not Admin; Owner alone can change Admin roles.
+    response=await api('/api/center/admin/members/member-2',{method:'PATCH',token:adminToken,body:{role:'staff'}});
+    assert.equal(response.status,403);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{
+      uid:'admin-1',permission_code:'members.manage',effect:'allow',scope_type:'global',scope_id:'*',reason:'Role transition matrix test'
+    }});
+    assert.equal(response.status,201);
+    response=await api('/api/center/admin/members/admin-2',{method:'PATCH',token:adminToken,body:{role:'member'}});
+    assert.equal(response.status,403);
+    response=await api('/api/center/admin/members/admin-1',{method:'PATCH',token:adminToken,body:{status:'suspended'}});
+    assert.equal(response.status,403);
+    response=await api('/api/center/admin/members/member-2',{method:'PATCH',token:adminToken,body:{role:'staff'}});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/members/member-2',{method:'PATCH',body:{role:'member',status:'active'}});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/members/admin-2',{method:'PATCH',body:{role:'staff'}});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/members/member-2',{method:'PATCH',body:{role:'owner'}});
+    assert.equal(response.status,400);
+    const deniedRoleAudits=await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE action='member.update' AND outcome='denied' AND actor_uid='admin-1'").first();
+    assert.ok(Number(deniedRoleAudits.n)>=3);
 
     // Pending/suspended accounts cannot use an otherwise valid session; Owner controls activation.
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES(? ,?,'member','pending')")
