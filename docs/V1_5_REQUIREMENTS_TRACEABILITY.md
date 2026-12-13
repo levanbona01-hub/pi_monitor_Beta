@@ -91,7 +91,7 @@ Do not mark a configuration area complete if only its data model, placeholder ca
 - Secure server-issued sessions, expiry, revocation and logout.
 - Owner transfer with current-Owner initiation, recipient Pi re-authenticated acceptance, 24-hour expiry, one-pending-request constraint, atomic role transfer, previous Owner demoted to Admin, and audit evidence.
 - Default-deny authorization on every protected route.
-- Owner transfer implementation is `TESTED — NEEDS ACCEPTANCE` on PR #46: Beta Wallet and RBAC CI passed, including Miniflare D1 lifecycle scenarios and migration 0005 SQLite smoke. The live D1 table `pi_owner_transfer_requests` was created and verified on 2026-12-12. The pending-request unique index is scoped to `current_owner_uid`, and API v2.5.0 now checks pending requests for the current Owner only. Live Worker deployment and Pi Browser acceptance are still pending.
+- Owner transfer implementation is `TESTED — NEEDS ACCEPTANCE` in `main`: PR #46 delivered the workflow and PR #50 (merged to main) added fresh Pi Platform re-authentication at recipient acceptance. PR #50 exact-head Beta Wallet and RBAC workflows each passed 80/80 tests. Issue #48 records that the live D1 table `pi_owner_transfer_requests` and its indexes were created/checked; exact migration-ledger application status is not established by that journal. Live Worker deployment/version and Pi Browser acceptance remain pending.
 - Input validation, safe errors, rate limiting/CORS review and secret handling.
 - Append-only/auditable records for sensitive administrative changes.
 - Additive D1 migrations, backup/preflight, indexes, foreign-key integrity and rollback/forward-fix plan.
