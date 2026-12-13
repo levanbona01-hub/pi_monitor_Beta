@@ -45,5 +45,5 @@ test('CSV quotes fields, neutralizes spreadsheet formulas and formats local time
 
 test('default report window is the last 30 local calendar days',()=>{
   const range=defaultReportDateRange('Asia/Ho_Chi_Minh',Date.UTC(2026,11,13,17,0,0));
-  assert.deepEqual(range,{from:'2026-11-15',to:'2026-12-14',timeZone:'Asia/Ho_Chi_Minh'});
+  assert.deepEqual(range,{from:'2026-11-15',to:'2026-12-14',timezone:'Asia/Ho_Chi_Minh'});
 });
