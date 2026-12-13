@@ -174,3 +174,16 @@ When this checklist and a later user-approved written scope decision differ, rec
 - Date boundaries are computed from IANA local midnight (including DST), max 366 days, 10,000 rows and 500 Wallets per export. CSV uses UTF-8 BOM/CRLF, quoted fields, formula-injection neutralization and audit records with only scope/date/count metadata.
 - CI on PR #53 tested code head `1ba90108708fab607a3d5e8d985f054258c6cdb1`: Beta Wallet run `49058599041` and RBAC Team run `49058599051`, both 95/95 tests, 0 failed; migration smoke 0000–0010 passed. Tests cover Member/Staff/Admin/Owner scope, denied cross-wallet access, matching wallet-scoped Admin deny precedence, timezone boundaries, formula injection, audit, Push-only daily digest, recovery of a missing daily-digest outbox row and multi-row 404/410 dead-letter cleanup.
 - Status: `TESTED — NEEDS ACCEPTANCE`; PR #53 is Draft/OPEN, not merged or deployed. PDF export and Node-specific reports remain outstanding; CSV/XLSX are implemented, but the full PDF/XLSX/CSV requirement is not yet complete.
+
+
+## 9. Support Ticket Center — current implementation checkpoint (2026-12-13)
+
+**Scope:** v1.5 Member Center support requests and Staff Center ticket handling (sections 5.1 and 5.3), with backend RBAC, audit and data-integrity requirements. PR #55 is OPEN/DRAFT and based on PR #53's feature branch; current head: `f87eb3a88a1f6eeef5fb8125781fead38e178384`. This work is not in `main` and is not target-environment accepted.
+
+- `migrations/0011_support_tickets.sql`: additive ticket, message and event tables, indexes and append-only triggers.
+- `migrations/0012_support_ticket_message_idempotency.sql`: additive nullable message idempotency key and unique index; existing messages remain valid with NULL keys.
+- Ticket create, reply/internal-note, status/assignment update, event and audit writes now use atomic D1 batches. Create applies the five-active-ticket cap inside its conditional INSERT; replies are idempotent per ticket/author and updates use optimistic ticket-version checks.
+- GET list filters authorization scope in SQL before LIMIT: Owner/Admin authorized global view, Member requester-only, Staff allow grants across global/ticket/member-assignment/team scopes with active expiry/team checks and deny precedence. Exact total count and stable ID cursor pagination replace the former global 500-row prefetch. Dashboard exposes load-more and sends retry-stable idempotency keys; CORS allows that request header.
+- Tests in `tests/support-tickets-api.test.mjs` cover role/scope behavior, internal-note confidentiality, append-only records, failure-injected audit rollback for create/reply/update, idempotent reply retry, concurrent five-ticket cap, concurrent duplicate create, older-than-500 Staff ticket visibility, deny precedence and cursor pagination. `tests/migration-smoke.py` now applies 0000–0012; D1 preflight Query 10 checks the new idempotency column/index.
+- Status: **IMPLEMENTED — NEEDS TEST**. Exact-head Beta Wallet run `49075722021` and RBAC run `49075722016` are QUEUED. Re-review and test verification remain pending; no test pass is claimed. No live D1, Worker deployment, Cloudflare or Pi Browser acceptance has been performed.
+
