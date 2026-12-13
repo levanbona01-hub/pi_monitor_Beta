@@ -100,8 +100,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$OPERATION" == "delete_merged_branch" ]]; then
-            open_pr_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
-            test "$open_pr_count" = "0" || { echo "::error::Branch is used by an open PR."; exit 1; }
+            open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
+            open_base_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BRANCH_NAME" --json number --jq 'length')"
+            test "$open_head_count" = "0" && test "$open_base_count" = "0" || { echo "::error::Branch is referenced as head or base by an open PR."; exit 1; }
             branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
             merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
             match="$(jq --arg sha "$branch_sha" '[.[] | select(.headRefOid == $sha)] | length' <<< "$merged_prs")"
@@ -115,8 +116,9 @@ jobs:
               echo "- Reason: $REASON"
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid)"
-            jq -e '.state == "OPEN" and .isDraft == false' <<< "$pr_json" >/dev/null || {
+            default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+            pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,baseRefName,headRefOid)"
+            jq -e --arg default_branch "$default_branch" '.state == "OPEN" and .isDraft == false and .baseRefName == $default_branch' <<< "$pr_json" >/dev/null || {
               echo "::error::PR must be open and non-draft before approval."; exit 1;
             }
             head_sha="$(jq -r '.headRefOid' <<< "$pr_json")"
@@ -168,8 +170,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$BRANCH_NAME" != "main"
-          open_pr_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
-          test "$open_pr_count" = "0" || { echo "::error::Branch is still used by an open PR."; exit 1; }
+          open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
+          open_base_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BRANCH_NAME" --json number --jq 'length')"
+          test "$open_head_count" = "0" && test "$open_base_count" = "0" || { echo "::error::Branch is referenced as head or base by an open PR."; exit 1; }
           merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
           branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
           test "$branch_sha" = "$EXPECTED_SHA" || { echo "::error::Branch head changed after approval request; refusing deletion."; exit 1; }
@@ -187,16 +190,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,mergeable,reviewDecision,statusCheckRollup,headRefOid)"
-          jq -e '
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid)"
+          jq -e --arg default_branch "$default_branch" '
             .state == "OPEN"
+            and .baseRefName == $default_branch
             and .isDraft == false
             and .mergeable == "MERGEABLE"
             and .reviewDecision != "CHANGES_REQUESTED"
             and (.statusCheckRollup | length > 0)
             and all(.statusCheckRollup[]; (.conclusion == "SUCCESS") or (.state == "SUCCESS"))
           ' <<< "$pr_json" >/dev/null || {
-            echo "::error::PR must be open, non-draft, mergeable, approved, and have at least one all-success check. No merge performed."
+            echo "::error::PR must target the default branch, be open/non-draft/mergeable, have no changes-requested review, and have all checks successful. No merge performed."
             exit 1
           }
           head_sha="$(jq -r '.headRefOid' <<< "$pr_json")"
