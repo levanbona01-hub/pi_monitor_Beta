@@ -14,7 +14,7 @@ import {
   getWebPushConfig, getWebPushStatus, saveWebPushSubscription, removeWebPushSubscription,
   enqueuePushForNotification, processWebPushOutbox
 } from './web-push.mjs';
-import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, validReportTimeZone } from './report-export.mjs';
+import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -205,41 +205,31 @@ export default {
         return json({success:true,wallets:allowed.map(w=>({id:w.id,wallet_name:w.wallet_name})),
           ...defaultReportDateRange(timezone),max_days:366,max_rows:10000});
       }
-      if (url.pathname === '/api/center/reports/wallet-history.csv' && method==='GET') {
+      if ((url.pathname === '/api/center/reports/wallet-history.csv' || url.pathname === '/api/center/reports/wallet-history.xlsx') && method==='GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        const timezone=url.searchParams.get('timezone')||'Asia/Ho_Chi_Minh';
-        const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
-        let range;
-        try{range=reportDateRangeToUtc(from,to,timezone)}catch(e){return error(e.message,400)}
-        const allowed=await getReportExportableWallets(actor);
-        if(!allowed.length)return error('Bạn chưa được cấp quyền xuất báo cáo Wallet.',403);
-        const requestedWallet=url.searchParams.get('wallet_id')||'';
-        let selected=allowed;
-        if(requestedWallet){
-          if(!/^\d+$/.test(requestedWallet)||!Number.isSafeInteger(Number(requestedWallet)))return error('Wallet ID không hợp lệ.',400);
-          selected=allowed.filter(w=>Number(w.id)===Number(requestedWallet));
-          if(!selected.length)return error('Bạn không có quyền xuất dữ liệu Wallet này.',403);
-        }
-        if(selected.length>500)return error('Phạm vi có hơn 500 Wallet; hãy chọn một Wallet hoặc thu hẹp phạm vi được cấp quyền.',413);
-        const ids=selected.map(w=>Number(w.id));
-        const placeholders=ids.map(()=>'?').join(',');
-        const result=await env.DB.prepare(`SELECT h.wallet_id,w.wallet_name,w.address AS wallet_address,
-          h.time_vn,h.time_utc,h.change_type,h.effect_type,h.asset_amount,h.asset_type,h.asset_code,h.asset_issuer,
-          h.fee_stroops,h.from_address,h.to_address,h.source_account,h.ledger,h.memo_type,h.memo,h.tx_hash,h.effect_id
-          FROM wallet_history h INNER JOIN wallets w ON w.id=h.wallet_id
-          WHERE h.wallet_id IN (${placeholders}) AND h.time_utc>=? AND h.time_utc<?
-          ORDER BY h.time_utc ASC,h.id ASC LIMIT 10001`).bind(...ids,range.fromUtc,range.toUtc).all();
-        const rows=result.results||[];
-        if(rows.length>10000)return error('Báo cáo vượt quá 10.000 dòng. Hãy chọn khoảng thời gian ngắn hơn hoặc một Wallet.',413);
+        const report=await getWalletHistoryExportData(actor,url);
+        if(report.error)return error(report.error,report.status||400);
+        const isXlsx=url.pathname.endsWith('.xlsx');
+        const action=isXlsx?'report.export.xlsx':'report.export.csv';
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json)
-          VALUES(?,?,'report.export.csv','wallet_report',?,'success',?)`)
-          .bind(actor.uid,actor.role,requestedWallet||'all',JSON.stringify({wallet_ids:ids,from,to,timezone,row_count:rows.length})).run();
-        const csv=buildWalletHistoryCsv(rows,timezone);
+          VALUES(?,?,?,'wallet_report',?,'success',?)`)
+          .bind(actor.uid,actor.role,action,report.requestedWallet||'all',JSON.stringify({
+            wallet_ids:report.ids,from:report.from,to:report.to,timezone:report.timezone,row_count:report.rows.length
+          })).run();
+        if(isXlsx){
+          const xlsx=buildWalletHistoryXlsx(report.rows,report.timezone);
+          return new Response(xlsx,{status:200,headers:{
+            ...cors(),'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition':'attachment; filename="pi-monitor-wallet-report-'+report.from+'-'+report.to+'.xlsx"',
+            'Cache-Control':'no-store'
+          }});
+        }
+        const csv=buildWalletHistoryCsv(report.rows,report.timezone);
         return new Response(csv,{status:200,headers:{
           ...cors(),'Content-Type':'text/csv; charset=utf-8',
-          'Content-Disposition':'attachment; filename="pi-monitor-wallet-report-'+from+'-'+to+'.csv"',
+          'Content-Disposition':'attachment; filename="pi-monitor-wallet-report-'+report.from+'-'+report.to+'.csv"',
           'Cache-Control':'no-store'
         }});
       }
@@ -659,6 +649,32 @@ export default {
         }
         if(actor.role==='member')return await memberScopedPermissionAllowed(actor,permission,walletId);
         return false;
+      }
+      async function getWalletHistoryExportData(actor,url) {
+        const timezone=url.searchParams.get('timezone')||'Asia/Ho_Chi_Minh';
+        const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
+        let range;
+        try{range=reportDateRangeToUtc(from,to,timezone)}catch(e){return {error:e.message,status:400}}
+        const allowed=await getReportExportableWallets(actor);
+        if(!allowed.length)return {error:'Bạn chưa được cấp quyền xuất báo cáo Wallet.',status:403};
+        const requestedWallet=url.searchParams.get('wallet_id')||'';
+        let selected=allowed;
+        if(requestedWallet){
+          if(!/^\\d+$/.test(requestedWallet)||!Number.isSafeInteger(Number(requestedWallet)))return {error:'Wallet ID không hợp lệ.',status:400};
+          selected=allowed.filter(w=>Number(w.id)===Number(requestedWallet));
+          if(!selected.length)return {error:'Bạn không có quyền xuất dữ liệu Wallet này.',status:403};
+        }
+        if(selected.length>500)return {error:'Phạm vi có hơn 500 Wallet; hãy chọn một Wallet hoặc thu hẹp phạm vi được cấp quyền.',status:413};
+        const ids=selected.map(w=>Number(w.id)),placeholders=ids.map(()=>'?').join(',');
+        const result=await env.DB.prepare(`SELECT h.wallet_id,w.wallet_name,w.address AS wallet_address,
+          h.time_vn,h.time_utc,h.change_type,h.effect_type,h.asset_amount,h.asset_type,h.asset_code,h.asset_issuer,
+          h.fee_stroops,h.from_address,h.to_address,h.source_account,h.ledger,h.memo_type,h.memo,h.tx_hash,h.effect_id
+          FROM wallet_history h INNER JOIN wallets w ON w.id=h.wallet_id
+          WHERE h.wallet_id IN (${placeholders}) AND h.time_utc>=? AND h.time_utc<?
+          ORDER BY h.time_utc ASC,h.id ASC LIMIT 10001`).bind(...ids,range.fromUtc,range.toUtc).all();
+        const rows=result.results||[];
+        if(rows.length>10000)return {error:'Báo cáo vượt quá 10.000 dòng. Hãy chọn khoảng thời gian ngắn hơn hoặc một Wallet.',status:413};
+        return {rows,ids,requestedWallet,from,to,timezone};
       }
       async function getReportExportableWallets(actor) {
         const all=await env.DB.prepare('SELECT id,wallet_name,address,enabled FROM wallets ORDER BY id').all();
