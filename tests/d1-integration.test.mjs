@@ -224,11 +224,16 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     // Legacy ADMIN_KEY mutation routes also append searchable audit records.
     response=await api('/api/admin/settings',{method:'PATCH',adminKey:true,body:{app_name:'Legacy audit test'}});
     assert.equal(response.status,200);
-    response=await api('/api/admin/plans',{method:'POST',adminKey:true,body:{plan_code:'LEGACY',plan_name:'Legacy plan',price_amount:'1',wallet_limit:2,history_limit:300}});
+    response=await api('/api/admin/plans',{method:'POST',adminKey:true,body:{plan_code:'LEGACY',plan_name:'Legacy plan',description:'Legacy description',features:{wallet_history:'all'},sort_order:7,price_amount:'1',wallet_limit:2,history_limit:300}});
     assert.equal(response.status,201);
     const legacyPlanId=(await response.json()).plan_id;
     response=await api('/api/admin/plans/'+legacyPlanId,{method:'PATCH',adminKey:true,body:{plan_name:'Legacy plan updated'}});
     assert.equal(response.status,200);
+    const legacyPlanAudit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action='plan.update' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(legacyPlanAudit.before_json).description,'Legacy description');
+    assert.equal(JSON.parse(legacyPlanAudit.after_json).plan_name,'Legacy plan updated');
+    assert.equal(JSON.parse(legacyPlanAudit.after_json).features_json,JSON.stringify({wallet_history:'all'}));
+    assert.equal(JSON.parse(legacyPlanAudit.after_json).sort_order,7);
     response=await api('/api/wallets',{method:'POST',adminKey:true,body:{wallet_name:'Legacy audit wallet',address:'G'+'F'.repeat(55),history_mode:'all',history_limit:400}});
     assert.equal(response.status,201);
     const legacyWalletId=(await response.json()).wallet_id;
