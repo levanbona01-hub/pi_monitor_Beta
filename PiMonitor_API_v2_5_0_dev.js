@@ -8,7 +8,8 @@ import {
   getNotificationSettings, saveNotificationSettings, getDailyReportSnapshots,
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
   listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
-  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert, createSystemAnnouncement
+  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert, createSystemAnnouncement,
+  getWebPushConfig, getWebPushStatus, saveWebPushSubscription, removeWebPushSubscription, enqueuePushForNotification, processWebPushOutbox
 } from './notification-center.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
@@ -165,6 +166,29 @@ export default {
         for (const wallet of allWallets.results||[]) if (await centerWalletViewAllowed(actor,wallet.id)) visibleWallets.push(wallet);
         return json({success:true,preferences:prefs.results||[],event_preferences:events.results||[],
           wallet_scope:scope?.wallet_scope||'all',wallet_ids:(selected.results||[]).map(x=>Number(x.wallet_id)),wallets:visibleWallets});
+      }
+      if (url.pathname === '/api/center/push/config' && method==='GET') {
+        return json({success:true,...await getWebPushConfig(env)});
+      }
+      if (url.pathname.startsWith('/api/center/push/')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (url.pathname === '/api/center/push/status' && method==='GET') {
+          return json({success:true,...await getWebPushStatus(env,actor.uid)});
+        }
+        if (url.pathname === '/api/center/push/subscription' && method==='POST') {
+          const body=await readJson(request);
+          const result=await saveWebPushSubscription(env,actor.uid,body,request.headers.get('User-Agent')||'');
+          if (result.error) return error(result.error,result.status||400);
+          return json(result,201);
+        }
+        if (url.pathname === '/api/center/push/subscription' && method==='DELETE') {
+          let body={};try{body=await readJson(request)}catch{}
+          const result=await removeWebPushSubscription(env,actor.uid,body.endpoint||'');
+          if (result.error) return error(result.error,result.status||400);
+          return json(result);
+        }
       }
       if (url.pathname === '/api/center/reports/daily' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
@@ -980,7 +1004,7 @@ export default {
             maintenance_mode:v=>typeof v==='boolean',
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=1000000,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
-            telegram_enabled:v=>typeof v==='boolean',
+            telegram_enabled:v=>typeof v==='boolean',\n            push_enabled:v=>typeof v==='boolean',
             notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
             support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
           };
@@ -1203,7 +1227,7 @@ export default {
         const b=await readJson(request), entries=Object.entries(b.settings||{});
         if(!entries.length) return error('Không có cài đặt nào để cập nhật.',400);
         if(entries.length>50) return error('Mỗi lần chỉ cập nhật tối đa 50 cài đặt.',400);
-        const allowed=/^(app_name|maintenance_mode|default_history_limit|default_sync_interval|telegram_enabled|notification_digest_minutes|support_url)$/;
+        const allowed=/^(app_name|maintenance_mode|default_history_limit|default_sync_interval|telegram_enabled|push_enabled|notification_digest_minutes|support_url)$/;
         const stmts=[];
         for(const [key,value] of entries){
           if(!allowed.test(key)) return error(`Không cho phép cập nhật khóa: ${key}`,400);
@@ -1471,6 +1495,12 @@ export default {
       });
       throw error;
     }));
+    ctx.waitUntil(processWebPushOutbox(env).catch(error => {
+      console.error('[PiMonitor Cron] Web Push delivery batch failed', {
+        message: String(error?.message || error || 'Unknown error').slice(0,300)
+      });
+      throw error;
+    }));
   }
 };
 
@@ -1671,7 +1701,7 @@ async function syncWallet(env,wallet) {
           WHERE a.wallet_id=?`).bind(`Ví ${wallet.wallet_name} vừa ghi nhận ${hist.inserted} biến động mới.`,
             JSON.stringify({wallet_id:id,wallet_name:wallet.wallet_name,effects_inserted:hist.inserted}),
             sourceKey,id).run();
-        await enqueueTelegramForNotification(env,sourceKey);
+        await enqueueTelegramForNotification(env,sourceKey);\n        await enqueuePushForNotification(env,sourceKey);
       } catch (notificationError) {
         console.error('[PiMonitor] Could not enqueue wallet notification',String(notificationError?.message||notificationError).slice(0,300));
       }
