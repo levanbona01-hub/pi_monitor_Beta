@@ -218,7 +218,7 @@ export default {
         const requestedWallet=url.searchParams.get('wallet_id')||'';
         let selected=allowed;
         if(requestedWallet){
-          if(!/^\\d+$/.test(requestedWallet)||!Number.isSafeInteger(Number(requestedWallet)))return error('Wallet ID không hợp lệ.',400);
+          if(!/^\d+$/.test(requestedWallet)||!Number.isSafeInteger(Number(requestedWallet)))return error('Wallet ID không hợp lệ.',400);
           selected=allowed.filter(w=>Number(w.id)===Number(requestedWallet));
           if(!selected.length)return error('Bạn không có quyền xuất dữ liệu Wallet này.',403);
         }
