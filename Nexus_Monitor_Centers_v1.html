@@ -373,14 +373,14 @@ $('content').addEventListener('submit',async e=>{
  try{
   if(form.id==='ticketCreateForm'){
    const payload={title:String(data.get('title')||''),category:String(data.get('category')||'other'),body:String(data.get('body')||'')};
-   const key=form.dataset.idempotencyKey||(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));form.dataset.idempotencyKey=key;
-   const result=await req('/api/center/tickets',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(payload)});delete form.dataset.idempotencyKey;
-   await loadTicketPage(false);activeTicket=result.ticket;activeTicketCanManage=false;renderPage('tickets');toast('Đã gửi phiếu hỗ trợ '+(result.ticket.ticket_number||''));
+   const signature=JSON.stringify(payload),key=form.dataset.idempotencyKey&&form.dataset.idempotencyPayload===signature?form.dataset.idempotencyKey:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));form.dataset.idempotencyKey=key;form.dataset.idempotencyPayload=signature;
+   const result=await req('/api/center/tickets',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(payload)});
+   await loadTicketPage(false);delete form.dataset.idempotencyKey;delete form.dataset.idempotencyPayload;activeTicket=result.ticket;activeTicketCanManage=false;renderPage('tickets');toast('Đã gửi phiếu hỗ trợ '+(result.ticket.ticket_number||''));
   }else if(form.id==='ticketReplyForm'){
    const id=form.dataset.ticketId,internal=data.get('internal_note')==='on';
-   const key=form.dataset.idempotencyKey||(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));form.dataset.idempotencyKey=key;
-   const result=await req('/api/center/tickets/'+id+'/messages',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({body:String(data.get('body')||''),internal_note:internal})});delete form.dataset.idempotencyKey;
-   activeTicket=result.ticket;const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;await loadTicketPage(false);renderPage('tickets');toast(internal?'Đã lưu ghi chú nội bộ.':'Đã gửi phản hồi.');
+   const payload={body:String(data.get('body')||''),internal_note:internal},signature=JSON.stringify(payload),key=form.dataset.idempotencyKey&&form.dataset.idempotencyPayload===signature?form.dataset.idempotencyKey:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));form.dataset.idempotencyKey=key;form.dataset.idempotencyPayload=signature;
+   const result=await req('/api/center/tickets/'+id+'/messages',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(payload)});
+   activeTicket=result.ticket;const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;await loadTicketPage(false);delete form.dataset.idempotencyKey;delete form.dataset.idempotencyPayload;renderPage('tickets');toast(internal?'Đã lưu ghi chú nội bộ.':'Đã gửi phản hồi.');
   }else if(form.id==='ticketUpdateForm'){
    const id=form.dataset.ticketId,payload={status:String(data.get('status')||''),priority:String(data.get('priority')||'normal')};
    if(data.has('assigned_staff_uid'))payload.assigned_staff_uid=String(data.get('assigned_staff_uid')||'')||null;
