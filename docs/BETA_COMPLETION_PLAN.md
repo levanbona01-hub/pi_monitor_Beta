@@ -10,12 +10,12 @@ Prepare the first complete, testable Pi Monitor Beta for Owner, Admin, Staff, an
 
 This checklist is an engineering acceptance plan, not a claim that unchecked features are implemented.
 
-## Current handoff status (2026-12-12)
+## Historical handoff baseline (2026-12-12)\n\n> The bullets below preserve the handoff snapshot from 2026-12-12. They are historical context, not a live status feed. For current PR/head/CI state, inspect GitHub directly and record evidence against exact SHAs.
 
 - The `main` baseline now includes PR #46 (secure Pi Owner transfer) and PR #47 (Plans/System Settings), both merged on 2026-12-12. Automated tests pass; live Cloudflare deployment and acceptance remain pending.
-- Latest validated code on `main`: 80/80 JavaScript tests pass in the Beta Wallet workflow; RBAC workflow also passes. PR #47 final runs: Beta Wallet #151 and RBAC #117, including plans/settings and Owner-transfer D1 integration scenarios and migration smoke for 0000–0006.
-- The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
-- The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
+- At that snapshot, PR #47's Beta Wallet and RBAC workflows passed and migrations 0000–0006 passed local migration smoke. These historical runs do not establish current `main` CI or target-environment acceptance.
+- The last recorded Cloudflare observation was Worker v2.4.4; no newer live verification is recorded here. Keep the old Worker source quarantined as rollback evidence until v2.5.0 deployment and safe-delete behavior are verified. Issue #48 records that `pi_owner_transfer_requests` exists and its schema/index were checked; do not repeat the stale claim below that migration 0005 was definitely not applied. The migration ledger itself must be checked if its exact application status is required.
+- The existing D1 contains wallet and Pi Auth/RBAC structures. Any future migration must be reconciled against the live schema and migration ledger after backup/preflight; do not rerun a migration merely because this historical checklist says it was pending.
 - After deployment, the installer must complete the Pi Browser smoke checklist in `docs/BETA_INSTALLATION.md`. This first controlled install is the user's Beta acceptance review, not a claim of production readiness.
 - Node Monitor remains explicitly deferred until the wallet Beta has been installed, tested, and accepted.
 
@@ -23,8 +23,8 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 
 - Worker: `PiMonitor_API_v2_5_0_dev.js`.
 - Main multi-center UI: `Nexus_Monitor_Centers_v1.html`.
-- Existing wallet-first UI and detailed wallet interactions: `index.html`.
-- Existing legacy admin UI: `PiMonitor_Admin_Dashboard_v1.html`.
+- Default entry point: `index.html` (redirects to the authenticated Nexus Center).
+- Archived wallet-first UI: `legacy-wallet-first.html`.\n- Legacy Admin Dashboard: `PiMonitor_Admin_Dashboard_v1.html` (do not use as the current entry point; its Delete control is unsafe on the old API).
 - Additive migrations: `0000_wallet_core.sql`, `0001_pi_auth.sql`, `0002_rbac_audit.sql`, `0003_notification_center.sql`, `0004_wallet_sync_progress.sql`, `0005_owner_transfer.sql`.
 - Existing wallet/history/sync/enrichment tables and Pi Horizon integration.
 - Pi authentication, scoped wallet reads, staff assignments/teams, grants, audit log, and in-app notification APIs exist in the development Worker. Pi SDK initialization is awaited before authentication, and Horizon network selection is controlled by `PI_NETWORK`.
@@ -56,14 +56,14 @@ Completed and merged to `main`:
 - History paging and filters by effect type and asset; transaction detail view.
 - Member wallet assignment UI/API with separate `members.manage` and `wallets.manage` gates.
 - Wallet addresses and transaction identifiers are shortened in the UI and copy the full value when clicked.
-- Root `index.html` now opens the authenticated Nexus Center by default; the previous wallet-first page is preserved as `legacy-wallet-first.html`.
+- Root `index.html` redirects to the authenticated Nexus Center; the former wallet-first page is preserved as `legacy-wallet-first.html`.
 - Manual history enrichment is available in the authenticated Wallet History tab, oldest-first, bounded to at most 10 records per request, cursor-continuable, and logged per batch.
 - Wallet sync uses an atomic D1 lock, returns HTTP 409 for concurrent runs, and can reclaim a stale lock after 30 minutes.
 - Pi logout revokes the server-side session hash before clearing the local browser session.
 - Legacy hard-delete is disabled with HTTP 405; disabling a wallet preserves its history.
 - Owner permission manager supports grant listing, allow/deny, supported scope selection, expiry, duplicate prevention, and audited revocation.
 - Staff assignments support expiry and revocation; Staff direct/team wallet access applies scope and deny precedence.
-- Latest automated suite: 78 passing tests, including the isolated Miniflare D1 integration scenario, plus the SQLite migration smoke test. These are not live remote Cloudflare D1 tests or full browser end-to-end evidence.
+- Automated test evidence must be read from GitHub Actions for the exact commit SHA. Miniflare D1 and SQLite migration smoke are local automated checks, not live remote Cloudflare D1 tests or full browser end-to-end evidence.
 
 Still open in the wallet workstream:
 - Remaining D1-backed gap: a more exhaustive route-by-route matrix of role, scope, expiry, and deny combinations. Core Member/Staff/Admin isolation, team scope, global/wallet/member/team deny precedence, assignment and grant expiry, inactive-team revocation, history cursor/filter SQL, and concurrent/stale sync-lock behavior already run against Miniflare D1.
