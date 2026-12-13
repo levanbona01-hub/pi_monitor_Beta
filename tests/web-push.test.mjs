@@ -8,6 +8,7 @@ import {
   getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
   enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint
 } from '../web-push.mjs';
+import { createDailyDigests } from '../notification-center.mjs';
 
 const migrations=[
   'migrations/0000_wallet_core.sql',
@@ -112,5 +113,29 @@ test('Web Push rejects endpoint ownership collisions and retries temporary provi
     assert.equal(retry.status,'retry');
     assert.equal(Number(retry.attempts),1);
     assert.match(retry.last_error,/503/);
+  }finally{await mf.dispose()}
+});
+
+
+test('daily digest is created for Push-only members without a Telegram link',async()=>{
+  const {mf,db}=await createDb('pi-monitor-push-only-digest');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-push-only','digest-push-only','member','active')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'digest-push-only',keys.subscription);
+    await db.prepare(`INSERT INTO pi_member_notification_settings(uid,delivery_mode,daily_report_hour,timezone,report_format)
+      VALUES('digest-push-only','daily',0,'Asia/Ho_Chi_Minh','compact')`).run();
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('digest-push-only','wallet.activity','Wallet activity','Two effects','info',
+        '{"wallet_id":1,"wallet_name":"Wallet A","effects_inserted":2}','digest-source-activity')`).run();
+    const result=await createDailyDigests(env,Date.UTC(2026,11,13,12,0,0));
+    assert.equal(result.created,1);
+    const digest=await db.prepare("SELECT id,notification_type FROM pi_member_notifications WHERE uid='digest-push-only' AND notification_type='wallet.digest'").first();
+    assert.ok(digest);
+    const outbox=await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_outbox WHERE uid='digest-push-only' AND notification_id=?").bind(digest.id).first();
+    assert.equal(Number(outbox.n),1);
+    const telegram=await db.prepare("SELECT COUNT(*) AS n FROM pi_telegram_outbox WHERE uid='digest-push-only'").first();
+    assert.equal(Number(telegram.n),0);
   }finally{await mf.dispose()}
 });
