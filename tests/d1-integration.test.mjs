@@ -222,7 +222,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
 
     // Legacy ADMIN_KEY mutation routes also append searchable audit records.
-    response=await api('/api/admin/settings',{method:'PATCH',adminKey:true,body:{app_name:'Legacy audit test'}});
+    response=await api('/api/admin/settings',{method:'PATCH',adminKey:true,body:{settings:{app_name:'Legacy audit test'}}});
     assert.equal(response.status,200);
     const legacySettingsAudit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action='settings.update' ORDER BY id DESC LIMIT 1").first();
     assert.equal(JSON.parse(legacySettingsAudit.after_json).app_name,'Legacy audit test');
