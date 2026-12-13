@@ -60,7 +60,7 @@ This is a dated evidence snapshot, not an automatic status feed. Recheck GitHub 
 
 - Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
 - It uses `CREATE TABLE/INDEX IF NOT EXISTS` only; it does not alter existing tables or delete records.
-- `tests/migration-smoke.py` applies migrations 0000–0005 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
+- `tests/migration-smoke.py` applies migrations 0000–0006 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
 ## Historical implementation checklist (baseline after PRs #7–#41)
