@@ -3,7 +3,7 @@
 **Status:** Governing engineering checklist  
 **Baseline:** Pi Monitor — Đặc tả tổng thể v1.5 (2026-12-11)  
 **Repository:** `levanbona01-hub/pi_monitor_Beta`  
-**Last reviewed:** 2026-12-12
+**Last reviewed:** 2026-12-13
 
 This document is the persistent implementation and acceptance checklist for work in this repository. The complete organized master specification is [PI_MONITOR_SPEC_V1_5.md](PI_MONITOR_SPEC_V1_5.md). Use both documents together; the original source file is preserved separately in the user's Library and this organized copy retains the numbered requirements for reference.
 
@@ -91,7 +91,7 @@ Do not mark a configuration area complete if only its data model, placeholder ca
 - Secure server-issued sessions, expiry, revocation and logout.
 - Owner transfer with current-Owner initiation, recipient Pi re-authenticated acceptance, 24-hour expiry, one-pending-request constraint, atomic role transfer, previous Owner demoted to Admin, and audit evidence.
 - Default-deny authorization on every protected route.
-- Owner transfer implementation is `TESTED — NEEDS ACCEPTANCE` on PR #46: Beta Wallet and RBAC CI passed, including Miniflare D1 lifecycle scenarios and migration 0005 SQLite smoke. The live D1 table `pi_owner_transfer_requests` was created and verified on 2026-12-12. The pending-request unique index is scoped to `current_owner_uid`, and API v2.5.0 now checks pending requests for the current Owner only. Live Worker deployment and Pi Browser acceptance are still pending.
+- Owner transfer core implementation is `TESTED — NEEDS ACCEPTANCE` on PR #46: Beta Wallet and RBAC CI passed, including Miniflare D1 lifecycle scenarios and migration 0005 SQLite smoke. The live D1 table `pi_owner_transfer_requests` was created and verified on 2026-12-12. The pending-request unique index is scoped to `current_owner_uid`, and API v2.5.0 checks pending requests for the current Owner only. PR #50 adds fresh Pi Platform token verification at the recipient's acceptance action (Dashboard Pi SDK re-authentication plus server-side UID match); both GitHub workflows passed with 80/80 tests each on 2026-12-13. PR #50 remains open/not merged; live Worker deployment and Pi Browser acceptance are still pending.
 - Input validation, safe errors, rate limiting/CORS review and secret handling.
 - Append-only/auditable records for sensitive administrative changes.
 - Additive D1 migrations, backup/preflight, indexes, foreign-key integrity and rollback/forward-fix plan.

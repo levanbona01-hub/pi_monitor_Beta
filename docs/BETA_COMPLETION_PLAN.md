@@ -10,9 +10,9 @@ Prepare the first complete, testable Pi Monitor Beta for Owner, Admin, Staff, an
 
 This checklist is an engineering acceptance plan, not a claim that unchecked features are implemented.
 
-## Current handoff status (2026-12-12)
+## Current handoff status (2026-12-13)
 
-- The `main` baseline now includes PR #46 (secure Pi Owner transfer) and PR #47 (Plans/System Settings), both merged on 2026-12-12. Automated tests pass; live Cloudflare deployment and acceptance remain pending.
+- The `main` baseline includes PR #46 (secure Pi Owner transfer) and PR #47 (Plans/System Settings), both merged on 2026-12-12. Follow-up PR #50 adds fresh Pi re-authentication at Owner-transfer acceptance; its two CI workflows pass (80/80 tests each), but it remains open/not merged. Live Cloudflare deployment and acceptance remain pending.
 - Latest validated code on `main`: 80/80 JavaScript tests pass in the Beta Wallet workflow; RBAC workflow also passes. PR #47 final runs: Beta Wallet #151 and RBAC #117, including plans/settings and Owner-transfer D1 integration scenarios and migration smoke for 0000–0006.
 - The repository candidate `PiMonitor_API_v2_5_0_dev.js` has **not** been deployed to Cloudflare. The previously observed Worker is still v2.4.4; its missing Admin Center routes explain the legacy Dashboard endpoint errors. Upgrade only after CI, backup and read-only D1 preflight. Migration 0005 has not been applied to the live D1.
 - The existing D1 already contains wallet and Pi Auth/RBAC tables from earlier setup. Migration 0005 is additive and must not be applied to the live database until backup and schema preflight are complete.
@@ -89,7 +89,7 @@ Still open in the wallet workstream:
 - [x] Verify Owner bootstrap is one-time and protected; prevent role APIs from modifying/demoting Owner. D1 tests cover repeat bootstrap and Owner demotion/suspension denial.
 - [x] Verify pending/active/suspended account session gating, session expiry, and server-side Pi logout revocation.
 - [ ] Complete the role-change transition matrix.
-- [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. Both GitHub workflows and Miniflare/SQLite tests passed; live Cloudflare D1/Pi Browser acceptance remains pending.
+- [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. PR #50 additionally requires fresh Pi SDK authentication at acceptance and server-side verification of the new Pi access token against both the active session UID and intended recipient UID. Both PR #50 GitHub workflows passed (80/80 tests each, including Miniflare/SQLite); PR #50 remains open/not merged. Live Cloudflare Worker deployment and Pi Browser acceptance remain pending.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
