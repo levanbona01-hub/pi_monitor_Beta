@@ -100,6 +100,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$OPERATION" == "delete_merged_branch" ]]; then
+            default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+            test "$BRANCH_NAME" != "$default_branch" || { echo "::error::Cannot delete the repository default branch."; exit 1; }
             open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
             open_base_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BRANCH_NAME" --json number --jq 'length')"
             test "$open_head_count" = "0" && test "$open_base_count" = "0" || { echo "::error::Branch is referenced as head or base by an open PR."; exit 1; }
@@ -169,7 +171,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$BRANCH_NAME" != "main"
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          test "$BRANCH_NAME" != "$default_branch" || { echo "::error::Cannot delete the repository default branch."; exit 1; }
           open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
           open_base_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BRANCH_NAME" --json number --jq 'length')"
           test "$open_head_count" = "0" && test "$open_base_count" = "0" || { echo "::error::Branch is referenced as head or base by an open PR."; exit 1; }
@@ -181,7 +184,7 @@ jobs:
           gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH_NAME"
           echo "Deleted merged branch: $BRANCH_NAME"
 
-      - name: Merge a PR only when all checks and review are approved
+      - name: Merge a PR only when checks pass and no changes are requested
         if: ${{ inputs.operation == 'merge_approved_pr' }}
         env:
           GH_TOKEN: ${{ github.token }}
