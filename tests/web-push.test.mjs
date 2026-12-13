@@ -48,10 +48,10 @@ async function decryptRecord(record,keys){
  const uaPublic=unb64u(keys.subscription.keys.p256dh),auth=unb64u(keys.subscription.keys.auth);
  const peer=await webcrypto.subtle.importKey('raw',serverPublic,{name:'ECDH',namedCurve:'P-256'},false,[]);
  const shared=new Uint8Array(await webcrypto.subtle.deriveBits({name:'ECDH',public:peer},keys.clientPrivateKey,256));
- const prkKey=await hmac(auth,shared),info=concat(encoder.encode('WebPush: info\\0'),uaPublic,serverPublic);
+ const prkKey=await hmac(auth,shared),info=concat(encoder.encode('WebPush: info\0'),uaPublic,serverPublic);
  const ikm=await expand(prkKey,info,32),prk=await hmac(salt,ikm);
- const cek=await expand(prk,encoder.encode('Content-Encoding: aes128gcm\\0'),16);
- const nonce=await expand(prk,encoder.encode('Content-Encoding: nonce\\0'),12);
+ const cek=await expand(prk,encoder.encode('Content-Encoding: aes128gcm\0'),16);
+ const nonce=await expand(prk,encoder.encode('Content-Encoding: nonce\0'),12);
  const aes=await webcrypto.subtle.importKey('raw',cek,{name:'AES-GCM'},false,['decrypt']);
  const plain=new Uint8Array(await webcrypto.subtle.decrypt({name:'AES-GCM',iv:nonce,tagLength:128},aes,ciphertext));
  assert.equal(plain.at(-1),2);
