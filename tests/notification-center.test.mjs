@@ -261,3 +261,42 @@ test('system announcements fan out to active accounts and respect Telegram opt-i
     assert.match(auditData.data_json,/owner-a/);
   } finally { await mf.dispose(); }
 });
+
+
+test('system announcement API requires notifications.manage and records an audit entry', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-system-announcement-api'},
+    bindings:{PI_AUTH_ENABLED:'true'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations) {
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-api','owner','owner','active'),('member-api','member','member','active')").run();
+    const ownerToken='announcement-owner-session',memberToken='announcement-member-session';
+    for(const [token,uid] of [[ownerToken,'owner-api'],[memberToken,'member-api']]) {
+      await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?, '2099-01-01T00:00:00.000Z')")
+        .bind(createHash('sha256').update(token).digest('hex'),uid).run();
+    }
+    async function api(token,body) {
+      return mf.dispatchFetch('https://pi-monitor-test.local/api/center/admin/notifications/announcements',{
+        method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)
+      });
+    }
+    let response=await api(memberToken,{title:'Thông báo',body:'Nội dung'});
+    assert.equal(response.status,403);
+    response=await api(ownerToken,{title:'Thông báo bảo trì',body:'Dịch vụ sẽ bảo trì ngắn hạn.'});
+    assert.equal(response.status,201);
+    const payload=await response.json();
+    assert.equal(payload.recipients,2);
+    const audit=await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE action='notification.announcement.publish' AND actor_uid='owner-api'").first();
+    assert.equal(Number(audit.n),1);
+    response=await api(ownerToken,{title:'',body:'Nội dung'});
+    assert.equal(response.status,400);
+  } finally { await mf.dispose(); }
+});
