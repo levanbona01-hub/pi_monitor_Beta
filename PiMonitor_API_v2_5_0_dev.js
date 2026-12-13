@@ -227,7 +227,7 @@ export default {
         if(!result.duplicate)await appendSupportTicketAudit(env,actor,'ticket.create',result.ticket.id,{ticket_number:result.ticket.ticket_number,category:result.ticket.category});
         return json(result,result.duplicate?200:201);
       }
-      const ticketRoute=url.pathname.match(/^\\/api\\/center\\/tickets\\/(\\d+)(?:\\/(messages))?$/);
+      const ticketRoute=url.pathname.match(/^\/api\/center\/tickets\/(\d+)(?:\/(messages))?$/);
       if(ticketRoute){
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
