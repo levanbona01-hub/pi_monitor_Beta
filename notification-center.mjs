@@ -14,6 +14,23 @@ function cleanText(value, max=500) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
 }
 
+export async function createSystemAnnouncement(env, actor, input={}) {
+  const title=cleanText(input.title,120);
+  const body=cleanText(input.body,2000);
+  if(!title||!body)return {error:'Tiêu đề và nội dung thông báo hệ thống là bắt buộc.',status:400};
+  const announcementId=crypto.randomUUID();
+  const sourceKey='system.announcement:'+announcementId;
+  const data={event:'system.announcement',announcement_id:announcementId,created_by_uid:String(actor?.uid||'')};
+  const result=await env.DB.prepare(`INSERT INTO pi_member_notifications
+    (uid,notification_type,title,body,severity,data_json,source_key)
+    SELECT uid,'system.announcement',?,?,'info',?,?
+    FROM pi_auth_members WHERE status='active' AND role IN ('owner','admin','staff','member')`)
+    .bind(title,body,JSON.stringify(data),sourceKey).run();
+  const recipients=Number(result.meta?.changes||0);
+  if(recipients>0)await enqueueTelegramForNotification(env,sourceKey);
+  return {success:true,announcement_id:announcementId,recipients};
+}
+
 export async function createSecurityAlert(env, uid, input={}) {
   const target=cleanText(uid,200);
   const sourceKey=cleanText(input.sourceKey,200);
@@ -289,7 +306,8 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
     LEFT JOIN pi_member_notification_settings s ON s.uid=n.uid
     LEFT JOIN pi_member_notification_event_preferences ep ON ep.uid=n.uid AND ep.event_type=n.notification_type
     WHERE n.source_key=? AND COALESCE(ep.enabled,1)=1
-      AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+      AND (n.notification_type IN ('wallet.digest','security.alert','system.announcement')
+        OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
         OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
           AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))`).bind(sourceKey).all();
   let queued=0;
