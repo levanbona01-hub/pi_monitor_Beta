@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Miniflare } from 'miniflare';
+import { Miniflare, createFetchMock } from 'miniflare';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +18,11 @@ const migrations = [
 ];
 
 test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 database', async () => {
+  const fetchMock = createFetchMock();
+  fetchMock.disableNetConnect();
   const mf = new Miniflare({
     modules: true,
+    fetchMock,
     scriptPath: fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js', import.meta.url)),
     d1Databases: { DB: 'pi-monitor-beta-integration' },
     bindings: { PI_AUTH_ENABLED: 'true', PI_NETWORK: 'testnet', ADMIN_KEY: 'integration-admin-key' },
@@ -437,7 +440,21 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const rejectedTransferId = transfer.request.id;
     response = await api('/api/center/admin/owner-transfer', { method: 'POST', body: { target_uid: 'member-1' } });
     assert.equal(response.status, 409);
-    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/accept', { method: 'POST', token: memberToken });
+    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/accept', { method: 'POST', token: targetOwnerToken });
+    assert.equal(response.status, 400); // Fresh Pi authentication is mandatory.
+    fetchMock.get('https://api.minepi.com')
+      .intercept({ method: 'GET', path: '/v2/me' })
+      .reply(401, { error: 'invalid_token' });
+    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/accept', {
+      method: 'POST', token: targetOwnerToken, body: { access_token: 'invalid-pi-token' }
+    });
+    assert.equal(response.status, 401);
+    fetchMock.get('https://api.minepi.com')
+      .intercept({ method: 'GET', path: '/v2/me' })
+      .reply(200, { uid: 'member-1', username: 'member-one' });
+    response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/accept', {
+      method: 'POST', token: targetOwnerToken, body: { access_token: 'wrong-pi-identity-token' }
+    });
     assert.equal(response.status, 403);
     response = await api('/api/center/admin/owner-transfer/' + rejectedTransferId + '/reject', { method: 'POST', token: targetOwnerToken });
     assert.equal(response.status, 200);
@@ -468,7 +485,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const acceptedTransferId = transfer.request.id;
     response = await api('/api/center/admin/owner-transfer', { token: targetOwnerToken });
     assert.equal((await response.json()).requests.some(x => x.id === acceptedTransferId), true);
-    response = await api('/api/center/admin/owner-transfer/' + acceptedTransferId + '/accept', { method: 'POST', token: targetOwnerToken });
+    fetchMock.get('https://api.minepi.com')
+      .intercept({ method: 'GET', path: '/v2/me' })
+      .reply(200, { uid: 'member-2', username: 'member-two' });
+    response = await api('/api/center/admin/owner-transfer/' + acceptedTransferId + '/accept', {
+      method: 'POST', token: targetOwnerToken, body: { access_token: 'fresh-member-two-pi-token' }
+    });
     assert.equal(response.status, 200);
     const previousOwner = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('owner-1').first();
     const newOwner = await db.prepare('SELECT role,status FROM pi_auth_members WHERE uid=?').bind('member-2').first();
