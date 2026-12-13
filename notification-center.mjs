@@ -236,13 +236,21 @@ export async function createDailyDigests(env, now=Date.now()) {
           AND nw.wallet_id IN (SELECT CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER)
             FROM pi_member_notifications n WHERE n.uid=s.uid AND n.notification_type='wallet.activity') AND nw.enabled=1))`).all();
   let created=0;
+  const pushSources=new Set();
   for(const user of users.results||[]){
     const timezone=validTimeZone(user.timezone)?user.timezone:'Asia/Ho_Chi_Minh';
     const local=localDateParts(now,timezone);
     if(local.hour<Number(user.daily_report_hour||0))continue;
     const reportDate=[local.year,String(local.month).padStart(2,'0'),String(local.day).padStart(2,'0')].join('-');
-    const exists=await env.DB.prepare('SELECT id FROM pi_notification_report_snapshots WHERE uid=? AND report_date=?').bind(user.uid,reportDate).first();
-    if(exists)continue;
+    const exists=await env.DB.prepare('SELECT id,notification_id FROM pi_notification_report_snapshots WHERE uid=? AND report_date=?').bind(user.uid,reportDate).first();
+    if(exists){
+      if(exists.notification_id&&telegramEnabled&&user.chat_id&&user.template_id){
+        await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
+          VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,exists.notification_id,user.chat_id,user.template_id).run();
+      }
+      pushSources.add('wallet-digest:'+reportDate);
+      continue;
+    }
     const previous=await env.DB.prepare('SELECT MAX(last_notification_id) AS last_id FROM pi_notification_report_snapshots WHERE uid=?').bind(user.uid).first();
     const events=await env.DB.prepare(`SELECT id,title,body,data_json,created_at FROM pi_member_notifications
       WHERE uid=? AND notification_type='wallet.activity' AND id>COALESCE(?,0)
@@ -284,9 +292,10 @@ export async function createDailyDigests(env, now=Date.now()) {
       await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
         VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,notification.id,user.chat_id,user.template_id).run();
     }
-    await enqueuePushForNotification(env,sourceKey);
+    pushSources.add(sourceKey);
     created++;
   }
+  for(const sourceKey of pushSources) await enqueuePushForNotification(env,sourceKey);
   return {created};
 }
 export async function getDailyReportSnapshots(env,uid,limit=30) {
