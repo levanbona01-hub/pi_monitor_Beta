@@ -117,7 +117,7 @@ The Dashboard Reports page is visible to Pi-authenticated roles. The export API 
 - Staff: report grants within assigned Member/team scope and Wallet visibility.
 - Member: explicit report grants and linked Wallets only.
 
-CSV exports are limited to 366 calendar days, 10,000 rows and 500 Wallets per request. Dates are interpreted in the supplied IANA timezone; output includes UTF-8 BOM, quoted values, formula-injection protection and an audit entry. PDF/XLSX formats and Node-specific reports are not yet implemented.
+CSV exports are limited to 366 calendar days, 10,000 rows and 500 Wallets per request. Dates are interpreted in the supplied IANA timezone; output includes UTF-8 BOM, quoted values, formula-injection protection and an audit entry. PDF format and Node-specific reports are not yet implemented. CSV and XLSX are available; XLSX is an OpenXML workbook and does not evaluate cell formulas.
 
 ## 4. Pi Developer configuration
 
@@ -187,5 +187,5 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
-- The latest PR #53 CI run passes 94 automated tests in each Beta Wallet and RBAC workflow (94/94, 0 failed). These are isolated Miniflare/SQLite tests, not live D1 or browser acceptance.
+- The latest PR #53 CI run passes 95 automated tests in each Beta Wallet and RBAC workflow (95/95, 0 failed). These are isolated Miniflare/SQLite tests, not live D1 or browser acceptance.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
