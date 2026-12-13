@@ -112,7 +112,7 @@ test('changing Telegram Chat ID suppresses pending, retry and sending rows in th
       },
       body: JSON.stringify({
         update_id: 100,
-        message: { text: '/start ' + code, chat: { id: 987654 }, from: { username: 'new_chat' } }
+        message: { text: '/start ' + code, chat: { id: 987654, type: 'private' }, from: { username: 'new_chat' } }
       })
     });
     const response = await handleTelegramWebhook(request, env);
