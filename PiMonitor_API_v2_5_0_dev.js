@@ -450,7 +450,9 @@ export default {
           VALUES(?,?,'wallet.update','wallet',?,'success',?,?)`).bind(actor.uid,actor.role,String(walletId),
             JSON.stringify({wallet_name:current.wallet_name,history_mode:current.history_mode,history_limit:current.history_limit,enabled:current.enabled}),
             JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
-        return json({success:true,message:'Đã cập nhật thông tin ví.'});
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','wallet.update','wallet',?,'success',?,?)")
+            .bind(String(id),JSON.stringify({wallet_name:wallet.wallet_name,history_mode:wallet.history_mode,history_limit:wallet.history_limit,enabled:wallet.enabled}),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
+          return json({success:true,message:'Đã cập nhật thông tin ví.'});
       }
       // Staff team management. Only Owner or an Admin with the matching global permission may manage teams.
       if (url.pathname === '/api/center/admin/staff-teams' && (method === 'GET' || method === 'POST')) {
@@ -1064,6 +1066,8 @@ export default {
           stmts.push(env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(val)));
         }
         await env.DB.batch(stmts);
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','settings.update','system_settings','global','success',?)")
+          .bind(JSON.stringify({changed_keys:entries.map(([key])=>key)})).run();
         return json({success:true,message:'Đã cập nhật cấu hình nền tảng.'});
       }
       if (url.pathname === '/api/admin/plans' && method === 'GET') {
@@ -1079,6 +1083,8 @@ export default {
         try{
           const r=await env.DB.prepare(`INSERT INTO plans(plan_code,plan_name,description,price_amount,price_currency,billing_period,wallet_limit,node_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`).bind(code,name,clean(b.description,500),String(b.price_amount??'0'),clean(b.price_currency||'PI',8).toUpperCase(),['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:'monthly',walletLimit,nodeLimit,historyLimitValue,JSON.stringify(b.features||{}),b.is_active===false?0:1,b.is_public===false?0:1,Math.floor(Number(b.sort_order||0))).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','plan.create','plan',?,'success',?)")
+            .bind(String(r.meta.last_row_id),JSON.stringify({plan_code:code,plan_name:name,price_amount:String(b.price_amount??'0'),price_currency:clean(b.price_currency||'PI',8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:'monthly',wallet_limit:walletLimit,history_limit:historyLimitValue,is_active:b.is_active===false?0:1,is_public:b.is_public===false?0:1})).run();
           return json({success:true,plan_id:r.meta.last_row_id,message:'Đã tạo gói dịch vụ.'},201);
         }catch(e){if(/unique/i.test(String(e.message)))return error('Mã gói đã tồn tại.',409);throw e;}
       }
@@ -1089,6 +1095,8 @@ export default {
         const b=await readJson(request);
         const n={plan_name:clean(b.plan_name??old.plan_name,80),description:clean(b.description??old.description,500),price_amount:String(b.price_amount??old.price_amount),price_currency:clean(b.price_currency??old.price_currency,8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:old.billing_period,wallet_limit:b.wallet_limit===undefined?old.wallet_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit)))),node_limit:b.node_limit===undefined?old.node_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit)))),history_limit:b.history_limit===undefined?old.history_limit:Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit)))),features_json:b.features===undefined?old.features_json:JSON.stringify(b.features),is_active:b.is_active===undefined?old.is_active:(b.is_active?1:0),is_public:b.is_public===undefined?old.is_public:(b.is_public?1:0),sort_order:b.sort_order===undefined?old.sort_order:Math.floor(Number(b.sort_order))};
         await env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency=?,billing_period=?,wallet_limit=?,node_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(n.plan_name,n.description,n.price_amount,n.price_currency,n.billing_period,n.wallet_limit,n.node_limit,n.history_limit,n.features_json,n.is_active,n.is_public,n.sort_order,id).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','plan.update','plan',?,'success',?,?)")
+          .bind(String(id),JSON.stringify({plan_code:old.plan_code,plan_name:old.plan_name,price_amount:old.price_amount,price_currency:old.price_currency,billing_period:old.billing_period,wallet_limit:old.wallet_limit,history_limit:old.history_limit,is_active:old.is_active,is_public:old.is_public}),JSON.stringify({plan_code:old.plan_code,plan_name:n.plan_name,price_amount:n.price_amount,price_currency:n.price_currency,billing_period:n.billing_period,wallet_limit:n.wallet_limit,history_limit:n.history_limit,is_active:n.is_active,is_public:n.is_public})).run();
         return json({success:true,message:'Đã cập nhật gói dịch vụ.'});
       }
       if (url.pathname === '/api/admin/servers' && method === 'GET') {
@@ -1102,6 +1110,8 @@ export default {
         try{
           const r=await env.DB.prepare(`INSERT INTO servers(server_code,server_name,server_type,endpoint_url,priority,status,config_json,updated_at)
             VALUES(?,?,?,?,?,'standby',?,CURRENT_TIMESTAMP)`).bind(code,name,type,clean(b.endpoint_url,500)||null,Math.floor(Number(b.priority||100)),JSON.stringify(b.config||{})).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','server.create','server',?,'success',?)")
+            .bind(String(r.meta.last_row_id),JSON.stringify({server_code:code,server_name:name,server_type:type,priority:Math.floor(Number(b.priority||100)),status:'standby'})).run();
           return json({success:true,server_id:r.meta.last_row_id,message:'Đã đăng ký máy chủ ở trạng thái chờ.'},201);
         }catch(e){if(/unique/i.test(String(e.message)))return error('Mã máy chủ đã tồn tại.',409);throw e;}
       }
@@ -1113,6 +1123,8 @@ export default {
         const priority=b.priority===undefined?old.priority:Math.floor(Number(b.priority));
         const name=clean(b.server_name??old.server_name,100);
         await env.DB.prepare('UPDATE servers SET server_name=?,priority=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,priority,status,id).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','server.update','server',?,'success',?,?)")
+          .bind(String(id),JSON.stringify({server_code:old.server_code,server_name:old.server_name,server_type:old.server_type,priority:old.priority,status:old.status}),JSON.stringify({server_code:old.server_code,server_name:name,server_type:old.server_type,priority,status})).run();
         return json({success:true,message:'Đã cập nhật cấu hình máy chủ.'});
       }
       if (url.pathname === '/api/admin/notification-templates' && method === 'GET') {
@@ -1127,6 +1139,8 @@ export default {
         const r=await env.DB.prepare(`INSERT INTO notification_templates(template_key,channel,version,title_template,body_template,variables_json,is_active)
           VALUES(?,?,?,?,?,?,1)`).bind(key,channel,clean(b.title_template,300),body,JSON.stringify(Array.isArray(b.variables)?b.variables:[])).run();
         await env.DB.prepare('UPDATE notification_templates SET is_active=0 WHERE template_key=? AND channel=? AND id<>?').bind(key,channel,r.meta.last_row_id).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','notification_template.create','notification_template',?,'success',?)")
+          .bind(String(r.meta.last_row_id),JSON.stringify({template_key:key,channel,version,title_template:clean(b.title_template,300)})).run();
         return json({success:true,template_id:r.meta.last_row_id,version,message:'Đã lưu phiên bản mẫu mới.'},201);
       }
       if (url.pathname === '/api/wallets' && method === 'GET') {
@@ -1146,6 +1160,8 @@ export default {
           const r = await env.DB.prepare(`INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled,updated_at) VALUES(?,?,?,?,1,CURRENT_TIMESTAMP)`).bind(name,address,mode,limit).run();
           const id = r.meta.last_row_id;
           await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','wallet.create','wallet',?,'success',?)")
+            .bind(String(id),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled:1})).run();
           return json({ success: true, message: 'Đã thêm ví.', wallet_id: id }, 201);
         } catch (e) { if (/unique/i.test(String(e.message))) return error('Địa chỉ ví này đã có trong danh sách.',409); throw e; }
       }
