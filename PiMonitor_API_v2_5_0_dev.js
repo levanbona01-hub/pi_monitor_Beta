@@ -256,7 +256,7 @@ export default {
         if(!ticket)return error('Không tìm thấy phiếu hỗ trợ.',404);
         if(method==='GET'&&!subroute){
           if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
-          return json({success:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})});
+          return json({success:true,can_manage:await canManageSupportTicket(actor,ticket),ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})});
         }
         if(method==='POST'&&subroute==='messages'){
           const isMember=actor.role==='member'&&ticket.requester_uid===actor.uid;
