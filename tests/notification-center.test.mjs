@@ -51,7 +51,11 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     assert.match(code,/^[A-HJ-NP-Z2-9]{12}$/);
     response=await api('/api/telegram/webhook',{method:'POST',body:{update_id:1,message:{text:'/start '+code,chat:{id:123456},from:{username:'pi_user'}}}});
     assert.equal(response.status,401);
-    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:2,message:{text:'/start '+code,chat:{id:123456},from:{username:'pi_user'}}}});
+    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:2,message:{text:'/start '+code,chat:{id:-100123456,type:'supergroup'},from:{username:'pi_user'}}}});
+    assert.equal(response.status,200);
+    const groupLink=await db.prepare('SELECT chat_id FROM pi_telegram_links WHERE uid=?').bind('member-1').first();
+    assert.equal(groupLink,null);
+    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:3,message:{text:'/start '+code,chat:{id:123456,type:'private'},from:{username:'pi_user'}}}});
     assert.equal(response.status,200);
     response=await api('/api/center/telegram/link-status');
     const status=await response.json();
@@ -79,7 +83,7 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     assert.equal(response.status,403);
     response=await api('/api/center/admin/notification-templates');
     assert.equal(response.status,403);
-    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:3,message:{text:'/start '+code,chat:{id:999999},from:{username:'attacker'}}}});
+    response=await api('/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test-webhook-secret'},body:{update_id:4,message:{text:'/start '+code,chat:{id:999999,type:'private'},from:{username:'attacker'}}}});
     assert.equal(response.status,200);
     const linked=await db.prepare('SELECT chat_id FROM pi_telegram_links WHERE uid=?').bind('member-1').first();
     assert.equal(linked.chat_id,'123456');

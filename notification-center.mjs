@@ -160,6 +160,7 @@ export async function handleTelegramWebhook(request, env) {
   let update;
   try { update = await request.json(); } catch { return json({ok:true}); }
   const message = update?.message;
+  if (message?.chat?.type !== 'private') return json({ok:true});
   const chatId = message?.chat?.id;
   const text = String(message?.text || '').trim();
   const match = text.match(/^\/start\s+([A-Z2-9]{12})$/i);
