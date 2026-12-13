@@ -60,7 +60,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(response.status,201);
     let payload=await response.json();
     const ticket1=payload.ticket;
-    assert.match(ticket1.ticket_number,/^PM-\\d{6}-\\d{6}$/);
+    assert.match(ticket1.ticket_number,/^PM-\d{6}-\d{6}$/);
     assert.equal(ticket1.status,'open');
     assert.equal(ticket1.messages.length,1);
     response=await api('member-t','/api/center/tickets','POST',{title:'Wallet sync issue',category:'wallet',body:'My wallet history is not updating.'},{'Idempotency-Key':'ticket-create-001'});
