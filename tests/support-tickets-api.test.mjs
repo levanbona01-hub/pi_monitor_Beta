@@ -113,14 +113,14 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
 
     response=await api('admin-t','/api/center/tickets/'+ticket2.id,'PATCH',{status:'assigned',assigned_team_id:1});
     assert.equal(response.status,200);
-    response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true});
+    response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true},{'Idempotency-Key':'admin-note-002'});
     assert.equal(response.status,200);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id);
     assert.equal(response.status,200);
     payload=await response.json();
     assert.equal(payload.can_manage,false);
     assert.equal(payload.ticket.messages.some(m=>m.body==='Private triage note'),false);
-    response=await api('staff-team','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'I can see but cannot manage.'});
+    response=await api('staff-team','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'I can see but cannot manage.'},{'Idempotency-Key':'staff-view-001'});
     assert.equal(response.status,403);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id,'PATCH',{status:'in_progress'});
     assert.equal(response.status,403);
