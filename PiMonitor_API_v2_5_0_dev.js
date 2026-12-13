@@ -1392,6 +1392,96 @@ export async function acquireWalletSyncLock(env,wallet) {
     .bind(wallet.id,wallet.history_mode,wallet.history_limit).run();
   return Number(result.meta?.changes||0)>0;
 }
+
+const SNAPSHOT_INSERT_CHUNK_SIZE = 200;
+
+// Replaces the current account/token/claimable snapshot in one D1 batch.
+// D1 batch is transactional: if any insert fails, all deletes/upserts in this
+// batch are rolled back and the previous complete snapshot remains available.
+function snapshotInsertStatements(env, table, columns, walletId, rows) {
+  const statements = [];
+  for (let offset = 0; offset < rows.length; offset += SNAPSHOT_INSERT_CHUNK_SIZE) {
+    const chunk = rows.slice(offset, offset + SNAPSHOT_INSERT_CHUNK_SIZE);
+    const expressions = columns.map(column => "json_extract(value, '$." + column + "')").join(',');
+    statements.push(env.DB.prepare(
+      `INSERT INTO ${table}(wallet_id,${columns.join(',')})
+       SELECT ?,${expressions} FROM json_each(?)`
+    ).bind(walletId, JSON.stringify(chunk)));
+  }
+  return statements;
+}
+
+export async function replaceWalletSnapshots(env, { id, address, account, claimables, available, locked, total, now }) {
+  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0 || !Array.isArray(account?.balances) || !Array.isArray(claimables)) {
+    throw new Error('Dữ liệu snapshot Wallet không hợp lệ; giữ nguyên snapshot hiện tại.');
+  }
+
+  const tokenRows = account.balances.map(balance => {
+    const type = String(balance.asset_type || '');
+    const code = type === 'native' ? 'PI' : String(balance.asset_code || '');
+    const issuer = type === 'native' ? '' : String(balance.asset_issuer || '');
+    const amount = Number(balance.balance || 0);
+    const selling = Number(balance.selling_liabilities || 0);
+    const buying = Number(balance.buying_liabilities || 0);
+    return {
+      display_name: type === 'native' ? 'Pi Network (PI)' : code,
+      asset_type: type,
+      asset_code: code,
+      asset_issuer: issuer,
+      total_balance: amount,
+      selling_liabilities: selling,
+      available_balance: amount - selling,
+      buying_liabilities: buying,
+      updated_at: now
+    };
+  });
+
+  const claimableRows = claimables.map(claimable => {
+    const predicates = (claimable.claimants || []).map(item => item.predicate).filter(Boolean);
+    return {
+      balance_id: String(claimable.id || ''),
+      amount: Number(claimable.amount || 0),
+      sponsor: String(claimable.sponsor || ''),
+      predicate_json: j(predicates),
+      unlock_at: unlockAt(predicates),
+      last_modified_ledger: Number(claimable.last_modified_ledger || 0),
+      last_modified_at: String(claimable.last_modified_time || ''),
+      asset_type: String(claimable.asset_type || ''),
+      asset_code: String(claimable.asset_code || ''),
+      asset_issuer: String(claimable.asset_issuer || ''),
+      claimable_json: j(claimable),
+      updated_at: now
+    };
+  });
+
+  const statements = [
+    env.DB.prepare(`INSERT INTO wallet_accounts(wallet_id,public_key,available_pi,locked_pi,lock_count,total_pi_assets,sequence,subentry_count,thresholds_json,signers_json,flags_json,updated_at,account_json)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(wallet_id) DO UPDATE SET public_key=excluded.public_key,available_pi=excluded.available_pi,locked_pi=excluded.locked_pi,lock_count=excluded.lock_count,total_pi_assets=excluded.total_pi_assets,sequence=excluded.sequence,subentry_count=excluded.subentry_count,thresholds_json=excluded.thresholds_json,signers_json=excluded.signers_json,flags_json=excluded.flags_json,updated_at=excluded.updated_at,account_json=excluded.account_json`)
+      .bind(id,address,available,locked,claimables.length,total,String(account.sequence||''),Number(account.subentry_count||0),j(account.thresholds),j(account.signers),j(account.flags||{}),now,j(account)),
+    env.DB.prepare('DELETE FROM wallet_tokens WHERE wallet_id=?').bind(id),
+    ...snapshotInsertStatements(env,'wallet_tokens',[
+      'display_name','asset_type','asset_code','asset_issuer','total_balance',
+      'selling_liabilities','available_balance','buying_liabilities','updated_at'
+    ],id,tokenRows),
+    env.DB.prepare('DELETE FROM wallet_claimables WHERE wallet_id=?').bind(id),
+    ...snapshotInsertStatements(env,'wallet_claimables',[
+      'balance_id','amount','sponsor','predicate_json','unlock_at','last_modified_ledger',
+      'last_modified_at','asset_type','asset_code','asset_issuer','claimable_json','updated_at'
+    ],id,claimableRows),
+    env.DB.prepare(`INSERT INTO wallet_balance_history(wallet_id,available_pi,locked_pi,total_pi_assets,token_balances_json,recorded_at) VALUES(?,?,?,?,?,?)`)
+      .bind(id,available,locked,total,j(account.balances),now)
+  ];
+
+  // Keep within the existing conservative D1 batch ceiling. If an unusually
+  // large snapshot exceeds it, fail before executing any destructive statement.
+  if (statements.length > MAX_BATCH) {
+    throw new Error('Snapshot Wallet vượt giới hạn batch an toàn; snapshot cũ được giữ nguyên.');
+  }
+
+  await env.DB.batch(statements);
+  return { token_count: tokenRows.length, claimable_count: claimableRows.length };
+}
+
 async function syncWallet(env,wallet) {
   const id=wallet.id, started=Date.now(), runId=crypto.randomUUID();
   if(!await acquireWalletSyncLock(env,wallet)) {
@@ -1413,38 +1503,9 @@ async function syncWallet(env,wallet) {
     const total=available+locked;
     const now=new Date().toISOString();
 
-    await env.DB.prepare(`INSERT INTO wallet_accounts(wallet_id,public_key,available_pi,locked_pi,lock_count,total_pi_assets,sequence,subentry_count,thresholds_json,signers_json,flags_json,updated_at,account_json)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(wallet_id) DO UPDATE SET public_key=excluded.public_key,available_pi=excluded.available_pi,locked_pi=excluded.locked_pi,lock_count=excluded.lock_count,total_pi_assets=excluded.total_pi_assets,sequence=excluded.sequence,subentry_count=excluded.subentry_count,thresholds_json=excluded.thresholds_json,signers_json=excluded.signers_json,flags_json=excluded.flags_json,updated_at=excluded.updated_at,account_json=excluded.account_json`)
-      .bind(id,wallet.address,available,locked,claimables.length,total,String(account.sequence||''),Number(account.subentry_count||0),j(account.thresholds),j(account.signers),j(account.flags||{}),now,j(account)).run();
-
-    await setWalletSyncProgress(env,id,42,'tokens','Đang cập nhật số dư PI và Token.');
-    await env.DB.prepare('DELETE FROM wallet_tokens WHERE wallet_id=?').bind(id).run();
-    let batch=[];
-    for (const b of account.balances) {
-      const type=String(b.asset_type||'');
-      const code=type==='native'?'PI':String(b.asset_code||'');
-      const issuer=type==='native'?'':String(b.asset_issuer||'');
-      const amount=Number(b.balance||0);
-      const selling=Number(b.selling_liabilities||0);
-      const buying=Number(b.buying_liabilities||0);
-      batch.push(env.DB.prepare(`INSERT INTO wallet_tokens(wallet_id,display_name,asset_type,asset_code,asset_issuer,total_balance,selling_liabilities,available_balance,buying_liabilities,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(id,type==='native'?'Pi Network (PI)':code,type,code,issuer,amount,selling,amount-selling,buying,now));
-      if(batch.length>=MAX_BATCH){await env.DB.batch(batch);batch=[];}
-    }
-    if(batch.length) await env.DB.batch(batch);
-
-    await setWalletSyncProgress(env,id,58,'claimables_save','Đang lưu danh sách khoản khóa.');
-    await env.DB.prepare('DELETE FROM wallet_claimables WHERE wallet_id=?').bind(id).run();
-    batch=[];
-    for(const c of claimables){
-      const predicates=(c.claimants||[]).map(x=>x.predicate).filter(Boolean);
-      batch.push(env.DB.prepare(`INSERT INTO wallet_claimables(wallet_id,balance_id,amount,sponsor,predicate_json,unlock_at,last_modified_ledger,last_modified_at,asset_type,asset_code,asset_issuer,claimable_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(id,String(c.id||''),Number(c.amount||0),String(c.sponsor||''),j(predicates),unlockAt(predicates),Number(c.last_modified_ledger||0),String(c.last_modified_time||''),String(c.asset_type||''),String(c.asset_code||''),String(c.asset_issuer||''),j(c),now));
-      if(batch.length>=MAX_BATCH){await env.DB.batch(batch);batch=[];}
-    }
-    if(batch.length) await env.DB.batch(batch);
-
-    await env.DB.prepare(`INSERT INTO wallet_balance_history(wallet_id,available_pi,locked_pi,total_pi_assets,token_balances_json,recorded_at) VALUES(?,?,?,?,?,?)`)
-      .bind(id,available,locked,total,j(account.balances),now).run();
+    await setWalletSyncProgress(env,id,42,'tokens','Đang chuẩn bị snapshot số dư PI và Token.');
+    await setWalletSyncProgress(env,id,58,'claimables_save','Đang lưu snapshot PI, Token và khoản khóa trong một giao dịch D1 nguyên tử.');
+    await replaceWalletSnapshots(env,{id,address:wallet.address,account,claimables,available,locked,total,now});
 
     await setWalletSyncProgress(env,id,68,'history','Đang quét lịch sử giao dịch.');
     const hist=await syncEffectsPage(env,wallet);
