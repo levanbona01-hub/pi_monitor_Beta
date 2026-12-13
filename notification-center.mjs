@@ -400,7 +400,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
         await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='sent',sent_at=CURRENT_TIMESTAMP,
           telegram_message_id=?,locked_until=NULL,last_error=NULL WHERE status='sending' AND id IN (${marks})`)
           .bind(String(payload.result?.message_id||''),...ids).run();
-        await env.DB.prepare(`UPDATE pi_notification_report_snapshots SET delivered_at=CURRENT_TIMESTAMP
+        await env.DB.prepare(`UPDATE pi_notification_report_snapshots SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP)
           WHERE notification_id IN (SELECT notification_id FROM pi_telegram_outbox WHERE id IN (${marks}) AND status='sent')`).bind(...ids).run();
       }else{
         const code=Number(payload.error_code||response.status||0);
