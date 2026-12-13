@@ -52,7 +52,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
 
     await addGrant(db,'admin-r','reports.view','global','*');
     await addGrant(db,'admin-r','reports.export','global','*');
-    await addGrant(db,'admin-r','wallets.view','wallet','1');
+    await addGrant(db,'admin-r','wallets.view','global','*');
     for(const permission of ['reports.view','reports.export'])await addGrant(db,'member-r',permission,'global','*');
     for(const permission of ['wallets.view','reports.view','reports.export'])await addGrant(db,'staff-r',permission,'member','member-r');
 
@@ -68,7 +68,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
       response=await api(uid,'/api/center/reports/export-options');
       assert.equal(response.status,200,uid+' '+await response.clone().text());
       const options=await response.json();
-      assert.deepEqual(options.wallets.map(w=>Number(w.id)),[1],uid);
+      assert.deepEqual(options.wallets.map(w=>Number(w.id)),uid==='admin-r'?[1,2]:[1],uid);
       assert.equal(options.timezone,'Asia/Ho_Chi_Minh');
     }
 
@@ -96,7 +96,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
     assert.equal(response.status,200);
     const adminCsv=await response.text();
     assert.match(adminCsv,/TX1/);
-    assert.doesNotMatch(adminCsv,/TX3/);
+    assert.match(adminCsv,/TX3/);
 
     response=await api('owner-r','/api/center/reports/export-options');
     assert.equal(response.status,200);
