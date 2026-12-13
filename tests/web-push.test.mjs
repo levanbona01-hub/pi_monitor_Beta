@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { webcrypto, randomBytes } from 'node:crypto';
+import { Miniflare } from 'miniflare';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import {
+  getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
+  enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint
+} from '../web-push.mjs';
+
+const migrations=[
+  'migrations/0000_wallet_core.sql',
+  'migrations/0001_pi_auth.sql',
+  'migrations/0002_rbac_audit.sql',
+  'migrations/0003_notification_center.sql',
+  'migrations/0004_wallet_sync_progress.sql',
+  'migrations/0005_owner_transfer.sql',
+  'migrations/0006_plans_settings.sql',
+  'migrations/0007_telegram_delivery.sql',
+  'migrations/0008_notification_delivery_settings.sql',
+  'migrations/0009_security_notification_templates.sql',
+  'migrations/0010_web_push_delivery.sql'
+];
+const b64u=value=>Buffer.from(value).toString('base64url');
+async function makeKeys(){
+  const vapid=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const vapidPublic=new Uint8Array(await webcrypto.subtle.exportKey('raw',vapid.publicKey));
+  const vapidPrivate=await webcrypto.subtle.exportKey('jwk',vapid.privateKey);
+  const client=await webcrypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+  const clientPublic=new Uint8Array(await webcrypto.subtle.exportKey('raw',client.publicKey));
+  return {
+    VAPID_PUBLIC_KEY:b64u(vapidPublic),
+    VAPID_PRIVATE_KEY:vapidPrivate.d,
+    VAPID_SUBJECT:'mailto:ops@example.test',
+    subscription:{endpoint:'https://fcm.googleapis.com/fcm/send/test-endpoint',keys:{p256dh:b64u(clientPublic),auth:b64u(randomBytes(16))}}
+  };
+}
+async function createDb(name){
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:name},
+    bindings:{PI_AUTH_ENABLED:'true'},
+    compatibilityDate:'2026-12-12'
+  });
+  const db=await mf.getD1Database('DB');
+  for(const migration of migrations){
+    const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+    for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+  }
+  return {mf,db};
+}
+
+test('Web Push validates endpoints, encrypts and sends a deduplicated outbox event',async()=>{
+  const {mf,db}=await createDb('pi-monitor-web-push');
+  try{
+    const keys=await makeKeys();
+    const env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-user','push-user','member','active')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    assert.equal((await getWebPushConfig(env)).enabled,true);
+    assert.equal(isAllowedPushEndpoint(keys.subscription.endpoint),true);
+    assert.equal(isAllowedPushEndpoint('https://evil.example.test/push'),false);
+    assert.equal(isAllowedPushEndpoint('http://fcm.googleapis.com/push'),false);
+    const saved=await saveWebPushSubscription(env,'push-user',keys.subscription,'Pi Browser test');
+    assert.equal(saved.success,true);
+    assert.equal(saved.enabled,true);
+    assert.equal(saved.subscriptions,1);
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-user','wallet.activity','Wallet activity','New wallet activity','info','{}','push-source-1')`).run();
+    const first=await enqueuePushForNotification(env,'push-source-1');
+    const duplicate=await enqueuePushForNotification(env,'push-source-1');
+    assert.equal(first.queued,1);
+    assert.equal(duplicate.queued,0);
+    let sentRequest=null;
+    const processed=await processWebPushOutbox(env,async(url,options)=>{
+      sentRequest={url,options};
+      return new Response(null,{status:201});
+    },10);
+    assert.equal(processed.processed,1);
+    assert.equal(sentRequest.url,keys.subscription.endpoint);
+    assert.match(sentRequest.options.headers.Authorization,/^vapid t=/);
+    assert.equal(sentRequest.options.headers['Content-Encoding'],'aes128gcm');
+    assert.ok(sentRequest.options.body instanceof Uint8Array);
+    assert.ok(sentRequest.options.body.length>100);
+    const savedOutbox=await db.prepare("SELECT status,attempts,sent_at FROM pi_web_push_outbox WHERE uid='push-user'").first();
+    assert.equal(savedOutbox.status,'sent');
+    assert.equal(Number(savedOutbox.attempts),1);
+    assert.ok(savedOutbox.sent_at);
+    const removed=await removeWebPushSubscription(env,'push-user',keys.subscription.endpoint);
+    assert.equal(removed.enabled,false);
+    assert.equal(removed.subscriptions,0);
+    assert.equal((await getWebPushStatus(env,'push-user')).enabled,false);
+  }finally{await mf.dispose()}
+});
+
+test('Web Push rejects endpoint ownership collisions and retries temporary provider failures',async()=>{
+  const {mf,db}=await createDb('pi-monitor-web-push-retry');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-a','push-a','member','active'),('push-b','push-b','member','active')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'push-a',keys.subscription);
+    const collision=await saveWebPushSubscription(env,'push-b',keys.subscription);
+    assert.equal(collision.status,409);
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-a','security.alert','Security','Account changed','warning','{}','push-source-2')`).run();
+    await enqueuePushForNotification(env,'push-source-2');
+    await processWebPushOutbox(env,async()=>new Response(null,{status:503}),10);
+    const retry=await db.prepare("SELECT status,attempts,last_error FROM pi_web_push_outbox WHERE uid='push-a'").first();
+    assert.equal(retry.status,'retry');
+    assert.equal(Number(retry.attempts),1);
+    assert.match(retry.last_error,/503/);
+  }finally{await mf.dispose()}
+});
