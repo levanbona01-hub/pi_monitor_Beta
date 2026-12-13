@@ -172,6 +172,7 @@ jobs:
           test "$open_pr_count" = "0" || { echo "::error::Branch is still used by an open PR."; exit 1; }
           merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
           branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
+          test "$branch_sha" = "$EXPECTED_SHA" || { echo "::error::Branch head changed after approval request; refusing deletion."; exit 1; }
           merged_head_match="$(jq --arg sha "$branch_sha" '[.[] | select(.headRefOid == $sha)] | length' <<< "$merged_prs")"
           test "$merged_head_match" -gt 0 || { echo "::error::Current branch head is not the exact head of a merged PR; it may contain later unmerged commits."; exit 1; }
           gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH_NAME"
