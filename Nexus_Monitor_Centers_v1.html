@@ -367,6 +367,6 @@ $('content').addEventListener('change',async e=>{
 });
 $('content').addEventListener('submit',async e=>{
  const form=e.target;if(form.id!=='telegramTemplateForm')return;e.preventDefault();
- const data=new FormData(form);try{await req('/api/center/admin/notification-templates',{method:'POST',body:JSON.stringify({template_key:data.get('template_key'),body_template:data.get('body_template')})});toast('Đã lưu phiên bản mẫu mới.');await loadPage('notifications')}catch(x){toast(x.message)}
+ const data=new FormData(form);try{await req('/api/center/admin/notification-templates',{method:'POST',body:JSON.stringify({template_key:data.get('template_key'),title_template:data.get('title_template'),body_template:data.get('body_template')})});toast('Đã lưu phiên bản mẫu mới.');await loadPage('notifications')}catch(x){toast(x.message)}
 });
 </script></body></html>
