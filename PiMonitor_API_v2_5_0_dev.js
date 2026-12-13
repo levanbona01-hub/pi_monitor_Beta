@@ -1007,7 +1007,8 @@ export default {
             maintenance_mode:v=>typeof v==='boolean',
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=1000000,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
-            telegram_enabled:v=>typeof v==='boolean',\n            push_enabled:v=>typeof v==='boolean',
+            telegram_enabled:v=>typeof v==='boolean',
+            push_enabled:v=>typeof v==='boolean',
             notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
             support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
           };
