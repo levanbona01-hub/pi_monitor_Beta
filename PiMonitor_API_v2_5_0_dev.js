@@ -8,9 +8,12 @@ import {
   getNotificationSettings, saveNotificationSettings, getDailyReportSnapshots,
   handleTelegramWebhook, enqueueTelegramForNotification, processTelegramOutbox,
   listNotificationTemplates, saveNotificationTemplate, previewNotificationTemplate,
-  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert, createSystemAnnouncement,
-  getWebPushConfig, getWebPushStatus, saveWebPushSubscription, removeWebPushSubscription, enqueuePushForNotification, processWebPushOutbox
+  sendTelegramTemplateTest, activateNotificationTemplate, notificationDeliveryReport, createSecurityAlert, createSystemAnnouncement
 } from './notification-center.mjs';
+import {
+  getWebPushConfig, getWebPushStatus, saveWebPushSubscription, removeWebPushSubscription,
+  enqueuePushForNotification, processWebPushOutbox
+} from './web-push.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
