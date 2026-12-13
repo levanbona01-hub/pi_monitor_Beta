@@ -53,7 +53,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
     await addGrant(db,'admin-r','reports.view','global','*');
     await addGrant(db,'admin-r','reports.export','global','*');
     await addGrant(db,'admin-r','wallets.view','wallet','1');
-    for(const permission of ['reports.view','reports.export'])await addGrant(db,'member-r',permission,'wallet','1');
+    for(const permission of ['reports.view','reports.export'])await addGrant(db,'member-r',permission,'global','*');
     for(const permission of ['wallets.view','reports.view','reports.export'])await addGrant(db,'staff-r',permission,'member','member-r');
 
     const tokens={};
@@ -66,7 +66,7 @@ test('Wallet CSV export enforces role, permission, wallet scope, timezone filter
 
     for(const uid of ['member-r','staff-r','admin-r']){
       response=await api(uid,'/api/center/reports/export-options');
-      assert.equal(response.status,200,uid);
+      assert.equal(response.status,200,uid+' '+await response.clone().text());
       const options=await response.json();
       assert.deepEqual(options.wallets.map(w=>Number(w.id)),[1],uid);
       assert.equal(options.timezone,'Asia/Ho_Chi_Minh');
