@@ -85,7 +85,7 @@ test('XLSX export is a valid stored ZIP workbook with typed cells and no formula
   assert.ok(files['xl/workbook.xml']?.includes('Wallet History'));
   const sheet=files['xl/worksheets/sheet1.xml'];
   assert.ok(sheet.includes('t="inlineStr"'));
-  assert.ok(sheet.includes('&apos;=HYPERLINK'));
+  assert.ok(sheet.includes('=HYPERLINK(&quot;x&quot;)'));
   assert.ok(sheet.includes('&amp;'));
   assert.ok(sheet.includes('<c r="H2" t="n"><v>-1.25</v></c>'));
   assert.ok(!sheet.includes('<f>'));
