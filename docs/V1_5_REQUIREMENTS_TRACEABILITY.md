@@ -178,7 +178,7 @@ When this checklist and a later user-approved written scope decision differ, rec
 
 ## 9. Support Ticket Center — current implementation checkpoint (2026-12-13)
 
-**Scope:** v1.5 Member Center support requests and Staff Center ticket handling (sections 5.1 and 5.3), with backend RBAC, audit and data-integrity requirements. PR #55 is OPEN/DRAFT and based on PR #53's feature branch; current head: `690dcc22f70410cd466f734b092673ae4da03ee8aa38e`. This work is not in `main` and is not target-environment accepted.
+**Scope:** v1.5 Member Center support requests and Staff Center ticket handling (sections 5.1 and 5.3), with backend RBAC, audit and data-integrity requirements. PR #55 is OPEN/DRAFT and based on PR #53's feature branch; implementation revision: `d4450ce3f530d064bfc2bc261203eb7f716d23c5`. This work is not in `main` and is not target-environment accepted.
 
 - `migrations/0011_support_tickets.sql`: additive ticket, message and event tables, indexes and append-only triggers.
 - `migrations/0011_support_tickets.sql`: new message table includes a nullable idempotency key; `migrations/0012_support_ticket_message_idempotency.sql` adds its unique index. Existing messages remain valid with NULL keys.
