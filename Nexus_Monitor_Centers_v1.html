@@ -89,7 +89,7 @@ else if(p==='tickets'){
     const updateForm=activeTicketCanManage?'<form id="ticketUpdateForm" data-ticket-id="'+esc(activeTicket.id)+'"><div class="sectiongrid"><div class="field"><label>Trạng thái</label><select name="status">'+['open','assigned','in_progress','waiting_member','waiting_staff','resolved','closed','escalated'].map(s=>'<option value="'+s+'" '+(s===activeTicket.status?'selected':'')+'>'+esc(statusNames[s])+'</option>').join('')+'</select></div><div class="field"><label>Ưu tiên</label><select name="priority">'+['low','normal','high','urgent'].map(s=>'<option value="'+s+'" '+(s===activeTicket.priority?'selected':'')+'>'+s+'</option>').join('')+'</select></div>'+assignmentFields+'</div><button class="primary" type="submit">Lưu cập nhật</button></form>':'';
     return '<div class="card section"><div class="sectionhead"><h3>'+esc(activeTicket.ticket_number)+' · '+esc(activeTicket.title)+'</h3><button data-ticket-back>Quay lại danh sách</button></div><p class="muted">Trạng thái: '+esc(statusNames[activeTicket.status]||activeTicket.status)+' · Ưu tiên: '+esc(activeTicket.priority)+' · Tạo lúc: '+esc(activeTicket.created_at)+'</p>'+updateForm+'<h4>Trao đổi</h4>'+messages+replyForm+'</div>';
   })():'';
-  $('content').innerHTML=pageHeader('SUPPORT CENTER','Phiếu hỗ trợ','Member gửi yêu cầu; Staff xử lý theo phạm vi được phân công; Admin/Owner giám sát và phân công.')+createForm+(activeTicket?detail:'<div class="card section"><div class="sectionhead"><h3>Danh sách phiếu</h3><span class="muted">'+tickets.length+' phiếu trong phạm vi</span></div><div class="tablewrap"><table><thead><tr><th>Mã phiếu</th><th>Tiêu đề</th><th>Nhóm</th><th>Trạng thái</th><th>Ưu tiên</th><th>Phân công</th><th></th></tr></thead><tbody>'+(listRows||'<tr><td colspan="7" class="empty">Chưa có phiếu hỗ trợ trong phạm vi.</td></tr>')+'</tbody></table></div>'+(ticketHasMore?'<button data-ticket-more '+(ticketListLoading?'disabled':'')+'>Tải thêm phiếu</button>':'')+'</div>');
+  $('content').innerHTML=pageHeader('SUPPORT CENTER','Phiếu hỗ trợ','Member gửi yêu cầu; Staff xử lý theo phạm vi được phân công; Admin/Owner giám sát và phân công.')+createForm+(activeTicket?detail:'<div class="card section"><div class="sectionhead"><h3>Danh sách phiếu</h3><span class="muted">'+tickets.length+' / '+ticketTotal+' phiếu trong phạm vi</span></div><div class="tablewrap"><table><thead><tr><th>Mã phiếu</th><th>Tiêu đề</th><th>Nhóm</th><th>Trạng thái</th><th>Ưu tiên</th><th>Phân công</th><th></th></tr></thead><tbody>'+(listRows||'<tr><td colspan="7" class="empty">Chưa có phiếu hỗ trợ trong phạm vi.</td></tr>')+'</tbody></table></div>'+(ticketHasMore?'<button data-ticket-more '+(ticketListLoading?'disabled':'')+'>Tải thêm phiếu</button>':'')+'</div>');
  }
 else if(p==='members'){$('content').innerHTML=pageHeader('ADMIN CENTER','Quản lý thành viên','Kích hoạt tài khoản Pi, phân vai trò và khóa tài khoản.')+table(['Pi Username','UID','Vai trò','Trạng thái','Đăng nhập gần nhất','Thao tác'],members.map(m=>'<tr><td><b>'+esc(m.username)+'</b></td><td>'+esc(short(m.uid))+'</td><td>'+esc(m.role)+'</td><td><span class="pill '+(m.status==='active'?'ok':m.status==='pending'?'warn':'bad')+'">'+esc(m.status)+'</span></td><td>'+esc(m.last_login_at||'Chưa đăng nhập')+'</td><td><button data-member="'+esc(m.uid)+'">Phân quyền</button></td></tr>'))}
 else if(p==='staff'){
@@ -373,19 +373,20 @@ $('content').addEventListener('submit',async e=>{
  try{
   if(form.id==='ticketCreateForm'){
    const payload={title:String(data.get('title')||''),category:String(data.get('category')||'other'),body:String(data.get('body')||'')};
-   const key=crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2);
-   const result=await req('/api/center/tickets',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(payload)});
-   tickets=(await req('/api/center/tickets')).tickets||[];activeTicket=result.ticket;activeTicketCanManage=false;renderPage('tickets');toast('Đã gửi phiếu hỗ trợ '+(result.ticket.ticket_number||''));
+   const key=form.dataset.idempotencyKey||(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));form.dataset.idempotencyKey=key;
+   const result=await req('/api/center/tickets',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(payload)});delete form.dataset.idempotencyKey;
+   await loadTicketPage(false);activeTicket=result.ticket;activeTicketCanManage=false;renderPage('tickets');toast('Đã gửi phiếu hỗ trợ '+(result.ticket.ticket_number||''));
   }else if(form.id==='ticketReplyForm'){
    const id=form.dataset.ticketId,internal=data.get('internal_note')==='on';
-   const result=await req('/api/center/tickets/'+id+'/messages',{method:'POST',body:JSON.stringify({body:String(data.get('body')||''),internal_note:internal})});
-   activeTicket=result.ticket;const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;tickets=(await req('/api/center/tickets')).tickets||[];renderPage('tickets');toast(internal?'Đã lưu ghi chú nội bộ.':'Đã gửi phản hồi.');
+   const key=form.dataset.idempotencyKey||(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));form.dataset.idempotencyKey=key;
+   const result=await req('/api/center/tickets/'+id+'/messages',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({body:String(data.get('body')||''),internal_note:internal})});delete form.dataset.idempotencyKey;
+   activeTicket=result.ticket;const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;await loadTicketPage(false);renderPage('tickets');toast(internal?'Đã lưu ghi chú nội bộ.':'Đã gửi phản hồi.');
   }else if(form.id==='ticketUpdateForm'){
    const id=form.dataset.ticketId,payload={status:String(data.get('status')||''),priority:String(data.get('priority')||'normal')};
    if(data.has('assigned_staff_uid'))payload.assigned_staff_uid=String(data.get('assigned_staff_uid')||'')||null;
    if(data.has('assigned_team_id'))payload.assigned_team_id=String(data.get('assigned_team_id')||'')||null;
    await req('/api/center/tickets/'+id,{method:'PATCH',body:JSON.stringify(payload)});
-   const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;tickets=(await req('/api/center/tickets')).tickets||[];renderPage('tickets');toast('Đã cập nhật phiếu hỗ trợ.');
+   const refreshed=await req('/api/center/tickets/'+id);activeTicket=refreshed.ticket;activeTicketCanManage=refreshed.can_manage===true;await loadTicketPage(false);renderPage('tickets');toast('Đã cập nhật phiếu hỗ trợ.');
   }
  }catch(x){toast(x.message)}finally{if(submit)submit.disabled=false}
 });
