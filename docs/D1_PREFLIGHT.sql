@@ -239,4 +239,23 @@ UNION ALL SELECT 'notification_batch_minutes_default setting',
   CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='notification_batch_minutes_default') THEN 'PRESENT' ELSE 'MISSING' END
 UNION ALL SELECT 'wallet.digest default Telegram template',
   CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.digest' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'security.alert default Telegram template',
+  CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='security.alert' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'system.announcement default Telegram template',
+  CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='system.announcement' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END
+ORDER BY object_name;
+
+-- QUERY 9: Verify Web Push subscription and delivery objects after migration 0010.
+SELECT 'pi_member_push_settings' AS object_name,
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_push_settings') THEN 'PRESENT' ELSE 'MISSING' END AS result
+UNION ALL SELECT 'pi_web_push_subscriptions',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_web_push_subscriptions') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'pi_web_push_outbox',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_web_push_outbox') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_web_push_subscriptions_uid',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_subscriptions_uid') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'idx_pi_web_push_outbox_due',
+  CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END
+UNION ALL SELECT 'push_enabled setting',
+  CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='push_enabled') THEN 'PRESENT' ELSE 'MISSING' END
 ORDER BY object_name;
