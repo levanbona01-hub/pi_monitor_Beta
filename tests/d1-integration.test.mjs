@@ -147,6 +147,11 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(enrichment.result.processed, 0);
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_sync_logs WHERE wallet_id=?').bind(walletId).first()).n, 1);
 
+    // Denied staff assignment attempts are audited before the Owner's valid assignment.
+    response=await api('/api/center/admin/staff-assignments',{method:'POST',token:adminToken,body:{staff_uid:'staff-1',member_uid:'member-1'}});
+    assert.equal(response.status,403);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='staff.assign_member' AND outcome='denied'").first()).n),1);
+
     // Staff requires both an active assignment and a Member-scoped allow grant.
     response = await api('/api/center/admin/staff-assignments', {
       method: 'POST', body: { staff_uid: 'staff-1', member_uid: 'member-1', expires_at: '2099-01-01T00:00:00.000Z' }
@@ -210,6 +215,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       method: 'PATCH', body: { address: 'G' + 'F'.repeat(55) }
     });
     assert.equal(response.status, 400);
+
+    // Non-Owner attempts to view or create permission grants are audited.
+    response=await api('/api/center/admin/permission-grants',{token:adminToken});
+    assert.equal(response.status,403);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission_grants.view' AND outcome='denied'").first()).n),1);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',token:adminToken,body:{uid:'member-1',permission_code:'wallets.view'}});
+    assert.equal(response.status,403);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.grant' AND outcome='denied'").first()).n),1);
 
     // Owner-only grant directory and legacy hard-delete protection.
     response = await api('/api/center/admin/permission-grants');
