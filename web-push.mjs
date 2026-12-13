@@ -38,6 +38,7 @@ export function validatePushSubscription(input) {
   const endpoint=String(input?.endpoint||'').trim();
   if(endpoint.length>2048||!isAllowedPushEndpoint(endpoint))throw new Error('Push endpoint HTTPS không được hỗ trợ.');
   const p256dh=String(input?.keys?.p256dh||''),auth=String(input?.keys?.auth||'');
+  if(p256dh.length>128||auth.length>64)throw new Error('Push subscription keys vượt quá kích thước cho phép.');
   const publicKey=b64urlToBytes(p256dh),authSecret=b64urlToBytes(auth);
   if(publicKey.length!==65||publicKey[0]!==4||authSecret.length!==16)throw new Error('Push subscription keys không hợp lệ.');
   return {endpoint,endpoint_origin:new URL(endpoint).origin,p256dh,auth_secret:auth};
