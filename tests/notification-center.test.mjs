@@ -192,6 +192,34 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
 });
 
 
+
+test('daily digest preference remains independent when wallet activity notifications are disabled', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-digest-independent-preferences'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations) {
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-independent','digest-independent','member','active')").run();
+    await db.prepare("INSERT INTO pi_member_notification_settings(uid,delivery_mode,daily_report_hour,timezone,report_format) VALUES('digest-independent','daily',0,'UTC','compact')").run();
+    await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('digest-independent','wallet.activity',0),('digest-independent','wallet.digest',1)").run();
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('digest-independent','wallet.activity','Wallet activity','Daily summary source','info',
+        '{"wallet_id":1,"wallet_name":"Wallet A","effects_inserted":2}','digest-independent-source')`).run();
+
+    const result=await createDailyDigests({DB:db});
+    assert.equal(result.created,1);
+    const digest=await db.prepare("SELECT notification_type FROM pi_member_notifications WHERE uid='digest-independent' AND notification_type='wallet.digest'").first();
+    assert.equal(digest.notification_type,'wallet.digest');
+  } finally { await mf.dispose(); }
+});
+
 test('security alerts are private, deduplicated and eligible for opted-in Telegram delivery', async () => {
   const mf=new Miniflare({
     modules:true,
