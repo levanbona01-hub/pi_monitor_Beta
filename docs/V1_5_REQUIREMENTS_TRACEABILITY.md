@@ -169,8 +169,8 @@ When this checklist and a later user-approved written scope decision differ, rec
 
 
 ### Wallet CSV export — PR #53
-- Added authenticated `GET /api/center/reports/export-options` and `GET /api/center/reports/wallet-history.csv`, plus a Dashboard Reports page.
+- Added authenticated `GET /api/center/reports/export-options`, `GET /api/center/reports/wallet-history.csv` and `GET /api/center/reports/wallet-history.xlsx`, plus a Dashboard Reports page with CSV/XLSX selection.
 - Export requires `reports.view`, `reports.export` and Wallet visibility. Owner is global; Admin requires explicit global report grants and Wallet visibility grants; Staff is limited to assigned/team scopes; Member requires report grants and is restricted to linked Wallets. Requested Wallet IDs outside the permitted scope return 403.
 - Date boundaries are computed from IANA local midnight (including DST), max 366 days, 10,000 rows and 500 Wallets per export. CSV uses UTF-8 BOM/CRLF, quoted fields, formula-injection neutralization and audit records with only scope/date/count metadata.
 - CI on PR #53 head `8733181c1a808ede4d02af9800b11107e61ce641`: Beta Wallet 94/94 and RBAC team 94/94, 0 failed. Tests cover Member/Staff/Admin/Owner scope, denied cross-wallet access, timezone boundaries, formula injection and audit.
-- Status: `TESTED — NEEDS ACCEPTANCE`; PR #53 is Draft/OPEN, not merged or deployed. PDF/XLSX and Node-specific reports remain outstanding; CSV does not complete the entire PDF/XLSX/CSV requirement.
+- Status: `TESTED — NEEDS ACCEPTANCE`; PR #53 is Draft/OPEN, not merged or deployed. PDF export and Node-specific reports remain outstanding; CSV/XLSX are implemented, but the full PDF/XLSX/CSV requirement is not yet complete.
