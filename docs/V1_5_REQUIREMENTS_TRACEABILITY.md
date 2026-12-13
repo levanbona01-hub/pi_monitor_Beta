@@ -81,7 +81,7 @@ Verify configuration and administration capabilities required by v1.5, including
 - Telegram/notification configuration and templates.
 - System parameters, feature flags, configuration validation and change history.
 - Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
-- Audit log access, search/filtering and traceability.
+- Audit log access, search/filtering and traceability. PR branch `feature/audit-log-search-filter` adds Owner/Admin `audit.view`-gated exact filters, free-text search across actor/action/target/scope/reason, strict UTC date ranges, validated outcome/limit/cursor, and descending ID cursor pagination; Dashboard adds filter/reset/load-more controls. Beta Wallet and RBAC CI passed 80/80 tests with migrations 0000–0006 smoke. Status: `TESTED — NEEDS ACCEPTANCE`; live target environment acceptance remains pending.
 
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
