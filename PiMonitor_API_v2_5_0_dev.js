@@ -386,25 +386,30 @@ export default {
         return !!row;
       }
       // Pi-session Admin Center APIs. Admin actions require explicit permission grants; Owner is the sole global authority.
-      async function centerAdminAllowed(actor, permission) {
+      async function centerAdminAllowed(actor, permission, auditDenial=false) {
+        const deny=async()=>{
+          if(auditDenial){
+            const path=new URL(request.url).pathname;
+            try {
+              await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id) VALUES(?,?,'permission.denied','permission',?,'route',?,'denied',?,?)")
+                .bind(actor.uid,actor.role,permission,path,'Required permission was not granted.',request.headers.get('CF-Ray')||request.headers.get('X-Request-ID')||null).run();
+            } catch(e) {
+              console.error('[PiMonitor Audit] permission denial log failed',{permission,path,message:String(e?.message||e)});
+            }
+          }
+          return false;
+        };
         if (actor.role === 'owner') return true;
-        if (actor.role !== 'admin') return false;
-        const grant = await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
-          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
-            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
-            AND (g.scope_type='global' AND g.scope_id='*')
-            AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid
-              AND d.permission_code=g.permission_code AND d.effect='deny'
-              AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
-              AND d.scope_type='global' AND d.scope_id='*') LIMIT 1`).bind(actor.uid,permission).first();
-        return !!grant;
+        if (actor.role !== 'admin') return deny();
+        const grant = await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code=? AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND g.scope_type='global' AND g.scope_id='*' AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND d.scope_type='global' AND d.scope_id='*') LIMIT 1").bind(actor.uid,permission).first();
+        return grant ? true : deny();
       }
       // Pi-session wallet administration. Owner is global; Admin requires wallets.manage.
       if (url.pathname === '/api/center/admin/wallets' && (method === 'POST')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
+        if (!await centerAdminAllowed(actor,'wallets.manage',true)) return error('Bạn không có quyền quản lý Wallet.',403);
         const body=await readJson(request),name=clean(body.wallet_name,100),address=String(body.address||'').trim().toUpperCase();
         const mode=historyMode(body.history_mode),limit=historyLimit(body.history_limit);
         if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
@@ -428,7 +433,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
+        if (!await centerAdminAllowed(actor,'wallets.manage',true)) return error('Bạn không có quyền quản lý Wallet.',403);
         const walletId=Number(centerAdminWalletMatch[1]);
         const current=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
         if (!current) return error('Không tìm thấy ví.',404);
@@ -458,7 +463,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const permission=method==='GET'?'staff.view':'staff.manage';
-        if (!await centerAdminAllowed(actor,permission)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
+        if (!await centerAdminAllowed(actor,permission,true)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
         if (method==='GET') {
           const rows=await env.DB.prepare(`SELECT t.id,t.team_code,t.team_name,t.is_active,t.created_by_uid,t.created_at,t.updated_at,
             COUNT(m.uid) AS staff_count
@@ -483,7 +488,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage',true)) return error('Bạn không có quyền quản lý nhóm nhân viên.',403);
         const teamId=Number(staffTeamMatch[1]);
         const current=await env.DB.prepare('SELECT * FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
         if (!current) return error('Không tìm thấy nhóm nhân viên.',404);
@@ -509,7 +514,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const permission=method==='GET'?'staff.view':'staff.manage';
-        if (!await centerAdminAllowed(actor,permission)) return error('Bạn không có quyền quản lý thành viên nhóm.',403);
+        if (!await centerAdminAllowed(actor,permission,true)) return error('Bạn không có quyền quản lý thành viên nhóm.',403);
         const teamId=Number(staffTeamMembersMatch[1]);
         const team=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
         if (!team) return error('Không tìm thấy nhóm nhân viên.',404);
@@ -536,7 +541,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'members.view')) return error('Bạn không có quyền xem danh sách thành viên.',403);
+        if (!await centerAdminAllowed(actor,'members.view',true)) return error('Bạn không có quyền xem danh sách thành viên.',403);
         const rows=await env.DB.prepare(`SELECT uid,username,role,status,created_at,updated_at,last_login_at
           FROM pi_auth_members ORDER BY created_at DESC LIMIT 500`).all();
         return json({success:true,members:rows.results||[]});
@@ -546,7 +551,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'members.manage')) return error('Bạn không có quyền quản lý thành viên.',403);
+        if (!await centerAdminAllowed(actor,'members.manage',true)) return error('Bạn không có quyền quản lý thành viên.',403);
         const uid=decodeURIComponent(centerMemberMatch[1]), body=await readJson(request);
         const current=await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(uid).first();
         if (!current) return error('Không tìm thấy thành viên.',404);
@@ -563,7 +568,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.view')) return error('Bạn không có quyền xem danh sách nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.view',true)) return error('Bạn không có quyền xem danh sách nhân viên.',403);
         const rows=await env.DB.prepare(`SELECT uid,username,status FROM pi_auth_members WHERE role='staff' ORDER BY username LIMIT 500`).all();
         return json({success:true,staff:rows.results||[]});
       }
@@ -571,7 +576,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.view')) return error('Bạn không có quyền xem phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.view',true)) return error('Bạn không có quyền xem phân công nhân viên.',403);
         const rows=await env.DB.prepare(`SELECT a.staff_uid,a.member_uid,a.created_at,a.expires_at,
           st.username AS staff_username,mb.username AS member_username FROM pi_auth_staff_member_assignments a
           JOIN pi_auth_members st ON st.uid=a.staff_uid JOIN pi_auth_members mb ON mb.uid=a.member_uid
@@ -582,7 +587,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage',true)) return error('Bạn không có quyền phân công nhân viên.',403);
         const body=await readJson(request), staffUid=String(body.staff_uid||''), memberUid=String(body.member_uid||'');
         if (!staffUid || !memberUid || staffUid===memberUid) return error('Thông tin phân công không hợp lệ.',400);
         const [staff,member]=await Promise.all([
@@ -606,7 +611,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền gỡ phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage',true)) return error('Bạn không có quyền gỡ phân công nhân viên.',403);
         const staffUid=decodeURIComponent(staffAssignmentDeleteMatch[1]),memberUid=decodeURIComponent(staffAssignmentDeleteMatch[2]);
         const assignment=await env.DB.prepare('SELECT staff_uid,member_uid,expires_at FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?').bind(staffUid,memberUid).first();
         if (!assignment) return error('Không tìm thấy phân công.',404);
@@ -686,10 +691,60 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'audit.view')) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
-        const limit=Math.max(1,Math.min(200,Math.floor(Number(url.searchParams.get('limit')||100))));
-        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at FROM pi_auth_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
-        return json({success:true,logs:rows.results||[]});
+        if (!await centerAdminAllowed(actor,'audit.view',true)) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
+        const params=url.searchParams,filters=[],values=[];
+        const exactFilters=[
+          ['actor_uid','actor_uid',200],['actor_role','actor_role',32],['action','action',120],
+          ['target_type','target_type',80],['target_id','target_id',200],
+          ['scope_type','scope_type',32],['scope_id','scope_id',200],['outcome','outcome',16]
+        ];
+        for(const [key,column,max] of exactFilters){
+          const raw=params.get(key);
+          if(raw===null||raw.trim()==='')continue;
+          const value=raw.trim();
+          if(value.length>max)return error('Bộ lọc '+key+' vượt quá độ dài cho phép.',400);
+          if(key==='outcome'&&!['success','denied','failed'].includes(value))return error('Outcome không hợp lệ.',400);
+          filters.push(column+'=?');values.push(value);
+        }
+        const q=String(params.get('q')||'').trim();
+        if(q){
+          if(q.length>120)return error('Từ khóa tìm kiếm tối đa 120 ký tự.',400);
+          filters.push("(actor_uid LIKE ? OR actor_role LIKE ? OR action LIKE ? OR target_type LIKE ? OR target_id LIKE ? OR scope_type LIKE ? OR scope_id LIKE ? OR reason LIKE ?)");
+          const term='%'+q+'%';values.push(term,term,term,term,term,term,term,term);
+        }
+        const from=params.get('from'),to=params.get('to');
+        const validDate=value=>{
+          if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return false;
+          const date=new Date(String(value)+'T00:00:00.000Z');
+          return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+        };
+        if(from&&!validDate(from))return error('Ngày bắt đầu phải theo định dạng YYYY-MM-DD.',400);
+        if(to&&!validDate(to))return error('Ngày kết thúc phải theo định dạng YYYY-MM-DD.',400);
+        if(from&&to&&from>to)return error('Khoảng ngày kiểm toán không hợp lệ.',400);
+        if(from){filters.push('created_at>=?');values.push(from+' 00:00:00')}
+        if(to){
+          // The maximum supported ISO date has no representable next calendar day in Date#toISOString.
+          // Use an exclusive lexical boundary after every conventional timestamp on that date.
+          const nextDay=to==='9999-12-31'
+            ? '9999-12-31 24:00:00'
+            : new Date(Date.parse(to+'T00:00:00.000Z')+86400000).toISOString().slice(0,19).replace('T',' ');
+          filters.push('created_at<?');values.push(nextDay);
+        }
+        const rawBefore=params.get('before_id');
+        let beforeId=null;
+        if(rawBefore!==null){
+          beforeId=Number(rawBefore);
+          if(!Number.isSafeInteger(beforeId)||beforeId<1)return error('before_id không hợp lệ.',400);
+          filters.push('id<?');values.push(beforeId);
+        }
+        const rawLimit=params.get('limit');
+        const limit=rawLimit===null?50:Number(rawLimit);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>200)return error('limit phải từ 1 đến 200.',400);
+        const where=filters.length?' WHERE '+filters.join(' AND '):'';
+        const rows=await env.DB.prepare('SELECT id,actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id,before_json,after_json,created_at FROM pi_auth_audit_log'+where+' ORDER BY id DESC LIMIT ?')
+          .bind(...values,limit+1).all();
+        const all=rows.results||[],hasMore=all.length>limit,logs=hasMore?all.slice(0,limit):all;
+        return json({success:true,logs,has_more:hasMore,next_before_id:hasMore?Number(logs[logs.length-1].id):null});
       }
             // Owner transfer is a two-party Pi-authenticated workflow. The old Owner becomes Admin.
             // Pi-authenticated package catalog and non-secret system configuration.
@@ -710,14 +765,14 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const planId=planAdminMatch[1]?Number(planAdminMatch[1]):null;
         if (!planId && method==='GET') {
-          if (!await centerAdminAllowed(actor,'plans.view')) return error('Bạn không có quyền xem gói dịch vụ.',403);
+          if (!await centerAdminAllowed(actor,'plans.view',true)) return error('Bạn không có quyền xem gói dịch vụ.',403);
           const rows=await env.DB.prepare(`SELECT id,plan_code,plan_name,description,price_amount,price_currency,
             billing_period,wallet_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at
             FROM plans ORDER BY sort_order,id`).all();
           return json({success:true,plans:rows.results||[],can_manage:await centerAdminAllowed(actor,'plans.manage')});
         }
         if (!planId && method==='POST') {
-          if (!await centerAdminAllowed(actor,'plans.manage')) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
+          if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
           const b=await readJson(request),code=clean(b.plan_code,24).toUpperCase(),name=clean(b.plan_name,80);
           const price=String(b.price_amount??'0').trim(),currency=clean(b.price_currency||'PI',8).toUpperCase();
           const period=b.billing_period||'monthly',walletLimit=Number(b.wallet_limit??1),historyLimit=Number(b.history_limit??400);
@@ -747,7 +802,7 @@ export default {
           }
         }
         if (planId && method==='PATCH') {
-          if (!await centerAdminAllowed(actor,'plans.manage')) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
+          if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền quản lý gói dịch vụ.',403);
           const old=await env.DB.prepare('SELECT * FROM plans WHERE id=?').bind(planId).first();
           if (!old) return error('Không tìm thấy gói dịch vụ.',404);
           const b=await readJson(request),name=clean(b.plan_name??old.plan_name,80);
@@ -785,12 +840,12 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (method==='GET') {
-          if (!await centerAdminAllowed(actor,'system.view')) return error('Bạn không có quyền xem cấu hình hệ thống.',403);
+          if (!await centerAdminAllowed(actor,'system.view',true)) return error('Bạn không có quyền xem cấu hình hệ thống.',403);
           const rows=await env.DB.prepare('SELECT setting_key,setting_value,updated_at FROM app_settings ORDER BY setting_key').all();
           return json({success:true,settings:rows.results||[],can_manage:await centerAdminAllowed(actor,'system.configure')});
         }
         if (method==='PATCH') {
-          if (!await centerAdminAllowed(actor,'system.configure')) return error('Bạn không có quyền thay đổi cấu hình hệ thống.',403);
+          if (!await centerAdminAllowed(actor,'system.configure',true)) return error('Bạn không có quyền thay đổi cấu hình hệ thống.',403);
           const b=await readJson(request),entries=Object.entries(b.settings||{});
           if (!entries.length||entries.length>20) return error('Cần từ 1 đến 20 khóa cấu hình trong mỗi lần cập nhật.',400);
           const rules={
@@ -961,7 +1016,7 @@ export default {
         const member=await env.DB.prepare("SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?").bind(memberUid).first();
         if (!member || member.role!=='member') return error('Không tìm thấy tài khoản Member.',404);
         if (method==='GET') {
-          if (!await centerAdminAllowed(actor,'members.view') || !await centerAdminAllowed(actor,'wallets.view'))
+          if (!await centerAdminAllowed(actor,'members.view',true) || !await centerAdminAllowed(actor,'wallets.view',true))
             return error('Bạn không có quyền xem phân quyền Wallet của thành viên.',403);
           const [walletRows,accessRows]=await Promise.all([
             env.DB.prepare('SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id ORDER BY w.wallet_name,w.id').all(),
@@ -970,7 +1025,7 @@ export default {
           const canManage=await centerAdminAllowed(actor,'members.manage') && await centerAdminAllowed(actor,'wallets.manage');
           return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
         }
-        if (!await centerAdminAllowed(actor,'members.manage') || !await centerAdminAllowed(actor,'wallets.manage'))
+        if (!await centerAdminAllowed(actor,'members.manage',true) || !await centerAdminAllowed(actor,'wallets.manage',true))
           return error('Cần đồng thời quyền members.manage và wallets.manage để thay đổi quyền truy cập ví.',403);
         const body=await readJson(request);
         if (!Array.isArray(body.wallet_ids) || body.wallet_ids.length>500)
@@ -1013,7 +1068,13 @@ export default {
           const val=typeof value==='string'?value.slice(0,2000):JSON.stringify(value);
           stmts.push(env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(val)));
         }
+        const keys=entries.map(([key])=>key),placeholders=keys.map(()=>'?').join(',');
+        const previous=await env.DB.prepare('SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('+placeholders+')').bind(...keys).all();
+        const before=Object.fromEntries((previous.results||[]).map(row=>[row.setting_key,row.setting_value]));
+        const after=Object.fromEntries(entries.map(([key,value])=>[key,typeof value==='string'?value.slice(0,2000):JSON.stringify(value)]));
         await env.DB.batch(stmts);
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','settings.update','system_settings','global','success',?,?)")
+          .bind(JSON.stringify(before),JSON.stringify(after)).run();
         return json({success:true,message:'Đã cập nhật cấu hình nền tảng.'});
       }
       if (url.pathname === '/api/admin/plans' && method === 'GET') {
@@ -1029,6 +1090,8 @@ export default {
         try{
           const r=await env.DB.prepare(`INSERT INTO plans(plan_code,plan_name,description,price_amount,price_currency,billing_period,wallet_limit,node_limit,history_limit,features_json,is_active,is_public,sort_order,updated_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`).bind(code,name,clean(b.description,500),String(b.price_amount??'0'),clean(b.price_currency||'PI',8).toUpperCase(),['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:'monthly',walletLimit,nodeLimit,historyLimitValue,JSON.stringify(b.features||{}),b.is_active===false?0:1,b.is_public===false?0:1,Math.floor(Number(b.sort_order||0))).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','plan.create','plan',?,'success',?)")
+            .bind(String(r.meta.last_row_id),JSON.stringify({plan_code:code,plan_name:name,description:clean(b.description,500),price_amount:String(b.price_amount??'0'),price_currency:clean(b.price_currency||'PI',8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:'monthly',wallet_limit:walletLimit,node_limit:nodeLimit,history_limit:historyLimitValue,features:b.features||{},is_active:b.is_active===false?0:1,is_public:b.is_public===false?0:1,sort_order:Math.floor(Number(b.sort_order||0))})).run();
           return json({success:true,plan_id:r.meta.last_row_id,message:'Đã tạo gói dịch vụ.'},201);
         }catch(e){if(/unique/i.test(String(e.message)))return error('Mã gói đã tồn tại.',409);throw e;}
       }
@@ -1039,6 +1102,8 @@ export default {
         const b=await readJson(request);
         const n={plan_name:clean(b.plan_name??old.plan_name,80),description:clean(b.description??old.description,500),price_amount:String(b.price_amount??old.price_amount),price_currency:clean(b.price_currency??old.price_currency,8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:old.billing_period,wallet_limit:b.wallet_limit===undefined?old.wallet_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit)))),node_limit:b.node_limit===undefined?old.node_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit)))),history_limit:b.history_limit===undefined?old.history_limit:Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit)))),features_json:b.features===undefined?old.features_json:JSON.stringify(b.features),is_active:b.is_active===undefined?old.is_active:(b.is_active?1:0),is_public:b.is_public===undefined?old.is_public:(b.is_public?1:0),sort_order:b.sort_order===undefined?old.sort_order:Math.floor(Number(b.sort_order))};
         await env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency=?,billing_period=?,wallet_limit=?,node_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(n.plan_name,n.description,n.price_amount,n.price_currency,n.billing_period,n.wallet_limit,n.node_limit,n.history_limit,n.features_json,n.is_active,n.is_public,n.sort_order,id).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','plan.update','plan',?,'success',?,?)")
+          .bind(String(id),JSON.stringify({plan_code:old.plan_code,plan_name:old.plan_name,description:old.description,price_amount:old.price_amount,price_currency:old.price_currency,billing_period:old.billing_period,wallet_limit:old.wallet_limit,node_limit:old.node_limit,history_limit:old.history_limit,features_json:old.features_json,is_active:old.is_active,is_public:old.is_public,sort_order:old.sort_order}),JSON.stringify({plan_code:old.plan_code,plan_name:n.plan_name,description:n.description,price_amount:n.price_amount,price_currency:n.price_currency,billing_period:n.billing_period,wallet_limit:n.wallet_limit,node_limit:n.node_limit,history_limit:n.history_limit,features_json:n.features_json,is_active:n.is_active,is_public:n.is_public,sort_order:n.sort_order})).run();
         return json({success:true,message:'Đã cập nhật gói dịch vụ.'});
       }
       if (url.pathname === '/api/admin/servers' && method === 'GET') {
@@ -1096,6 +1161,8 @@ export default {
           const r = await env.DB.prepare(`INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled,updated_at) VALUES(?,?,?,?,1,CURRENT_TIMESTAMP)`).bind(name,address,mode,limit).run();
           const id = r.meta.last_row_id;
           await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','wallet.create','wallet',?,'success',?)")
+            .bind(String(id),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled:1})).run();
           return json({ success: true, message: 'Đã thêm ví.', wallet_id: id }, 201);
         } catch (e) { if (/unique/i.test(String(e.message))) return error('Địa chỉ ví này đã có trong danh sách.',409); throw e; }
       }
@@ -1139,6 +1206,8 @@ export default {
           const enabled = b.enabled === undefined ? wallet.enabled : (b.enabled ? 1 : 0);
           await env.DB.prepare('UPDATE wallets SET wallet_name=?,history_mode=?,history_limit=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,mode,limit,enabled,id).run();
           await env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit).run();
+          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','wallet.update','wallet',?,'success',?,?)")
+            .bind(String(id),JSON.stringify({wallet_name:wallet.wallet_name,history_mode:wallet.history_mode,history_limit:wallet.history_limit,enabled:wallet.enabled}),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled})).run();
           return json({success:true,message:'Đã cập nhật thông tin ví.'});
         }
         if (!action && method === 'DELETE') {
