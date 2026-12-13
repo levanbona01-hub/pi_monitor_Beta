@@ -11,6 +11,17 @@ const MAX_LIMIT = 100000;
 const MAX_PAGES_PER_SYNC = 5;
 const MAX_BATCH = 80;
 const MAX_PARTIAL_HISTORY_LIMIT = PAGE_SIZE * MAX_PAGES_PER_SYNC;
+
+async function writeDeniedAudit(env,actor,action,targetType,targetId,reason,scopeType=null,scopeId=null,before=null,after=null){
+  if(!actor?.uid)return false;
+  try{
+    await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,before_json,after_json)
+      VALUES(?,?,?,?,?,?,?,'denied',?,?,?)`)
+      .bind(actor.uid,actor.role,action,targetType,String(targetId||'*'),scopeType,scopeId,reason,
+        before?JSON.stringify(before):null,after?JSON.stringify(after):null).run();
+    return true;
+  }catch(auditError){console.error('denied_action_audit_failed',auditError);return false}
+}
 // Retry transient Horizon failures with increasing delays so one bad old row
 // cannot monopolize every Cron batch. Retries continue indefinitely, but back off.
 const ENRICH_RETRY_SQL = `COALESCE(enrich_attempts,0)=0 OR enrich_last_attempt_at IS NULL OR
@@ -605,7 +616,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền phân công nhân viên.',403);
+        if (!await centerAdminAllowed(actor,'staff.manage')) { await writeDeniedAudit(env,actor,'staff.assign_member','member','*','permission denied'); return error('Bạn không có quyền phân công nhân viên.',403); }
         const body=await readJson(request), staffUid=String(body.staff_uid||''), memberUid=String(body.member_uid||'');
         if (!staffUid || !memberUid || staffUid===memberUid) return error('Thông tin phân công không hợp lệ.',400);
         const [staff,member]=await Promise.all([
@@ -629,8 +640,8 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'staff.manage')) return error('Bạn không có quyền gỡ phân công nhân viên.',403);
         const staffUid=decodeURIComponent(staffAssignmentDeleteMatch[1]),memberUid=decodeURIComponent(staffAssignmentDeleteMatch[2]);
+        if (!await centerAdminAllowed(actor,'staff.manage')) { await writeDeniedAudit(env,actor,'staff.unassign_member','member',memberUid,'permission denied','staff',staffUid); return error('Bạn không có quyền gỡ phân công nhân viên.',403); }
         const assignment=await env.DB.prepare('SELECT staff_uid,member_uid,expires_at FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?').bind(staffUid,memberUid).first();
         if (!assignment) return error('Không tìm thấy phân công.',404);
         await env.DB.prepare('DELETE FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?').bind(staffUid,memberUid).run();
@@ -642,7 +653,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role!=='owner') return error('Chỉ Owner được xem danh sách quyền quản trị.',403);
+        if (actor.role!=='owner') { await writeDeniedAudit(env,actor,'permission_grants.view','permission_grant','*','Owner role required'); return error('Chỉ Owner được xem danh sách quyền quản trị.',403); }
         const [grants,permissions]=await Promise.all([
           env.DB.prepare("SELECT g.id,g.uid,m.username,m.role,g.permission_code,p.description,g.effect,g.scope_type,g.scope_id,g.reason,g.created_at,g.expires_at FROM pi_auth_permission_grants g JOIN pi_auth_members m ON m.uid=g.uid LEFT JOIN pi_auth_permissions p ON p.permission_code=g.permission_code ORDER BY g.created_at DESC,g.id DESC LIMIT 500").all(),
           env.DB.prepare('SELECT permission_code,resource,action,description FROM pi_auth_permissions ORDER BY resource,action').all()
@@ -654,8 +665,8 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role!=='owner') return error('Chỉ Owner được thu hồi quyền quản trị.',403);
         const grantId=Number(permissionGrantDeleteMatch[1]);
+        if (actor.role!=='owner') { await writeDeniedAudit(env,actor,'permission.revoke','permission_grant',String(grantId),'Owner role required'); return error('Chỉ Owner được thu hồi quyền quản trị.',403); }
         const grant=await env.DB.prepare('SELECT id,uid,permission_code,effect,scope_type,scope_id FROM pi_auth_permission_grants WHERE id=?').bind(grantId).first();
         if (!grant) return error('Không tìm thấy quyền cần thu hồi.',404);
         await env.DB.prepare('DELETE FROM pi_auth_permission_grants WHERE id=?').bind(grantId).run();
@@ -667,7 +678,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role!=='owner') return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403);
+        if (actor.role!=='owner') { await writeDeniedAudit(env,actor,'permission.grant','permission_grant','*','Owner role required'); return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403); }
         const body=await readJson(request), uid=String(body.uid||''), permission=String(body.permission_code||'');
         const effect=String(body.effect||'allow'), scopeType=String(body.scope_type||'global'), scopeId=String(body.scope_id||'*');
         if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ hoặc phạm vi chưa được hỗ trợ trong Beta.',400);
