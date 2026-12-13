@@ -1701,7 +1701,8 @@ async function syncWallet(env,wallet) {
           WHERE a.wallet_id=?`).bind(`Ví ${wallet.wallet_name} vừa ghi nhận ${hist.inserted} biến động mới.`,
             JSON.stringify({wallet_id:id,wallet_name:wallet.wallet_name,effects_inserted:hist.inserted}),
             sourceKey,id).run();
-        await enqueueTelegramForNotification(env,sourceKey);\n        await enqueuePushForNotification(env,sourceKey);
+        await enqueueTelegramForNotification(env,sourceKey);
+        await enqueuePushForNotification(env,sourceKey);
       } catch (notificationError) {
         console.error('[PiMonitor] Could not enqueue wallet notification',String(notificationError?.message||notificationError).slice(0,300));
       }
