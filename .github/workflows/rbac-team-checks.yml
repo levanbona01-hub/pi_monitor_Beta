@@ -4,7 +4,6 @@ on:
     branches:
       - feature/staff-team-rbac-ui-v1
       - feature/notification-center-push-delivery
-      - fix/pr-51-notification-center-repair-2026-12-13
   pull_request:
     branches:
       - main
