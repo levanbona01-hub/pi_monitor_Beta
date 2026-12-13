@@ -364,6 +364,11 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status,200);
     assert.equal(filtered.logs.length,1);
     assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    response=await api('/api/center/admin/audit?from=9999-12-31&to=9999-12-31');
+    assert.equal(response.status,200);
+    const maximumDateAudit=await response.json();
+    assert.equal(maximumDateAudit.success,true);
+    assert.deepEqual(maximumDateAudit.logs,[]);
     response=await api('/api/center/admin/audit?from=2026-02-30');
     assert.equal(response.status,400);
     response=await api('/api/center/admin/audit?limit=201');
