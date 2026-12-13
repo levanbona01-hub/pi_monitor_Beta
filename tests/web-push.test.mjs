@@ -139,3 +139,23 @@ test('daily digest is created for Push-only members without a Telegram link',asy
     assert.equal(Number(telegram.n),0);
   }finally{await mf.dispose()}
 });
+
+
+test('expired Push subscriptions are retired while dead-letter history is preserved',async()=>{
+  const {mf,db}=await createDb('pi-monitor-web-push-expired');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-expired','push-expired','member','active')").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'push-expired',keys.subscription);
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-expired','security.alert','Security','Session revoked','warning','{}','push-source-expired')`).run();
+    await enqueuePushForNotification(env,'push-source-expired');
+    await processWebPushOutbox(env,async()=>new Response(null,{status:410}),10);
+    const row=await db.prepare("SELECT status,subscription_id,last_error FROM pi_web_push_outbox WHERE uid='push-expired'").first();
+    assert.equal(row.status,'dead');
+    assert.equal(row.subscription_id,null);
+    assert.match(row.last_error,/expired/i);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_web_push_subscriptions WHERE uid='push-expired'").first()).n),0);
+  }finally{await mf.dispose()}
+});
