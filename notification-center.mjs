@@ -217,14 +217,16 @@ export async function saveNotificationSettings(env,uid,input) {
 }
 
 export async function createDailyDigests(env, now=Date.now()) {
-  const setting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
-  if(!isEnabled(setting?.setting_value))return {created:0};
-  const users=await env.DB.prepare(`SELECT s.uid,s.daily_report_hour,s.timezone,s.report_format,l.chat_id,t.id AS template_id
+  const telegramSetting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
+  const telegramEnabled=isEnabled(telegramSetting?.setting_value);
+  const users=await env.DB.prepare(`SELECT s.uid,s.daily_report_hour,s.timezone,s.report_format,
+      CASE WHEN p.uid IS NOT NULL THEN l.chat_id ELSE NULL END AS chat_id,
+      CASE WHEN p.uid IS NOT NULL THEN t.id ELSE NULL END AS template_id
     FROM pi_member_notification_settings s
-    INNER JOIN pi_telegram_links l ON l.uid=s.uid
-    INNER JOIN pi_member_notification_preferences p ON p.uid=s.uid AND p.channel='telegram' AND p.enabled=1
     INNER JOIN pi_auth_members m ON m.uid=s.uid AND m.status='active'
-    INNER JOIN pi_notification_templates t ON t.template_key='wallet.digest' AND t.channel='telegram' AND t.is_active=1
+    LEFT JOIN pi_telegram_links l ON l.uid=s.uid
+    LEFT JOIN pi_member_notification_preferences p ON p.uid=s.uid AND p.channel='telegram' AND p.enabled=1
+    LEFT JOIN pi_notification_templates t ON t.template_key='wallet.digest' AND t.channel='telegram' AND t.is_active=1
     WHERE s.delivery_mode='daily'
       AND COALESCE((SELECT enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=s.uid AND ep.event_type='wallet.digest'),1)=1
       AND NOT EXISTS (SELECT 1 FROM pi_member_notification_event_preferences ep
@@ -278,8 +280,11 @@ export async function createDailyDigests(env, now=Date.now()) {
       VALUES(?,?,?,?,?,?,?,?,?)`)
       .bind(user.uid,reportDate,notification.id,events.results[0].id,events.results[events.results.length-1].id,
         events.results.length,totalEffects,user.report_format,JSON.stringify(snapshot)).run();
-    await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
-      VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,notification.id,user.chat_id,user.template_id).run();
+    if(telegramEnabled&&user.chat_id&&user.template_id){
+      await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
+        VALUES(?,?,?,?,'pending',CURRENT_TIMESTAMP)`).bind(user.uid,notification.id,user.chat_id,user.template_id).run();
+    }
+    await enqueuePushForNotification(env,sourceKey);
     created++;
   }
   return {created};
