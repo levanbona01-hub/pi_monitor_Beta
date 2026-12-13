@@ -27,7 +27,7 @@ export async function createSystemAnnouncement(env, actor, input={}) {
     FROM pi_auth_members WHERE status='active' AND role IN ('owner','admin','staff','member')`)
     .bind(title,body,JSON.stringify(data),sourceKey).run();
   const recipients=Number(result.meta?.changes||0);
-  if(recipients>0)await enqueueTelegramForNotification(env,sourceKey);
+  if(recipients>0){await enqueueTelegramForNotification(env,sourceKey);await enqueuePushForNotification(env,sourceKey);}
   return {success:true,announcement_id:announcementId,recipients};
 }
 
@@ -44,7 +44,7 @@ export async function createSecurityAlert(env, uid, input={}) {
     VALUES(?,'security.alert',?,?,?,?,?)`)
     .bind(target,title,body,severity,JSON.stringify(data),sourceKey).run();
   const created=Number(result.meta?.changes||0)===1;
-  if(created) await enqueueTelegramForNotification(env,sourceKey);
+  if(created){await enqueueTelegramForNotification(env,sourceKey);await enqueuePushForNotification(env,sourceKey);}
   return {created,notification_id:created?Number(result.meta?.last_row_id||0):null};
 }
 function validateTemplate(value) {
