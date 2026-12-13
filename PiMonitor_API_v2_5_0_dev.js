@@ -546,14 +546,37 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (!await centerAdminAllowed(actor,'members.manage')) return error('Bạn không có quyền quản lý thành viên.',403);
-        const uid=decodeURIComponent(centerMemberMatch[1]), body=await readJson(request);
+        const uid=decodeURIComponent(centerMemberMatch[1]);
+        const auditDenied=async(reason,before=null,requested=null)=>{
+          try{
+            await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,reason,before_json,after_json)
+              VALUES(?,?,'member.update','member',?,'denied',?,?,?)`)
+              .bind(actor.uid,actor.role,uid,reason,before?JSON.stringify(before):null,requested?JSON.stringify(requested):null).run();
+          }catch(auditError){console.error('member_update_denial_audit_failed',auditError)}
+        };
+        if (!await centerAdminAllowed(actor,'members.manage')) {
+          await auditDenied('permission denied');
+          return error('Bạn không có quyền quản lý thành viên.',403);
+        }
+        const body=await readJson(request);
         const current=await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(uid).first();
-        if (!current) return error('Không tìm thấy thành viên.',404);
-        if (current.role==='owner' || uid===actor.uid) return error('Không thể thay đổi Owner hoặc tự thay đổi tài khoản qua API này.',403);
+        if (!current) {
+          await auditDenied('member not found');
+          return error('Không tìm thấy thành viên.',404);
+        }
+        if (current.role==='owner' || uid===actor.uid) {
+          await auditDenied('cannot change Owner or own account',current,body);
+          return error('Không thể thay đổi Owner hoặc tự thay đổi tài khoản qua API này.',403);
+        }
         const role=body.role===undefined?current.role:String(body.role), status=body.status===undefined?current.status:String(body.status);
-        if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status)) return error('Vai trò hoặc trạng thái không hợp lệ.',400);
-        if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) return error('Chỉ Owner được thay đổi vai trò Admin.',403);
+        if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status)) {
+          await auditDenied('invalid role or status',current,{role,status});
+          return error('Vai trò hoặc trạng thái không hợp lệ.',400);
+        }
+        if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) {
+          await auditDenied('only Owner can change Admin role',current,{role,status});
+          return error('Chỉ Owner được thay đổi vai trò Admin.',403);
+        }
         await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,uid).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
           VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
