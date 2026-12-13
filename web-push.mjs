@@ -214,6 +214,7 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
       if(response.status>=200&&response.status<300){
         await env.DB.prepare('UPDATE pi_web_push_outbox SET status=\'sent\',sent_at=CURRENT_TIMESTAMP,locked_until=NULL,last_error=NULL WHERE id=? AND status=\'sending\'').bind(row.id).run();
         await env.DB.prepare('UPDATE pi_web_push_subscriptions SET last_used_at=CURRENT_TIMESTAMP WHERE id=?').bind(row.subscription_id).run();
+        await env.DB.prepare('UPDATE pi_notification_report_snapshots SET delivered_at=CURRENT_TIMESTAMP WHERE notification_id=? AND delivered_at IS NULL').bind(row.notification_id).run();
       }else if(response.status===404||response.status===410){
         await env.DB.batch([
           env.DB.prepare(`UPDATE pi_web_push_outbox SET status='dead',locked_until=NULL,last_error='Push subscription expired or was removed'
