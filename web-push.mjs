@@ -214,8 +214,9 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
         await env.DB.prepare('UPDATE pi_web_push_subscriptions SET last_used_at=CURRENT_TIMESTAMP WHERE id=?').bind(row.subscription_id).run();
       }else if(response.status===404||response.status===410){
         await env.DB.batch([
-          env.DB.prepare('DELETE FROM pi_web_push_subscriptions WHERE id=? AND uid=?').bind(row.subscription_id,row.uid),
-          env.DB.prepare(`UPDATE pi_web_push_outbox SET status='dead',locked_until=NULL,last_error='Push subscription expired or was removed' WHERE id=? AND status='sending'`).bind(row.id)
+          env.DB.prepare(`UPDATE pi_web_push_outbox SET status='dead',locked_until=NULL,last_error='Push subscription expired or was removed'
+            WHERE uid=? AND subscription_id=? AND status IN ('pending','retry','sending')`).bind(row.uid,row.subscription_id),
+          env.DB.prepare('DELETE FROM pi_web_push_subscriptions WHERE id=? AND uid=?').bind(row.subscription_id,row.uid)
         ]);
       }else{
         const attempts=Number(row.attempts||0)+1;
