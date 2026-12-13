@@ -195,10 +195,29 @@ export default {
           return json(result);
         }
       }
+      if (url.pathname === '/api/center/tickets/options' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.role==='member')return error('Member không có quyền quản lý phân công phiếu hỗ trợ.',403);
+        if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.manage'))return error('Thiếu quyền tickets.manage.',403);
+        let staffRows=[],teamRows=[];
+        if(actor.role==='staff'){
+          staffRows=await env.DB.prepare("SELECT uid,username FROM pi_auth_members WHERE uid=? AND role='staff' AND status='active'").bind(actor.uid).all();
+          teamRows=await env.DB.prepare(`SELECT t.id,t.team_name FROM pi_auth_staff_teams t
+            INNER JOIN pi_auth_staff_team_members m ON m.team_id=t.id
+            WHERE m.uid=? AND t.is_active=1 ORDER BY t.team_name`).bind(actor.uid).all();
+        }else{
+          staffRows=await env.DB.prepare("SELECT uid,username FROM pi_auth_members WHERE role='staff' AND status='active' ORDER BY username").all();
+          teamRows=await env.DB.prepare("SELECT id,team_name FROM pi_auth_staff_teams WHERE is_active=1 ORDER BY team_name").all();
+        }
+        return json({success:true,staff:staffRows.results||[],teams:teamRows.results||[]});
+      }
       if (url.pathname === '/api/center/tickets' && method==='GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.view'))return error('Thiếu quyền tickets.view.',403);
         const statusFilter=url.searchParams.get('status')||'';
         const limit=Math.max(1,Math.min(50,Number(url.searchParams.get('limit'))||20));
         const offset=Math.max(0,Math.min(500,Number(url.searchParams.get('offset'))||0));
