@@ -1108,8 +1108,6 @@ export default {
         try{
           const r=await env.DB.prepare(`INSERT INTO servers(server_code,server_name,server_type,endpoint_url,priority,status,config_json,updated_at)
             VALUES(?,?,?,?,?,'standby',?,CURRENT_TIMESTAMP)`).bind(code,name,type,clean(b.endpoint_url,500)||null,Math.floor(Number(b.priority||100)),JSON.stringify(b.config||{})).run();
-          await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','server.create','server',?,'success',?)")
-            .bind(String(r.meta.last_row_id),JSON.stringify({server_code:code,server_name:name,server_type:type,priority:Math.floor(Number(b.priority||100)),status:'standby'})).run();
           return json({success:true,server_id:r.meta.last_row_id,message:'Đã đăng ký máy chủ ở trạng thái chờ.'},201);
         }catch(e){if(/unique/i.test(String(e.message)))return error('Mã máy chủ đã tồn tại.',409);throw e;}
       }
@@ -1121,8 +1119,6 @@ export default {
         const priority=b.priority===undefined?old.priority:Math.floor(Number(b.priority));
         const name=clean(b.server_name??old.server_name,100);
         await env.DB.prepare('UPDATE servers SET server_name=?,priority=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,priority,status,id).run();
-        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','server.update','server',?,'success',?,?)")
-          .bind(String(id),JSON.stringify({server_code:old.server_code,server_name:old.server_name,server_type:old.server_type,priority:old.priority,status:old.status}),JSON.stringify({server_code:old.server_code,server_name:name,server_type:old.server_type,priority,status})).run();
         return json({success:true,message:'Đã cập nhật cấu hình máy chủ.'});
       }
       if (url.pathname === '/api/admin/notification-templates' && method === 'GET') {
@@ -1137,8 +1133,6 @@ export default {
         const r=await env.DB.prepare(`INSERT INTO notification_templates(template_key,channel,version,title_template,body_template,variables_json,is_active)
           VALUES(?,?,?,?,?,?,1)`).bind(key,channel,clean(b.title_template,300),body,JSON.stringify(Array.isArray(b.variables)?b.variables:[])).run();
         await env.DB.prepare('UPDATE notification_templates SET is_active=0 WHERE template_key=? AND channel=? AND id<>?').bind(key,channel,r.meta.last_row_id).run();
-        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(NULL,'legacy_admin_key','notification_template.create','notification_template',?,'success',?)")
-          .bind(String(r.meta.last_row_id),JSON.stringify({template_key:key,channel,version,title_template:clean(b.title_template,300)})).run();
         return json({success:true,template_id:r.meta.last_row_id,version,message:'Đã lưu phiên bản mẫu mới.'},201);
       }
       if (url.pathname === '/api/wallets' && method === 'GET') {
