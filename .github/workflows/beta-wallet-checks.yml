@@ -27,6 +27,7 @@ on:
       - main
       - feature/notification-center-telegram
       - feature/notification-security-event-producers
+      - feature/notification-center-push-delivery
 jobs:
   wallet-beta:
     runs-on: ubuntu-latest
