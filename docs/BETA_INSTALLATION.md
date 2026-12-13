@@ -41,8 +41,8 @@ Before applying migrations to an existing database:
 
 1. Take a D1 backup/export.
 2. Inspect the current schema and confirm the wallet tables exist.
-3. Run the read-only queries in `docs/D1_PREFLIGHT.sql` (Query 1 and Query 2) and save the output as the pre-migration baseline.
-4. Confirm Query 1 reports no missing columns. If any required column is missing, stop and reconcile the existing schema before deploying; `CREATE TABLE IF NOT EXISTS` will not retrofit it.
+3. Run the read-only queries in `docs/D1_PREFLIGHT.sql` (Query 1, Query 1A and Query 2) and save the output as the pre-migration baseline. Query 1A checks any pre-existing `plans`/`app_settings` tables before migration 0006; missing tables are expected, but an existing table with missing required columns is a STOP condition.
+4. Confirm Query 1 and Query 1A report no missing columns. If Query 1A reports an incompatible existing `plans` or `app_settings` table, stop and reconcile it before migration 0006; `CREATE TABLE IF NOT EXISTS` will not retrofit it.
 5. Apply migrations in order:
    - `migrations/0000_wallet_core.sql` (creates missing wallet-core tables; does not alter existing tables)
    - `migrations/0001_pi_auth.sql`
@@ -64,7 +64,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0010; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0010; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet. Query 1A may still be run before migration 0006; absent `plans`/`app_settings` tables are expected. Then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 3A. Telegram delivery configuration (optional; disabled by default)
 
