@@ -45,7 +45,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 - Added `migrations/0000_wallet_core.sql` for fresh wallet-focused installations. It creates missing wallet, account, token, claimable, balance-history, effect/history, sync-state/log, and enrichment-state tables and indexes.
 - PR #51 adds migrations `0007_telegram_delivery.sql` and `0008_notification_delivery_settings.sql`; both are additive, preserve the legacy `telegram_queue` table without schema assumptions, and have SQLite migration-smoke coverage. They have **not** been applied to the live D1.
 - It uses `CREATE TABLE/INDEX IF NOT EXISTS` only; it does not alter existing tables or delete records.
-- `tests/migration-smoke.py` applies migrations 0000–0008 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
+- `tests/migration-smoke.py` applies migrations 0000–0010 twice to an in-memory SQLite database, inserts wallet/history/member-access rows, and verifies idempotence and referential integrity.
 - This is a SQLite migration smoke test, not a live Cloudflare D1 integration test. Existing D1 databases still need schema preflight and backup before migration.
 
 ## Implementation status (after PRs #7–#41)
