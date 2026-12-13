@@ -220,6 +220,43 @@ test('daily digest preference remains independent when wallet activity notificat
   } finally { await mf.dispose(); }
 });
 
+
+test('oversized Telegram template expansion falls back to bounded notification content', async () => {
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-telegram-message-size'},
+    compatibilityDate:'2026-12-12'
+  });
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations) {
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('message-size','message-size','member','active')").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('message-size','123456')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('message-size','telegram',1)").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
+    await db.prepare("INSERT INTO pi_notification_templates(template_key,channel,version,title_template,body_template,variables_json,is_active) VALUES('test.long','telegram',1,'Long template','{{wallet_summary}}','[\"wallet_summary\"]',1)").run();
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('message-size','test.long','Fallback title','Fallback body remains readable','info',?,'message-size-source')`)
+      .bind(JSON.stringify({wallet_summary:'<b>'+'x'.repeat(5000)+'</b>'})).run();
+
+    assert.equal((await enqueueTelegramForNotification({DB:db},'message-size-source')).queued,1);
+    let sent;
+    const result=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async(url,options)=>{
+      sent=JSON.parse(options.body);
+      return new Response(JSON.stringify({ok:true,result:{message_id:900}}),{status:200,headers:{'Content-Type':'application/json'}});
+    },10);
+    assert.equal(result.processed,1);
+    assert.ok(sent.text.length<=3900);
+    assert.match(sent.text,/Fallback title/);
+    assert.match(sent.text,/Fallback body remains readable/);
+    assert.doesNotMatch(sent.text,/xxxxx{100}/);
+  } finally { await mf.dispose(); }
+});
+
 test('security alerts are private, deduplicated and eligible for opted-in Telegram delivery', async () => {
   const mf=new Miniflare({
     modules:true,
