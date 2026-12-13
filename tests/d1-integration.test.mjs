@@ -256,6 +256,8 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const legacyAuditSearch=await response.json();
     assert.equal(legacyAuditSearch.logs.length,1);
     assert.equal(legacyAuditSearch.logs[0].target_id,String(legacyWalletId));
+    assert.ok(legacyAuditSearch.logs[0].before_json);
+    assert.ok(legacyAuditSearch.logs[0].after_json);
 
     // Staff team grants are scoped to team assignments and all applicable deny scopes override them.
     await addMember('staff-2', 'staff-two', 'staff');
@@ -400,11 +402,13 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status,200);
     assert.equal(filtered.logs.length,1);
     assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    await db.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,created_at) VALUES('owner-1','owner','audit.maximum_date','test','max-date','success','9999-12-31 23:59:59')").run();
     response=await api('/api/center/admin/audit?from=9999-12-31&to=9999-12-31');
     assert.equal(response.status,200);
     const maximumDateAudit=await response.json();
     assert.equal(maximumDateAudit.success,true);
-    assert.deepEqual(maximumDateAudit.logs,[]);
+    assert.equal(maximumDateAudit.logs.length,1);
+    assert.equal(maximumDateAudit.logs[0].action,'audit.maximum_date');
     response=await api('/api/center/admin/audit?from=2026-02-30');
     assert.equal(response.status,400);
     response=await api('/api/center/admin/audit?limit=201');
