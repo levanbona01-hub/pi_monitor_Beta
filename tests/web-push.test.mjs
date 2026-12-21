@@ -250,6 +250,42 @@ test('expired Push subscriptions are retired while dead-letter history is preser
 });
 
  
+test('Web Push outbox revalidates channel, event, wallet scope and wallet access before delivery',async()=>{
+  const {mf,db}=await createDb('pi-monitor-push-policy-drain');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-policy','push-policy','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Policy wallet','GTEST-PUSH-POLICY')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('push-policy',1)").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'push-policy',keys.subscription);
+    await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('push-policy','wallet.activity',1)").run();
+    let sends=0;
+    const cases=[
+      ['channel',async()=>db.prepare("UPDATE pi_member_push_settings SET enabled=0 WHERE uid='push-policy'").run()],
+      ['event',async()=>db.prepare("UPDATE pi_member_notification_event_preferences SET enabled=0 WHERE uid='push-policy' AND event_type='wallet.activity'").run()],
+      ['scope',async()=>db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('push-policy','selected') ON CONFLICT(uid) DO UPDATE SET wallet_scope='selected'").run()],
+      ['wallet-access',async()=>db.prepare("DELETE FROM pi_member_wallet_access WHERE uid='push-policy' AND wallet_id=1").run()]
+    ];
+    for(const [name,change] of cases){
+      const source='push-policy-'+name;
+      await db.prepare("UPDATE pi_member_push_settings SET enabled=1 WHERE uid='push-policy'").run();
+      await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('push-policy','wallet.activity',1) ON CONFLICT(uid,event_type) DO UPDATE SET enabled=1").run();
+      await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('push-policy','all') ON CONFLICT(uid) DO UPDATE SET wallet_scope='all'").run();
+      await db.prepare("INSERT OR IGNORE INTO pi_member_wallet_access(uid,wallet_id) VALUES('push-policy',1)").run();
+      await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('push-policy','wallet.activity','Wallet activity','Wallet changed','info',?,?)").bind(JSON.stringify({wallet_id:1}),source).run();
+      assert.equal((await enqueuePushForNotification(env,source)).queued,1,name+' should queue before the policy changes');
+      await change();
+      const result=await processWebPushOutbox(env,async()=>{sends++;return new Response(null,{status:201})},10);
+      assert.equal(result.processed,0,name+' must not be sent');
+      const row=await db.prepare("SELECT status,last_error FROM pi_web_push_outbox WHERE uid='push-policy' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key=?)").bind(source).first();
+      assert.equal(row.status,'dead',name+' should be dead-lettered');
+      assert.match(row.last_error,/changed before delivery/i);
+    }
+    assert.equal(sends,0);
+  }finally{await mf.dispose()}
+});
+
 test('Web Push outbox rechecks account status at delivery time while allowing suspended security alerts',async()=>{
   const {mf,db}=await createDb('pi-monitor-push-suspended-drain');
   try{
