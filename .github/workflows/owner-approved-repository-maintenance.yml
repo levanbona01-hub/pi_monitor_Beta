@@ -39,6 +39,18 @@ jobs:
     outputs:
       target_sha: ${{ steps.snapshot.outputs.target_sha }}
     steps:
+      - name: Restrict dispatch to the repository default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          test "$GITHUB_REF" = "refs/heads/$default_branch" || {
+            echo "::error::This privileged workflow may only be dispatched from the repository default branch. No action will be taken."
+            exit 1
+          }
+
       - name: Require configured Owner reviewer
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,13 +61,14 @@ jobs:
           [[ "$OWNER_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::OWNER_USER_ID repository variable must contain the numeric GitHub Owner user ID."; exit 1; }
           environment_json="$(gh api "repos/${GITHUB_REPOSITORY}/environments/owner-approval")"
           jq -e --argjson owner_id "$OWNER_ID" '
-            [.protection_rules[]?
+            .can_admins_bypass == false
+            and ([.protection_rules[]?
               | select(.type == "required_reviewers")
               | .reviewers[]?
             ] as $reviewers
             | ($reviewers | length) == 1
               and $reviewers[0].type == "User"
-              and $reviewers[0].reviewer.id == $owner_id
+              and $reviewers[0].reviewer.id == $owner_id)
           ' <<< "$environment_json" >/dev/null || {
             echo "::error::Environment owner-approval must require exactly the configured Owner user as reviewer. Failing closed."
             exit 1
@@ -155,6 +168,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          test "$GITHUB_REF" = "refs/heads/$default_branch" || { echo "::error::Workflow ref is not the repository default branch."; exit 1; }
           [[ "$OWNER_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::OWNER_USER_ID repository variable is missing or invalid."; exit 1; }
           environment_json="$(gh api "repos/${GITHUB_REPOSITORY}/environments/owner-approval")"
           jq -e --argjson owner_id "$OWNER_ID" '
