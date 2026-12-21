@@ -45,6 +45,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          branch_safe="$(printf '%s' "$BRANCH_NAME" | tr -d '\140' | cut -c1-255)"
           default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
           test "$GITHUB_REF" = "refs/heads/$default_branch" || {
             echo "::error::This privileged workflow may only be dispatched from the repository default branch. No action will be taken."
@@ -113,6 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           reason_safe="$(printf '%s' "$REASON" | tr '\r\n\t' '   ' | tr -s ' ' | tr -d '\140' | cut -c1-500)"
+          branch_safe="$(printf '%s' "$BRANCH_NAME" | tr -d '\140' | cut -c1-255)"
           test -n "$reason_safe" || { echo "::error::Reason must contain printable text after normalization."; exit 1; }
           if [[ "$OPERATION" == "preflight_delete_branch" ]]; then
             default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
@@ -128,7 +130,7 @@ jobs:
             {
               echo "## Owner approval required — preflight only"
               echo "- Operation: candidate branch deletion"
-              echo "- Branch: `$BRANCH_NAME`"
+              echo "- Branch: `$branch_safe`"
               echo "- Exact head SHA: `$branch_sha`"
               echo "- Reason: `$reason_safe`"
               echo "- No branch will be deleted by this workflow."
