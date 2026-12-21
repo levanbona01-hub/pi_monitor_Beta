@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Miniflare } from 'miniflare';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+const migrations=[
+  'migrations/0000_wallet_core.sql',
+  'migrations/0001_pi_auth.sql',
+  'migrations/0002_rbac_audit.sql',
+  'migrations/0003_notification_center.sql',
+  'migrations/0004_wallet_sync_progress.sql',
+  'migrations/0005_owner_transfer.sql',
+  'migrations/0006_plans_settings.sql'
+];
+
+test('Legacy ADMIN_KEY settings, plan and wallet mutations roll back when their audit insert fails',async()=>{
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'legacy-admin-audit-atomic'},
+    bindings:{ADMIN_KEY:'legacy-audit-test-key',PI_AUTH_ENABLED:'true'},
+    compatibilityDate:'2026-12-12'
+  });
+  try{
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations){
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^\s*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+    }
+    async function api(path,method,body){
+      return mf.dispatchFetch('https://pi-monitor-test.local'+path,{
+        method,
+        headers:{Authorization:'Bearer legacy-audit-test-key',...(body===undefined?{}:{'Content-Type':'application/json'})},
+        body:body===undefined?undefined:JSON.stringify(body)
+      });
+    }
+    async function failAudit(action){
+      const trigger='fail_audit_'+action.replace(/[^a-z0-9]/gi,'_');
+      await db.prepare(`CREATE TRIGGER ${trigger} BEFORE INSERT ON pi_auth_audit_log
+        WHEN NEW.action=? BEGIN SELECT RAISE(ABORT,'injected audit failure'); END`).bind(action).run();
+      return trigger;
+    }
+    async function dropTrigger(name){await db.prepare(`DROP TRIGGER ${name}`).run()}
+
+    await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('default_history_limit','400')").run();
+    let trigger=await failAudit('settings.update');
+    let response=await api('/api/admin/settings','PATCH',{settings:{default_history_limit:777}});
+    assert.equal(response.status,500);
+    assert.equal((await db.prepare("SELECT setting_value FROM app_settings WHERE setting_key='default_history_limit'").first()).setting_value,'400');
+    await dropTrigger(trigger);
+
+    trigger=await failAudit('plan.create');
+    response=await api('/api/admin/plans','POST',{plan_code:'ATOMIC-PLAN',plan_name:'Atomic Plan'});
+    assert.equal(response.status,500);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS total FROM plans WHERE plan_code='ATOMIC-PLAN'").first()).total),0);
+    await dropTrigger(trigger);
+
+    await db.prepare("INSERT INTO plans(plan_code,plan_name) VALUES('BASE-PLAN','Original Plan')").run();
+    trigger=await failAudit('plan.update');
+    response=await api('/api/admin/plans/1','PATCH',{plan_name:'Changed Plan'});
+    assert.equal(response.status,500);
+    assert.equal((await db.prepare("SELECT plan_name FROM plans WHERE id=1").first()).plan_name,'Original Plan');
+    await dropTrigger(trigger);
+
+    trigger=await failAudit('wallet.create');
+    response=await api('/api/wallets','POST',{wallet_name:'Atomic Wallet',address:'G'+'A'.repeat(55),history_mode:'all',history_limit:400});
+    assert.equal(response.status,500);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS total FROM wallets WHERE address=?").bind('G'+'A'.repeat(55)).first()).total),0);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS total FROM wallet_sync_state').first()).total),0);
+    await dropTrigger(trigger);
+
+    await db.prepare("INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled) VALUES('Original Wallet',?,'all',400,1)").bind('G'+'B'.repeat(55)).run();
+    await db.prepare("INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status) VALUES(1,'all',400,'success')").run();
+    trigger=await failAudit('wallet.update');
+    response=await api('/api/wallets/1','PATCH',{wallet_name:'Changed Wallet',history_mode:'partial',history_limit:100,enabled:false});
+    assert.equal(response.status,500);
+    const wallet=await db.prepare('SELECT wallet_name,history_mode,history_limit,enabled FROM wallets WHERE id=1').first();
+    assert.deepEqual(wallet,{wallet_name:'Original Wallet',history_mode:'all',history_limit:400,enabled:1});
+    const sync=await db.prepare('SELECT history_mode,history_limit FROM wallet_sync_state WHERE wallet_id=1').first();
+    assert.deepEqual(sync,{history_mode:'all',history_limit:400});
+    await dropTrigger(trigger);
+  }finally{await mf.dispose()}
+});
