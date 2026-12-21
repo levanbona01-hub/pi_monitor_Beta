@@ -280,6 +280,8 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
     assert.deepEqual(staffPayload.tickets.map(t=>t.id),[oldest.id]);
     assert.equal(staffPayload.has_more,false);
 
+    const directCount=await db.prepare("SELECT COUNT(*) AS total FROM pi_support_tickets t WHERE (?='' OR t.status=?) AND t.requester_uid=?").bind('','','member-pages').first();
+    assert.equal(Number(directCount.total),520,'direct count must match the seeded member rows');
     const first=await mf.dispatchFetch('https://pi-monitor-test.local/api/center/tickets?limit=20',{headers:{Authorization:'Bearer '+memberToken}});
     assert.equal(first.status,200);
     const firstPage=await first.json();
