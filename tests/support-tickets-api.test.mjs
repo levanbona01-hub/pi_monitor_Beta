@@ -368,9 +368,12 @@ test('Support Ticket SLA migration exposes configurable policy and due-date sche
     assert.deepEqual((columns.results||[]).map(row=>row.name),['first_response_due_at','resolution_due_at','sla_breached_at','sla_policy_id']);
     const policy=await db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',30,480)").run();
     assert.ok(Number(policy.meta.last_row_id)>0);
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_tickets(title,category,priority,sla_policy_id) VALUES('Mismatch','wallet','high',?)").bind(Number(policy.meta.last_row_id)).run());
     await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',60,600)").run());
     await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('other','urgent',0,60)").run());
     const indexes=await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_pi_support_tickets_sla_due','idx_pi_support_ticket_sla_policies_active') ORDER BY name").all();
     assert.deepEqual((indexes.results||[]).map(row=>row.name),['idx_pi_support_ticket_sla_policies_active','idx_pi_support_tickets_sla_due']);
+    const guards=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('trg_pi_support_ticket_sla_policy_insert','trg_pi_support_ticket_sla_policy_update') ORDER BY name").all();
+    assert.deepEqual((guards.results||[]).map(row=>row.name),['trg_pi_support_ticket_sla_policy_insert','trg_pi_support_ticket_sla_policy_update']);
   } finally { await mf.dispose(); }
 });
