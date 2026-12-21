@@ -225,6 +225,40 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 405);
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM wallet_history WHERE wallet_id=?').bind(walletId).first()).n, 2);
 
+    // Legacy ADMIN_KEY mutation routes also append searchable audit records.
+    response=await api('/api/admin/settings',{method:'PATCH',adminKey:true,body:{settings:{app_name:'Legacy audit test'}}});
+    assert.equal(response.status,200,await response.clone().text());
+    const legacySettingsAudit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action='settings.update' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(legacySettingsAudit.after_json).app_name,'Legacy audit test');
+    response=await api('/api/admin/plans',{method:'POST',adminKey:true,body:{plan_code:'LEGACY',plan_name:'Legacy plan',description:'Legacy description',features:{wallet_history:'all'},sort_order:7,price_amount:'1',wallet_limit:2,history_limit:300,is_active:false,is_public:false}});
+    assert.equal(response.status,201);
+    const legacyPlanId=(await response.json()).plan_id;
+    response=await api('/api/admin/plans/'+legacyPlanId,{method:'PATCH',adminKey:true,body:{plan_name:'Legacy plan updated'}});
+    assert.equal(response.status,200);
+    const legacyPlanAudit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action='plan.update' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(legacyPlanAudit.before_json).description,'Legacy description');
+    assert.equal(JSON.parse(legacyPlanAudit.after_json).plan_name,'Legacy plan updated');
+    assert.equal(JSON.parse(legacyPlanAudit.after_json).features_json,JSON.stringify({wallet_history:'all'}));
+    assert.equal(JSON.parse(legacyPlanAudit.after_json).sort_order,7);
+    response=await api('/api/wallets',{method:'POST',adminKey:true,body:{wallet_name:'Legacy audit wallet',address:'G'+'F'.repeat(55),history_mode:'all',history_limit:400}});
+    assert.equal(response.status,201);
+    const legacyWalletId=(await response.json()).wallet_id;
+    response=await api('/api/wallets/'+legacyWalletId,{method:'PATCH',adminKey:true,body:{wallet_name:'Legacy audit wallet updated',enabled:false}});
+    assert.equal(response.status,200);
+    const legacyActions=['settings.update','plan.create','plan.update','wallet.create','wallet.update'];
+    for(const action of legacyActions){
+      const audit=await db.prepare("SELECT actor_uid,actor_role,action,after_json FROM pi_auth_audit_log WHERE actor_role='legacy_admin_key' AND action=? ORDER BY id DESC LIMIT 1").bind(action).first();
+      assert.ok(audit, 'missing legacy audit event: '+action);
+      assert.equal(audit.actor_uid,null);
+    }
+    response=await api('/api/center/admin/audit?actor_role=legacy_admin_key&action=wallet.update');
+    assert.equal(response.status,200);
+    const legacyAuditSearch=await response.json();
+    assert.equal(legacyAuditSearch.logs.length,1);
+    assert.equal(legacyAuditSearch.logs[0].target_id,String(legacyWalletId));
+    assert.ok(legacyAuditSearch.logs[0].before_json);
+    assert.ok(legacyAuditSearch.logs[0].after_json);
+
     // Staff team grants are scoped to team assignments and all applicable deny scopes override them.
     await addMember('staff-2', 'staff-two', 'staff');
     const staffTwoToken = await addSession('staff-2', 'staff-two-integration-token');
@@ -347,6 +381,71 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 200);
     response = await api('/api/center/admin/audit', { token: adminToken });
     assert.equal(response.status, 403);
+    response = await api('/api/center/admin/audit', { token: adminToken });
+    assert.equal(response.status, 403);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view' AND scope_id='/api/center/admin/audit'").first()).n),1,
+      'repeated permission denials for the same actor/permission/route are deduplicated within the cooldown window');
+    const deniedAudit=await db.prepare("SELECT actor_uid,actor_role,target_id,scope_id,outcome FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view' ORDER BY id DESC LIMIT 1").first();
+    assert.ok(deniedAudit);
+    assert.equal(deniedAudit.actor_role,'admin');
+    assert.equal(deniedAudit.scope_id,'/api/center/admin/audit');
+    assert.equal(deniedAudit.outcome,'denied');
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'admin-1',permission_code:'audit.view',effect:'allow',scope_type:'global',scope_id:'*',reason:'Audit view integration test'}});
+    assert.equal(response.status,201);
+    const auditViewGrantId=(await response.json()).grant_id;
+    response=await api('/api/center/admin/audit',{token:adminToken});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/permission-grants/'+auditViewGrantId,{method:'DELETE'});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/audit',{token:adminToken});
+    assert.equal(response.status,403);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view' AND scope_id='/api/center/admin/audit'").first()).n),1);
+    await db.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at)
+      VALUES('owner-1','owner','audit.filter.alpha','member','member-1','member','member-1','success','needle-alpha','2026-12-12 10:00:00'),
+            ('owner-1','owner','audit.filter.beta','wallet','2','wallet','2','denied','needle-beta','2026-12-13 10:00:00')`).run();
+    response=await api('/api/center/admin/audit?action=audit.filter.alpha&actor_uid=owner-1&outcome=success');
+    assert.equal(response.status,200);
+    let filtered=await response.json();
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].action,'audit.filter.alpha');
+    response=await api('/api/center/admin/audit?q=needle-beta');
+    filtered=await response.json();
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].target_id,'2');
+    response=await api('/api/center/admin/audit?from=2026-12-13&to=2026-12-13&target_type=wallet&action=audit.filter.beta');
+    filtered=await response.json();
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    response=await api('/api/center/admin/audit?actor_role=owner&target_type=wallet&target_id=2&scope_type=wallet&scope_id=2&outcome=denied');
+    filtered=await response.json();
+    assert.equal(response.status,200);
+    assert.equal(filtered.logs.length,1);
+    assert.equal(filtered.logs[0].action,'audit.filter.beta');
+    await db.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,created_at) VALUES('owner-1','owner','audit.maximum_date','test','max-date','success','9999-12-31 23:59:59')").run();
+    response=await api('/api/center/admin/audit?from=9999-12-31&to=9999-12-31');
+    assert.equal(response.status,200);
+    const maximumDateAudit=await response.json();
+    assert.equal(maximumDateAudit.success,true);
+    assert.equal(maximumDateAudit.logs.length,1);
+    assert.equal(maximumDateAudit.logs[0].action,'audit.maximum_date');
+    response=await api('/api/center/admin/audit?from=2026-02-30');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?limit=201');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?before_id=0');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?outcome=invalid');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?from=2026-12-14&to=2026-12-13');
+    assert.equal(response.status,400);
+    response=await api('/api/center/admin/audit?limit=1');
+    const firstAuditPage=await response.json();
+    assert.equal(firstAuditPage.logs.length,1);
+    assert.equal(firstAuditPage.has_more,true);
+    response=await api('/api/center/admin/audit?limit=1&before_id='+firstAuditPage.next_before_id);
+    const secondAuditPage=await response.json();
+    assert.equal(secondAuditPage.logs.length,1);
+    assert.ok(Number(secondAuditPage.logs[0].id)<Number(firstAuditPage.logs[0].id));
 
     // Removing a Member wallet assignment revokes access without deleting wallet/history data.
     response = await api('/api/center/admin/members/member-1/wallets', { method: 'PUT', body: { wallet_ids: [] } });
@@ -512,4 +611,17 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
   } finally {
     await mf.dispose();
   }
+});
+
+
+test('Admin audit log UI exposes all filters, cursor actions and escaped record details', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  for (const field of ['q','actor_uid','actor_role','action','target_type','target_id','scope_type','scope_id','outcome','from','to']) {
+    assert.ok(html.includes('name="'+field+'"'), 'missing audit filter control: '+field);
+  }
+  assert.ok(html.includes('data-audit-reset'));
+  assert.ok(html.includes('data-audit-more'));
+  assert.ok(html.includes('loadAuditLogs(true)'));
+  assert.ok(html.includes('Chi tiết thay đổi'));
+  assert.ok(html.includes("esc('Request ID: "));
 });
