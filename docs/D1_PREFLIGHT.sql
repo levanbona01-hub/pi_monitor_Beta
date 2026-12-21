@@ -243,3 +243,11 @@ SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_messages_no_delete') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_messages_no_delete,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_events_no_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_events_no_update,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_events_no_delete') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_events_no_delete;
+
+-- Query 11: Support Ticket permissions must be provisionable through the Owner RBAC grant flow.
+-- Expected: exactly two rows, tickets.view and tickets.manage. Migration 0011 seeds these
+-- additively so databases that already applied migration 0002 also receive the permissions.
+SELECT permission_code, resource, action
+FROM pi_auth_permissions
+WHERE permission_code IN ('tickets.view','tickets.manage')
+ORDER BY permission_code;
