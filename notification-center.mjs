@@ -357,6 +357,23 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
        OR (q.status='sending' AND q.locked_until<=CURRENT_TIMESTAMP))
       AND q.created_at>=datetime('now','-48 hours')
     ORDER BY q.chat_id,q.template_id,q.id LIMIT ?`).bind(Math.max(1,Math.min(50,Number(limit)||20))).all();
+  const deliveryPolicy=`EXISTS (SELECT 1 FROM pi_auth_members m
+    JOIN pi_member_notifications n ON n.id=pi_telegram_outbox.notification_id AND n.uid=m.uid
+    WHERE m.uid=pi_telegram_outbox.uid
+      AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert'))
+      AND EXISTS (SELECT 1 FROM pi_telegram_links l WHERE l.uid=m.uid AND l.chat_id=pi_telegram_outbox.chat_id)
+      AND EXISTS (SELECT 1 FROM pi_member_notification_preferences p
+        WHERE p.uid=m.uid AND p.channel='telegram' AND p.enabled=1)
+      AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep
+        WHERE ep.uid=m.uid AND ep.event_type=n.notification_type),1)=1
+      AND (n.notification_type<>'wallet.activity' OR (
+        CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER)>0
+        AND EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+          WHERE ma.uid=m.uid AND ma.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER))
+        AND (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='all'
+          OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=m.uid
+            AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
+      )))`;
   const groups=new Map();
   for(const row of rows.results||[]){
     const eligible=row.member_status==='active'||(row.member_status==='suspended'&&row.notification_type==='security.alert');
@@ -396,8 +413,15 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
         AND EXISTS (SELECT 1 FROM pi_auth_members m JOIN pi_member_notifications n
           ON n.id=pi_telegram_outbox.notification_id AND n.uid=m.uid
           WHERE m.uid=pi_telegram_outbox.uid
-            AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert')))`).bind(row.id).run();
+            AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert')))
+        AND ${deliveryPolicy}`).bind(row.id).run();
       if(Number(claim.meta?.changes||0)===1){claimed.push(row);combined=next;}
+      else {
+        await env.DB.prepare(`UPDATE pi_telegram_outbox SET status='dead',locked_until=NULL,
+          last_error='Recipient preferences, Telegram link, or wallet access changed before delivery'
+          WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=CURRENT_TIMESTAMP)
+            OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP)) AND NOT ${deliveryPolicy}`).bind(row.id).run();
+      }
     }
     if(!claimed.length)continue;
     processed+=claimed.length;
