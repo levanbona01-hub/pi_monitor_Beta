@@ -25,7 +25,6 @@ on:
 
 permissions:
   actions: read
-  administration: read
   contents: write
   pull-requests: write
 
