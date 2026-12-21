@@ -122,9 +122,9 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     const teamBranch=await db.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
       WHERE g.uid='staff-team' AND g.permission_code='tickets.view' AND g.effect='allow'
         AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
-        AND g.scope_type='team' AND g.scope_id=CAST(? AS TEXT)
+        AND g.scope_type='team' AND g.scope_id=?
         AND EXISTS(SELECT 1 FROM pi_auth_staff_team_members tm JOIN pi_auth_staff_teams st ON st.id=tm.team_id
-          WHERE tm.uid='staff-team' AND tm.team_id=? AND st.is_active=1) LIMIT 1`).bind(teamId,teamId).first();
+          WHERE tm.uid='staff-team' AND tm.team_id=? AND st.is_active=1) LIMIT 1`).bind(String(teamId),teamId).first();
     const denyCount=await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_permission_grants WHERE uid='staff-team' AND permission_code='tickets.view' AND effect='deny'").first();
     assert.equal(Number(teamRow.is_active),1);
     assert.ok(teamMember);
