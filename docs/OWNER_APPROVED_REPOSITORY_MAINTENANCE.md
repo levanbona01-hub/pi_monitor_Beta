@@ -39,7 +39,7 @@ After this change is reviewed and merged into `main`:
 - Requires the exact PR to be open, non-draft, and targeting the repository default branch (prevents merging a stacked PR out of dependency order).
 - Requires GitHub to report it mergeable, no `CHANGES_REQUESTED` review decision, and all reported status checks successful.
 - Rechecks the exact head SHA, review decision and status rollup after Owner approval.
-- Does not call the PR merge API. The Owner must merge through GitHub UI or the configured merge queue so repository protections enforce review and check state at the actual merge time.
+- Does not call the PR merge API. Before merging, the Owner must verify the default branch has server-side protections requiring an approving review, dismissing stale approvals, and requiring both Beta Wallet and RBAC Team checks. If those protections are absent or incomplete, do not merge. Then merge through GitHub UI or the configured merge queue so GitHub enforces review and check state at the actual merge time.
 
 ## Explicit non-goals
 
