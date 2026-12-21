@@ -350,7 +350,9 @@ export async function enqueueTelegramForNotification(env, sourceKey) {
   for(const row of candidates.results||[]){
     let due=sqliteTimestamp();
     if(row.delivery_mode==='batch'){const interval=Math.max(1,Math.min(60,Number(row.batch_minutes)||5))*60000;due=sqliteTimestamp(Math.ceil((Date.now()+1)/interval)*interval);}
-    if(row.delivery_mode==='daily')continue;
+    // Security alerts and system announcements must not disappear for daily-mode users.
+    // Daily mode aggregates wallet.activity only; these urgent events are delivered immediately.
+    if(row.delivery_mode==='daily'&&!['security.alert','system.announcement'].includes(row.notification_type))continue;
     const result=await env.DB.prepare(`INSERT OR IGNORE INTO pi_telegram_outbox(uid,notification_id,chat_id,template_id,status,next_attempt_at)
       VALUES(?,?,?,?,'pending',?)`).bind(row.uid,row.notification_id,row.chat_id,row.template_id,due).run();
     queued+=Number(result.meta?.changes||0);
