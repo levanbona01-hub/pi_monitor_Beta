@@ -547,6 +547,13 @@ test('wallet feed, daily digest creation and saved reports recheck current walle
   }finally{await mf.dispose()}
 });
 
+test('Web Push panel chooses its action from this browser subscription, not account-wide status', async () => {
+  const html=await readFile(new URL('../Nexus_Monitor_Centers_v1.html',import.meta.url),'utf8');
+  assert.match(html,/pushDeviceSubscribed=!!localSubscription/);
+  assert.match(html,/\(pushDeviceSubscribed\?'<button class="danger" data-action="push-disable"/);
+  assert.doesNotMatch(html,/\(pushStatus\.enabled\?'<button class="danger" data-action="push-disable"/);
+});
+
 test('Telegram and Web Push recheck global delivery switches inside every outbox claim predicate', async () => {
   const telegram=await readFile(new URL('../notification-center.mjs',import.meta.url),'utf8');
   const push=await readFile(new URL('../web-push.mjs',import.meta.url),'utf8');
