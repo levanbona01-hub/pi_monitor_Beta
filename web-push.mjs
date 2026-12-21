@@ -222,7 +222,7 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
             OR (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='selected'
               AND NOT EXISTS (SELECT 1 FROM pi_member_notification_wallets nw
                 WHERE nw.uid=m.uid AND nw.wallet_id=CAST(dw.value AS INTEGER) AND nw.enabled=1)))
-      ))`;
+      )))`;
   let processed=0;
   for(const row of rows.results||[]){
     const eligible=row.member_status==='active'||(row.member_status==='suspended'&&row.notification_type==='security.alert');
