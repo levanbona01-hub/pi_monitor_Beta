@@ -69,8 +69,6 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
     return {success:true,duplicate:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
   }
   if(ticket.status==='closed')return {error:'Phiếu đã đóng; không thể thêm phản hồi.',status:409};
-  const recent=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\'now\',\'-1 hour\')').bind(actor.uid).first();
-  if(Number(recent?.total||0)>=20)return {error:'Bạn đã đạt giới hạn 20 phản hồi mỗi giờ.',status:429};
   const from=ticket.status;
   let next=from;
   if(!internal){
@@ -79,8 +77,8 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
   }
   const firstResponse=actor.role!=='member'&&!internal&&!ticket.first_response_at;
   const batch=await env.DB.batch([
-    env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM pi_support_tickets WHERE id=? AND version=? AND status<>\'closed\')\n      ON CONFLICT(ticket_id,author_uid,idempotency_key) DO NOTHING')
-      .bind(ticketId,actor.uid,actor.role,messageType,body,key,ticketId,ticket.version),
+    env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM pi_support_tickets WHERE id=? AND version=? AND status<>\'closed\')\n        AND (SELECT COUNT(*) FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\'now\',\'-1 hour\'))<20\n      ON CONFLICT(ticket_id,author_uid,idempotency_key) DO NOTHING')
+      .bind(ticketId,actor.uid,actor.role,messageType,body,key,ticketId,ticket.version,actor.uid),
     env.DB.prepare('UPDATE pi_support_tickets SET status=?,first_response_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE first_response_at END,\n      resolved_at=CASE WHEN ?=\'open\' THEN NULL ELSE resolved_at END,\n      last_message_at=CURRENT_TIMESTAMP,last_message_by_uid=?,updated_at=CURRENT_TIMESTAMP,version=version+1\n      WHERE id=? AND version=? AND changes()=1')
       .bind(next,firstResponse?1:0,next,actor.uid,ticketId,ticket.version),
     env.DB.prepare('INSERT INTO pi_support_ticket_events(ticket_id,actor_uid,action,from_status,to_status,details_json)\n      SELECT ?,?,?,?, ?,json_object(\'message_id\',(SELECT id FROM pi_support_ticket_messages WHERE ticket_id=? AND author_uid=? AND idempotency_key=?)) WHERE changes()=1')
@@ -94,6 +92,8 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
       if(duplicate.body!==body||duplicate.message_type!==messageType)return {error:'Idempotency-Key đã được dùng cho nội dung khác.',status:409};
       return {success:true,duplicate:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
     }
+    const quota=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\\'now\\',\\'-1 hour\\')').bind(actor.uid).first();
+    if(Number(quota?.total||0)>=20)return {error:'Bạn đã đạt giới hạn 20 phản hồi mỗi giờ.',status:429};
     return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi phản hồi.',status:409};
   }
   return {success:true,duplicate:false,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
