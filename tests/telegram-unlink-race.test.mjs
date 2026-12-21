@@ -40,6 +40,9 @@ async function createFixture() {
     }
   }
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
+  await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Race Wallet','GTEST-TELEGRAM-RACE')").run();
+  await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('member-1',1)").run();
+  await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-1','telegram',1)").run();
   await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id,telegram_username) VALUES('member-1','123456','old_chat')").run();
   await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
   const template = await db.prepare("SELECT id FROM pi_notification_templates WHERE template_key='wallet.activity' AND channel='telegram' AND is_active=1").first();
