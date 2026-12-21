@@ -302,6 +302,7 @@ export default {
         }
         if(method==='POST'&&subroute==='messages'){
           const isMember=actor.role==='member'&&ticket.requester_uid===actor.uid;
+          if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
           const canManage=await canManageSupportTicket(actor,ticket);
           if(!isMember&&!canManage)return error('Bạn không có quyền phản hồi phiếu hỗ trợ này.',403);
           const body=await readJson(request),internal=body.internal_note===true;
@@ -311,6 +312,7 @@ export default {
           return json(result);
         }
         if(method==='PATCH'&&!subroute){
+          if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
           if(!await canManageSupportTicket(actor,ticket))return error('Bạn không có quyền quản lý phiếu hỗ trợ này.',403);
           const body=await readJson(request);
           if(actor.role==='staff'){
