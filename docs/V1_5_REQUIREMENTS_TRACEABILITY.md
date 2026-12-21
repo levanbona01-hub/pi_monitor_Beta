@@ -64,8 +64,6 @@ Verify the full event-to-delivery workflow:
 - Wallet PI and Token activity events and other in-scope operational/security events.
 - In-app notification ownership, unread/read state, read-all, user preferences.
 - Telegram integration, bot configuration, templates, formatting, routing, delivery result, retries, and error handling as specified.
-- Historical stack status: PR #51 (`feature/notification-center-telegram`) was closed without merging to `main`; PR #52 and #53 were merged into that old stack, not into `main`. Replacement PR #64 is based on current `main` and carries the reconciled Telegram implementation: one-time Chat ID linking with webhook-secret verification; separate additive outbox (legacy `telegram_queue` untouched); event idempotency; server-only Bot secrets; member channel/event/Wallet-resource preferences; instant, fixed-window batch and timezone-aware daily digest schedules; immutable daily report snapshots; versioned templates with allowlist/escaping, preview, test-send to the signed-in admin's own linked Chat ID, and rollback; bounded grouped sender, retry/backoff, dead-letter and 48-hour stale-queue suppression; delivery reporting and read-only D1 Query 8. PR #64 exact-head CI is queued; historical PR #51 results are not current-head validation. No live D1 migration or deployment has occurred.
-- PR #52/#53 are historical stacked changes, not merged into `main` independently. Their distinct work (deduplicated security-event producers, migration 0009 templates, permission-checked system announcements, Web Push/VAPID/RFC 8291 delivery, device subscriptions, bounded outbox/retry and push-only daily digests) is carried in replacement PR #64. Tests for these areas are present in PR #64, but exact-head Beta Wallet/RBAC workflows are queued; previous 95/95 results on the old PR #53 head do not validate PR #64. Migration 0010 is not applied to live D1; VAPID/Cron and Pi Browser/HTTPS device acceptance remain pending. Broader security event coverage and real Cloudflare webhook/Cron acceptance remain pending.
 - Deduplication/idempotency so repeated syncs or retries do not send duplicate notifications.
 - Notification history and delivery status/reporting.
 - Keep future channels (for example Push) behind explicit scope/configuration; do not claim them complete unless implemented and tested.
@@ -82,8 +80,8 @@ Verify configuration and administration capabilities required by v1.5, including
 - Sync schedules and operational settings.
 - Telegram/notification configuration and templates.
 - System parameters, feature flags, configuration validation and change history.
-- Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
-- Audit log access, search/filtering and traceability — `IMPLEMENTED — INTEGRATED CI PENDING — NEEDS ACCEPTANCE` on integration PR #66: server-side `audit.view` default-deny, free-text/exact filters, UTC date validation, bounded descending-ID cursor pagination, before/after/request-ID details, denied Admin permission checks, denied direct Owner-only routes, core wallet-scope denial records, and legacy ADMIN_KEY mutation audit atomicity. New D1 integration assertions cover Owner-only route denial and a Staff wallet-scope denial. Exact integrated HEAD CI is pending; earlier PR #65 results do not validate this integrated tree. Legacy ADMIN_KEY audit view remains compatibility-only. Live D1/browser and Owner acceptance are not claimed.
+- Plans/settings PR #47 is merged into `main` and remains `TESTED — NEEDS ACCEPTANCE`: plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete. Draft PR #62 adds runtime consumers for `default_history_limit` and Telegram batch cadence but is not in `main`; its exact-head CI was queued at the latest review.
+- Audit log access, search/filtering and traceability.
 
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
@@ -93,7 +91,7 @@ Do not mark a configuration area complete if only its data model, placeholder ca
 - Secure server-issued sessions, expiry, revocation and logout.
 - Owner transfer with current-Owner initiation, recipient Pi re-authenticated acceptance, 24-hour expiry, one-pending-request constraint, atomic role transfer, previous Owner demoted to Admin, and audit evidence.
 - Default-deny authorization on every protected route.
-- Owner transfer core implementation is `TESTED — NEEDS ACCEPTANCE` on PR #46: Beta Wallet and RBAC CI passed, including Miniflare D1 lifecycle scenarios and migration 0005 SQLite smoke. The live D1 table `pi_owner_transfer_requests` was created and verified on 2026-12-12. The pending-request unique index is scoped to `current_owner_uid`, and API v2.5.0 checks pending requests for the current Owner only. PR #50 adds fresh Pi Platform token verification at the recipient's acceptance action (Dashboard Pi SDK re-authentication plus server-side UID match); both GitHub workflows passed with 80/80 tests each on 2026-12-13. PR #50 remains open/not merged; live Worker deployment and Pi Browser acceptance are still pending.
+- Owner transfer implementation is `TESTED — NEEDS ACCEPTANCE` in `main`: PR #46 delivered the workflow and PR #50 (merged to main) added fresh Pi Platform re-authentication at recipient acceptance. PR #50 exact-head Beta Wallet and RBAC workflows each passed 80/80 tests. Issue #48 records that the live D1 table `pi_owner_transfer_requests` and its indexes were created/checked; exact migration-ledger application status is not established by that journal. Live Worker deployment/version and Pi Browser acceptance remain pending.
 - Input validation, safe errors, rate limiting/CORS review and secret handling.
 - Append-only/auditable records for sensitive administrative changes.
 - Additive D1 migrations, backup/preflight, indexes, foreign-key integrity and rollback/forward-fix plan.
@@ -116,7 +114,7 @@ Important distinction: wallet-level D1 sync locking and stale-lock recovery are 
 
 No Node-related item should be added to the current Beta completion percentage or release blockers. Preserve the deferred requirements for a separate later-phase plan.
 
-## 5. Current known baseline (2026-12-12)
+## 5. Current known baseline (2026-12-13)
 
 The repository currently contains a wallet-focused Beta candidate with:
 
@@ -124,12 +122,25 @@ The repository currently contains a wallet-focused Beta candidate with:
 - Manual sync, stored sync status/logs, bounded history enrichment, per-wallet atomic sync lock and stale-lock recovery.
 - Pi Platform authentication, Owner/Admin/Staff/Member RBAC, member-wallet assignments, Staff teams/assignments, grants/denies and audit records.
 - In-app notification center with per-user ownership, read/read-all and preferences.
-- Additive D1 migrations and read-only D1 preflight documentation.
-- Main baseline and open PRs must be distinguished: PR #51 is closed without merging to `main`; PR #52 and #53 were merged only into the old PR #51 stack. Replacement PR #64 is open against `main`; its current exact-head CI is queued, and no pass is claimed. Historical CI results from PR #51/#53 do not validate PR #64 or `main`.
+- Additive D1 migrations and read-only D1 preflight documentation; PR #60 (merged to main) removed the long compound-SELECT patterns that had failed in the Cloudflare D1 Console.
+- Wallet sync now replaces account, token, claimable and balance-history snapshots atomically; PR #59 is merged to main and exact-head CI included rollback fault-injection and chunking tests.
+- Legacy Wallet hard-delete is disabled in main by PR #61; legacy DELETE returns 405 in automated tests and history/queue preservation is covered. Live Worker version/behavior still needs target verification.
+- Owner transfer recipient acceptance now requires fresh Pi authentication in main (PR #50).
+- Mainline Notification Center remains the in-app foundation. Telegram/security-event/Web Push/CSV-XLSX work from PRs #52/#53 is currently merged only into the open PR #51 feature branch, not main. PDF export remains outstanding in that workstream.
+- Draft PR #55 contains Support Ticket Center; open PR #56 contains audit-log search/filtering; Draft PR #62 contains Admin runtime defaults; Draft PR #63 contains the Owner-approved maintenance workflow. None is merged to main.
+- Automated evidence is commit-specific. Consult the current Beta Wallet and RBAC workflow runs for the exact commit SHA; historical test totals in this traceability document must not be treated as current CI evidence. Miniflare D1 and SQLite migration smoke do not equal live Cloudflare D1 or browser acceptance.
 
 This baseline is **not** proof that every v1.5 requirement is complete. Known outstanding wallet-phase work includes the exhaustive route-by-route authorization matrix, complete end-to-end role scenarios, full browser testing, notification event/delivery/deduplication verification, Admin Configuration completeness, and target Cloudflare D1/Pi Browser acceptance. Check the current completion plan and CI before relying on these statements.
 
 No production Worker deployment or live D1 migration is implied by this document.
+
+### Live repository/acceptance snapshot (2026-12-13 UTC)
+
+- Main HEAD: `78d56143f6a01181ff64fb03ba061c311a16224b`.
+- Mainline merged PRs relevant to this review: #50, #59, #60, #61. PRs #52 and #53 were merged into PR #51's feature branch only.
+- Open PRs: #51, #55, #56, #57, #62, #63. See the completion plan for the dated dependency and CI snapshot; always re-fetch exact head SHAs before relying on it.
+- No Cloudflare Worker upgrade, live D1 migration, Owner bootstrap, PI_SANDBOX/PI_NETWORK change, or Pi Browser acceptance is evidenced by these repository changes.
+- D1 status is sourced only from Issue #48; no new D1 action was performed during this review.
 
 ## 6. Mandatory review cadence
 
@@ -168,9 +179,21 @@ Only the user can approve a scope change that brings section 8, sections 37/38, 
 When this checklist and a later user-approved written scope decision differ, record the newer decision here with date and rationale; do not silently discard history.
 
 
-### Wallet CSV/XLSX export — replacement PR #64
-- Added authenticated `GET /api/center/reports/export-options`, `GET /api/center/reports/wallet-history.csv` and `GET /api/center/reports/wallet-history.xlsx`, plus a Dashboard Reports page with CSV/XLSX selection.
-- Export requires `reports.view`, `reports.export` and Wallet visibility. Owner is global; Admin requires explicit global report grants and Wallet visibility grants; Staff is limited to assigned/team scopes; Member requires report grants and is restricted to linked Wallets. Requested Wallet IDs outside the permitted scope return 403.
-- Date boundaries are computed from IANA local midnight (including DST), max 366 days, 10,000 rows and 500 Wallets per export. CSV uses UTF-8 BOM/CRLF, quoted fields, formula-injection neutralization and audit records with only scope/date/count metadata.
-- Historical CI on PR #53 head `1ba90108708fab607a3d5e8d985f054258c6cdb1` reported Beta Wallet run `49058599041` and RBAC Team run `49058599051` with 95/95 tests each and migration smoke 0000–0010. This evidence belongs to the old stacked PR #53 head only; it does not validate replacement PR #64. PR #64's exact-head CI is queued.
-- Status: `IMPLEMENTED — NEEDS TEST` on replacement PR #64; exact-head CI is queued, not passed. PR #64 is OPEN/not merged or deployed. PDF export and Node-specific reports remain outstanding; CSV/XLSX are implemented, but the full PDF/XLSX/CSV requirement is not yet complete.
+## 9. Notification Center, delivery and report export — PR #66 integration candidate
+
+**Scope:** in-app notifications, Telegram delivery, Web Push delivery, daily report snapshots and wallet CSV/XLSX export.
+
+- Notification ownership, wallet scope and current member event/channel preferences must be enforced both when displaying notifications and when claiming/delivering Telegram or Web Push jobs. Saved report reads must revalidate the requesting member's current wallet access and report preferences.
+- Telegram uses one-time Pi-session linking, webhook-secret verification, versioned allowlisted templates, a separate idempotent outbox, bounded retries and dead-letter handling. The legacy `telegram_queue` is not modified.
+- Web Push uses validated HTTPS provider endpoints, VAPID configuration, device subscriptions and a bounded retryable outbox. Global Push defaults OFF.
+- CSV/XLSX exports require the relevant report permissions and current Wallet visibility; CSV neutralizes spreadsheet formula injection. Date ranges use IANA timezone boundaries and bounded row/wallet counts.
+- Additive migrations: 0007 Telegram delivery, 0008 notification delivery settings/report snapshots, 0009 security notification templates, 0010 Web Push delivery. Run D1 Query 8 and Query 9 only after the matching migrations; no live D1 migration is evidenced.
+- PR #66 pre-rebase exact head `d6cfdf3844a7a84ead4812c7539cb7d3dfc72103` passed both Beta Wallet and RBAC Team workflows. Its final rebased head must rerun both workflows and complete Code Review plus independent Security Review.
+- Status: **IMPLEMENTED IN OPEN INTEGRATION CANDIDATE — REVIEW / REBASE / OWNER ACCEPTANCE PENDING**. PR #66 remains Draft/Open and is not merged or deployed. PDF export and full browser/target-environment acceptance remain outstanding.
+
+## 10. Admin Audit Log — PR #66 integration candidate
+
+- Provides scoped audit search, filters, validated UTC date ranges and keyset cursor pagination.
+- Audit events cover denied Owner-only and wallet-scoped operations, including legacy Admin-key wallet creation snapshots. Denial writes use a bounded deduplication window; audit mutation paths must remain atomic with the protected operation.
+- Exact-head CI passed on the pre-rebase integration head. Final exact-head review must recheck authorization/default-deny, cross-account confidentiality, sensitive before/after fields, concurrent denial deduplication, filters/cursors and XSS/output escaping.
+- Status: **IMPLEMENTED IN OPEN INTEGRATION CANDIDATE — INDEPENDENT SECURITY REVIEW / OWNER ACCEPTANCE PENDING**.
