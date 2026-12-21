@@ -1069,13 +1069,12 @@ export default {
           stmts.push(env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(val)));
         }
         const keys=entries.map(([key])=>key),placeholders=keys.map(()=>'?').join(',');
-        const previous=await env.DB.prepare('SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('+placeholders+')').bind(...keys).all();
-        const before=Object.fromEntries((previous.results||[]).map(row=>[row.setting_key,row.setting_value]));
         const after=Object.fromEntries(entries.map(([key,value])=>[key,typeof value==='string'?value.slice(0,2000):JSON.stringify(value)]));
-        await env.DB.batch([...stmts,
-          env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','settings.update','system_settings','global','success',?,?)")
-            .bind(JSON.stringify(before),JSON.stringify(after))
-        ]);
+        const audit=env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+          SELECT NULL,'legacy_admin_key','settings.update','system_settings','global','success',
+            COALESCE((SELECT json_group_object(setting_key,setting_value) FROM app_settings WHERE setting_key IN (${placeholders})),'{}'),?`)
+          .bind(...keys,JSON.stringify(after));
+        await env.DB.batch([audit,...stmts]);
         return json({success:true,message:'Đã cập nhật cấu hình nền tảng.'});
       }
       if (url.pathname === '/api/admin/plans' && method === 'GET') {
@@ -1106,10 +1105,16 @@ export default {
         if(!old)return error('Không tìm thấy gói dịch vụ.',404);
         const b=await readJson(request);
         const n={plan_name:clean(b.plan_name??old.plan_name,80),description:clean(b.description??old.description,500),price_amount:String(b.price_amount??old.price_amount),price_currency:clean(b.price_currency??old.price_currency,8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:old.billing_period,wallet_limit:b.wallet_limit===undefined?old.wallet_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit)))),node_limit:b.node_limit===undefined?old.node_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit)))),history_limit:b.history_limit===undefined?old.history_limit:Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit)))),features_json:b.features===undefined?old.features_json:JSON.stringify(b.features),is_active:b.is_active===undefined?old.is_active:(b.is_active?1:0),is_public:b.is_public===undefined?old.is_public:(b.is_public?1:0),sort_order:b.sort_order===undefined?old.sort_order:Math.floor(Number(b.sort_order))};
+        const beforeExpr=`json_object('plan_code',plan_code,'plan_name',plan_name,'description',description,'price_amount',price_amount,
+          'price_currency',price_currency,'billing_period',billing_period,'wallet_limit',wallet_limit,'node_limit',node_limit,
+          'history_limit',history_limit,'features_json',features_json,'is_active',is_active,'is_public',is_public,'sort_order',sort_order)`;
+        const after={plan_code:old.plan_code,plan_name:n.plan_name,description:n.description,price_amount:n.price_amount,price_currency:n.price_currency,
+          billing_period:n.billing_period,wallet_limit:n.wallet_limit,node_limit:n.node_limit,history_limit:n.history_limit,
+          features_json:n.features_json,is_active:n.is_active,is_public:n.is_public,sort_order:n.sort_order};
         await env.DB.batch([
-          env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency=?,billing_period=?,wallet_limit=?,node_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(n.plan_name,n.description,n.price_amount,n.price_currency,n.billing_period,n.wallet_limit,n.node_limit,n.history_limit,n.features_json,n.is_active,n.is_public,n.sort_order,id),
-          env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','plan.update','plan',?,'success',?,?)")
-            .bind(String(id),JSON.stringify({plan_code:old.plan_code,plan_name:old.plan_name,description:old.description,price_amount:old.price_amount,price_currency:old.price_currency,billing_period:old.billing_period,wallet_limit:old.wallet_limit,node_limit:old.node_limit,history_limit:old.history_limit,features_json:old.features_json,is_active:old.is_active,is_public:old.is_public,sort_order:old.sort_order}),JSON.stringify({plan_code:old.plan_code,plan_name:n.plan_name,description:n.description,price_amount:n.price_amount,price_currency:n.price_currency,billing_period:n.billing_period,wallet_limit:n.wallet_limit,node_limit:n.node_limit,history_limit:n.history_limit,features_json:n.features_json,is_active:n.is_active,is_public:n.is_public,sort_order:n.sort_order}))
+          env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+            SELECT NULL,'legacy_admin_key','plan.update','plan',CAST(id AS TEXT),'success',${beforeExpr},? FROM plans WHERE id=?`).bind(JSON.stringify(after),id),
+          env.DB.prepare(`UPDATE plans SET plan_name=?,description=?,price_amount=?,price_currency=?,billing_period=?,wallet_limit=?,node_limit=?,history_limit=?,features_json=?,is_active=?,is_public=?,sort_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(n.plan_name,n.description,n.price_amount,n.price_currency,n.billing_period,n.wallet_limit,n.node_limit,n.history_limit,n.features_json,n.is_active,n.is_public,n.sort_order,id)
         ]);
         return json({success:true,message:'Đã cập nhật gói dịch vụ.'});
       }
@@ -1216,11 +1221,13 @@ export default {
           const limit = b.history_limit === undefined ? wallet.history_limit : historyLimit(b.history_limit);
           if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT&&(b.history_mode!==undefined||b.history_limit!==undefined))return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
           const enabled = b.enabled === undefined ? wallet.enabled : (b.enabled ? 1 : 0);
+          const beforeExpr=`json_object('wallet_name',wallet_name,'history_mode',history_mode,'history_limit',history_limit,'enabled',enabled)`;
+          const after=JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled});
           await env.DB.batch([
+            env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
+              SELECT NULL,'legacy_admin_key','wallet.update','wallet',CAST(id AS TEXT),'success',${beforeExpr},? FROM wallets WHERE id=?`).bind(after,id),
             env.DB.prepare('UPDATE wallets SET wallet_name=?,history_mode=?,history_limit=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(name,mode,limit,enabled,id),
-            env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit),
-            env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(NULL,'legacy_admin_key','wallet.update','wallet',?,'success',?,?)")
-              .bind(String(id),JSON.stringify({wallet_name:wallet.wallet_name,history_mode:wallet.history_mode,history_limit:wallet.history_limit,enabled:wallet.enabled}),JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled}))
+            env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at) VALUES(?,?,?,'pending',CURRENT_TIMESTAMP) ON CONFLICT(wallet_id) DO UPDATE SET history_mode=excluded.history_mode,history_limit=excluded.history_limit,updated_at=CURRENT_TIMESTAMP`).bind(id,mode,limit)
           ]);
           return json({success:true,message:'Đã cập nhật thông tin ví.'});
         }
