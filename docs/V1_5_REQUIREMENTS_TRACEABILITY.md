@@ -85,6 +85,11 @@ Verify configuration and administration capabilities required by v1.5, including
 - Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
 - Audit log access, search/filtering and traceability.
 
+#### Admin runtime defaults — rebuilt on Support Ticket base
+- Wallet creation reads `default_history_limit` when no per-wallet override is supplied; explicit override takes precedence. The configured value is constrained to 1–100,000, and partial-history mode retains the 1,000-effect cap.
+- Admin Configuration writes `notification_batch_minutes_default`, the canonical key consumed by Notification Center (1–60 minutes). Existing `notification_digest_minutes` values are retained without migration or reinterpretation.
+- This branch is rebuilt from the current Support Ticket Center base; exact-head Beta Wallet/RBAC CI and independent code/security review are pending. `maintenance_mode`, `default_sync_interval`, and `support_url` remain persistence-only.
+
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
 ### D. Identity, security, data integrity and operations — IN SCOPE
