@@ -198,6 +198,21 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
       OR (q.status='sending' AND q.locked_until<=CURRENT_TIMESTAMP))
       AND q.created_at>=datetime('now','-48 hours')
     ORDER BY q.id LIMIT ?`).bind(Math.max(1,Math.min(50,Number(limit)||20))).all();
+  const deliveryPolicy=`EXISTS (SELECT 1 FROM pi_auth_members m
+    JOIN pi_member_notifications n ON n.id=pi_web_push_outbox.notification_id AND n.uid=m.uid
+    WHERE m.uid=pi_web_push_outbox.uid
+      AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert'))
+      AND EXISTS (SELECT 1 FROM pi_member_push_settings ps WHERE ps.uid=m.uid AND ps.enabled=1)
+      AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep
+        WHERE ep.uid=m.uid AND ep.event_type=n.notification_type),1)=1
+      AND (n.notification_type<>'wallet.activity' OR (
+        CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER)>0
+        AND EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+          WHERE ma.uid=m.uid AND ma.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER))
+        AND (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='all'
+          OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=m.uid
+            AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
+      )))`;
   let processed=0;
   for(const row of rows.results||[]){
     const eligible=row.member_status==='active'||(row.member_status==='suspended'&&row.notification_type==='security.alert');
@@ -214,8 +229,15 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
         AND EXISTS (SELECT 1 FROM pi_auth_members m JOIN pi_member_notifications n
           ON n.id=pi_web_push_outbox.notification_id AND n.uid=m.uid
           WHERE m.uid=pi_web_push_outbox.uid
-            AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert')))`).bind(row.id).run();
-    if(Number(claim.meta?.changes||0)!==1)continue;
+            AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert')))
+        AND ${deliveryPolicy}`).bind(row.id).run();
+    if(Number(claim.meta?.changes||0)!==1){
+      await env.DB.prepare(`UPDATE pi_web_push_outbox SET status='dead',locked_until=NULL,
+        last_error='Recipient preferences or wallet access changed before delivery'
+        WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=CURRENT_TIMESTAMP)
+          OR (status='sending' AND locked_until<=CURRENT_TIMESTAMP)) AND NOT ${deliveryPolicy}`).bind(row.id).run();
+      continue;
+    }
     processed++;
     try{
       const response=await sendWebPush(env,{endpoint:row.endpoint,p256dh:row.p256dh,auth_secret:row.auth_secret},{
