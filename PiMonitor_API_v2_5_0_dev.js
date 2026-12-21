@@ -266,8 +266,13 @@ export default {
           filters.push('t.id<?');
           params.push(cursor);
         }
+        const countWhereSql=filters.join(' AND ');
+        const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_tickets t WHERE '+countWhereSql).bind(...params).first();
+        if(cursor!==null){
+          filters.push('t.id<?');
+          params.push(cursor);
+        }
         const whereSql=filters.join(' AND ');
-        const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_tickets t WHERE '+whereSql).bind(...params).first();
         const rows=await env.DB.prepare('SELECT t.*,m.username AS requester_username,s.username AS assigned_staff_username,tm.team_name AS assigned_team_name FROM pi_support_tickets t LEFT JOIN pi_auth_members m ON m.uid=t.requester_uid LEFT JOIN pi_auth_members s ON s.uid=t.assigned_staff_uid LEFT JOIN pi_auth_staff_teams tm ON tm.id=t.assigned_team_id WHERE '+whereSql+' ORDER BY t.id DESC LIMIT ?')
           .bind(...params,limit+1).all();
         const hasMore=(rows.results||[]).length>limit;
@@ -802,22 +807,22 @@ export default {
           WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
             AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
             AND ((g.scope_type='global' AND g.scope_id='*')
-              OR (g.scope_type='ticket' AND g.scope_id=CAST(? AS TEXT))
+              OR (g.scope_type='ticket' AND g.scope_id=?)
               OR (g.scope_type='member' AND g.scope_id=? AND EXISTS(
                 SELECT 1 FROM pi_auth_staff_member_assignments a WHERE a.staff_uid=? AND a.member_uid=?
                   AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP)))
-              OR (g.scope_type='team' AND g.scope_id=CAST(? AS TEXT) AND EXISTS(
+              OR (g.scope_type='team' AND g.scope_id=? AND EXISTS(
                 SELECT 1 FROM pi_auth_staff_team_members tm JOIN pi_auth_staff_teams st ON st.id=tm.team_id
                 WHERE tm.uid=? AND tm.team_id=? AND st.is_active=1)))
             AND NOT EXISTS(SELECT 1 FROM pi_auth_permission_grants d
               WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
                 AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
                 AND ((d.scope_type='global' AND d.scope_id='*')
-                  OR (d.scope_type='ticket' AND d.scope_id=CAST(? AS TEXT))
+                  OR (d.scope_type='ticket' AND d.scope_id=?)
                   OR (d.scope_type='member' AND d.scope_id=?)
-                  OR (d.scope_type='team' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1`)
-          .bind(actor.uid,permission,ticket.id,ticket.requester_uid,actor.uid,ticket.requester_uid,
-            ticket.assigned_team_id,actor.uid,ticket.assigned_team_id,ticket.id,ticket.requester_uid,ticket.assigned_team_id).first();
+                  OR (d.scope_type='team' AND d.scope_id=?))) LIMIT 1`)
+          .bind(actor.uid,permission,String(ticket.id),ticket.requester_uid,actor.uid,ticket.requester_uid,
+            String(ticket.assigned_team_id??''),actor.uid,ticket.assigned_team_id,String(ticket.id),ticket.requester_uid,String(ticket.assigned_team_id??'')).first();
         return !!grant;
       }
       async function canViewSupportTicket(actor,ticket) {
