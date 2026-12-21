@@ -174,7 +174,7 @@ export default {
             if (ids!==undefined) {
               ids=[...new Set(ids.map(Number))];
               if (ids.some(id=>!Number.isSafeInteger(id)||id<=0)) return error('Wallet ID không hợp lệ.',400);
-              for (const id of ids) if (!await centerWalletViewAllowed(actor,id)) return error('Bạn không có quyền chọn một Wallet trong danh sách.',403);
+              for (const id of ids) if (!await centerWalletViewAllowed(actor,id)) { await centerScopedPermissionDenied(actor,'wallets.view','wallet',id); return error('Bạn không có quyền chọn một Wallet trong danh sách.',403); }
             }
             await env.DB.prepare(`INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope,updated_at)
               VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET wallet_scope=excluded.wallet_scope,updated_at=CURRENT_TIMESTAMP`)
@@ -227,7 +227,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const allowed=await getReportExportableWallets(actor);
-        if (!allowed.length) return error('Bạn chưa được cấp đồng thời quyền reports.view, reports.export và wallets.view cho Wallet nào.',403);
+        if (!allowed.length) { await centerScopedPermissionDenied(actor,'reports.export','global','*'); return error('Bạn chưa được cấp đồng thời quyền reports.view, reports.export và wallets.view cho Wallet nào.',403); }
         const settings=await getNotificationSettings(env,actor.uid);
         const timezone=validReportTimeZone(settings.timezone)?settings.timezone:'Asia/Ho_Chi_Minh';
         return json({success:true,wallets:allowed.map(w=>({id:w.id,wallet_name:w.wallet_name})),
@@ -400,7 +400,7 @@ export default {
         if (actor.role==='staff' && !allowed) {
           allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
         }
-        if (!allowed) return error('Bạn không có quyền đồng bộ ví này.',403);
+        if (!allowed) { await centerScopedPermissionDenied(actor,'wallets.manage','wallet',walletId); return error('Bạn không có quyền đồng bộ ví này.',403); }
         const state=await env.DB.prepare("SELECT sync_status,CASE WHEN last_sync_at IS NULL OR last_sync_at<=datetime('now','-30 minutes') THEN 1 ELSE 0 END AS stale FROM wallet_sync_state WHERE wallet_id=?").bind(walletId).first();
         if (state?.sync_status==='running'&&!Number(state.stale)) return error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.',409);
         const result=await syncWallet(env,wallet);
@@ -426,7 +426,7 @@ export default {
           allowed=!!permission;
         }
         if (actor.role==='staff' && !allowed) allowed=await staffTeamWalletAllowed(actor.uid,'wallets.manage',walletId);
-        if (!allowed) return error('Bạn không có quyền bổ sung lịch sử của ví này.',403);
+        if (!allowed) { await centerScopedPermissionDenied(actor,'wallets.manage','wallet',walletId); return error('Bạn không có quyền bổ sung lịch sử của ví này.',403); }
         const state=await env.DB.prepare("SELECT sync_status,CASE WHEN last_sync_at IS NULL OR last_sync_at<=datetime('now','-30 minutes') THEN 1 ELSE 0 END AS stale FROM wallet_sync_state WHERE wallet_id=?").bind(walletId).first();
         if (state?.sync_status==='running'&&!Number(state.stale)) return error('Ví đang đồng bộ. Hãy bổ sung lịch sử sau khi lượt đồng bộ hoàn tất.',409);
         const body=await readJson(request);
@@ -514,7 +514,7 @@ export default {
         const walletId=Number(centerWalletStatusMatch[1]);
         const wallet=await env.DB.prepare('SELECT id FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
-        if (!await centerWalletViewAllowed(actor,walletId)) return error('Bạn không có quyền xem trạng thái đồng bộ của ví này.',403);
+        if (!await centerWalletViewAllowed(actor,walletId)) { await centerScopedPermissionDenied(actor,'wallets.view','wallet',walletId); return error('Bạn không có quyền xem trạng thái đồng bộ của ví này.',403); }
         const [state,progress]=await Promise.all([
           env.DB.prepare('SELECT sync_status,last_sync_at,last_success_at,last_error,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT progress,stage,message,started_at,updated_at FROM wallet_sync_progress WHERE wallet_id=?').bind(walletId).first()
@@ -554,7 +554,7 @@ export default {
               AND ((d.scope_type='global' AND d.scope_id='*') OR (d.scope_type='wallet' AND d.scope_id=CAST(? AS TEXT))))`).bind(actor.uid,walletId,walletId).first();
           allowed = !!grant;
         }
-        if (!allowed) return error('Bạn không có quyền truy cập ví này.',403);
+        if (!allowed) { await centerScopedPermissionDenied(actor,'wallets.view','wallet',walletId); return error('Bạn không có quyền truy cập ví này.',403); }
         const wallet = await env.DB.prepare('SELECT id,wallet_name,address,history_mode,history_limit,enabled,created_at,updated_at FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
         const limit = Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit')||50))));
@@ -777,6 +777,25 @@ export default {
           console.error('[PiMonitor Audit] Owner-only denial log failed',{action,path,message:String(e?.message||e)});
         }
         return false;
+      }
+      async function centerScopedPermissionDenied(actor, permission, scopeType, scopeId) {
+        const path = new URL(request.url).pathname;
+        const normalizedScope = String(scopeId ?? '*');
+        try {
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id)
+            SELECT ?,?,'permission.denied','permission',?,?,?,'denied','Permission scope did not include the requested resource.',?
+            WHERE NOT EXISTS (
+              SELECT 1 FROM pi_auth_audit_log
+              WHERE actor_uid=? AND action='permission.denied' AND target_type='permission'
+                AND target_id=? AND scope_type=? AND scope_id=? AND outcome='denied'
+                AND created_at>=datetime('now','-5 minutes')
+            )`)
+            .bind(actor.uid,actor.role,permission,scopeType,normalizedScope,
+              request.headers.get('CF-Ray')||request.headers.get('X-Request-ID')||null,
+              actor.uid,permission,scopeType,normalizedScope).run();
+        } catch(e) {
+          console.error('[PiMonitor Audit] scoped denial log failed',{permission,scopeType,scopeId:normalizedScope,path,message:String(e?.message||e)});
+        }
       }
       // Pi-session wallet administration. Owner is global; Admin requires wallets.manage.
       if (url.pathname === '/api/center/admin/wallets' && (method === 'POST')) {
