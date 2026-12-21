@@ -112,6 +112,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          reason_safe="$(printf '%s' "$REASON" | tr '\\r\\n\\t' '   ' | tr -s ' ' | tr -d '\\140' | cut -c1-500)"
+          test -n "$reason_safe" || { echo "::error::Reason must contain printable text after normalization."; exit 1; }
           if [[ "$OPERATION" == "preflight_delete_branch" ]]; then
             default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
             test "$BRANCH_NAME" != "$default_branch" || { echo "::error::Cannot delete the repository default branch."; exit 1; }
@@ -128,7 +130,7 @@ jobs:
               echo "- Operation: candidate branch deletion"
               echo "- Branch: `$BRANCH_NAME`"
               echo "- Exact head SHA: `$branch_sha`"
-              echo "- Reason: $REASON"
+              echo "- Reason: `$reason_safe`"
               echo "- No branch will be deleted by this workflow."
             } >> "$GITHUB_STEP_SUMMARY"
           else
@@ -149,7 +151,7 @@ jobs:
               echo "- Operation: candidate PR merge"
               echo "- PR: https://github.com/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
               echo "- Exact head SHA: `$head_sha`"
-              echo "- Reason: $REASON"
+              echo "- Reason: `$reason_safe`"
               echo "- No PR will be merged by this workflow."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
