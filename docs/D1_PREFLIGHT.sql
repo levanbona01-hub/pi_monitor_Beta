@@ -160,11 +160,7 @@ SELECT
   (SELECT COUNT(*) FROM pi_member_notifications) AS pi_member_notifications,
   (SELECT COUNT(*) FROM pi_owner_transfer_requests) AS pi_owner_transfer_requests,
   (SELECT COUNT(*) FROM plans) AS plans,
-  (SELECT COUNT(*) FROM app_settings) AS app_settings,
-  (SELECT COUNT(*) FROM pi_support_tickets) AS pi_support_tickets,
-  (SELECT COUNT(*) FROM pi_support_ticket_messages) AS pi_support_ticket_messages,
-  (SELECT COUNT(*) FROM pi_support_ticket_events) AS pi_support_ticket_events,
-  (SELECT COUNT(*) FROM pi_support_ticket_sla_policies) AS pi_support_ticket_sla_policies;
+  (SELECT COUNT(*) FROM app_settings) AS app_settings;
 
 -- QUERY 5: Confirm critical indexes exist.
 SELECT name FROM sqlite_master
@@ -277,3 +273,12 @@ SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='sla_breached_at') THEN 'PRESENT' ELSE 'MISSING' END) AS sla_breached_at,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_sla_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_sla_due,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_sla_policies_active') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_ticket_sla_policies_active;
+
+
+-- QUERY 13: Capture Support Ticket row counts after migrations 0011-0013.
+-- Compare before/after test or deployment runs; existing ticket/message/event rows must not decrease.
+SELECT
+  (SELECT COUNT(*) FROM pi_support_tickets) AS pi_support_tickets,
+  (SELECT COUNT(*) FROM pi_support_ticket_messages) AS pi_support_ticket_messages,
+  (SELECT COUNT(*) FROM pi_support_ticket_events) AS pi_support_ticket_events,
+  (SELECT COUNT(*) FROM pi_support_ticket_sla_policies) AS pi_support_ticket_sla_policies;
