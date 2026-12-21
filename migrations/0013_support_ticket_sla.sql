@@ -58,3 +58,22 @@ WHEN NEW.sla_policy_id IS NOT NULL
 BEGIN
   SELECT RAISE(ABORT,'Support ticket SLA policy does not match category and priority');
 END;
+
+-- Prevent policy edits/deletes from invalidating tickets that already reference them.
+CREATE TRIGGER IF NOT EXISTS trg_pi_support_ticket_sla_policy_no_mismatch_update
+BEFORE UPDATE OF category,priority ON pi_support_ticket_sla_policies
+WHEN EXISTS (
+  SELECT 1 FROM pi_support_tickets t
+  WHERE t.sla_policy_id=OLD.id
+    AND (t.category<>NEW.category OR t.priority<>NEW.priority)
+)
+BEGIN
+  SELECT RAISE(ABORT,'SLA policy is referenced by tickets with a different category or priority');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pi_support_ticket_sla_policy_no_referenced_delete
+BEFORE DELETE ON pi_support_ticket_sla_policies
+WHEN EXISTS (SELECT 1 FROM pi_support_tickets WHERE sla_policy_id=OLD.id)
+BEGIN
+  SELECT RAISE(ABORT,'SLA policy is referenced by support tickets');
+END;
