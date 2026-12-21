@@ -79,6 +79,8 @@ test('Web Push validates endpoints, encrypts and sends a deduplicated outbox eve
     const keys=await makeKeys();
     const env={DB:db,...keys};
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-user','push-user','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Push wallet','GTEST-PUSH-USER')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('push-user',1)").run();
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
     assert.equal((await getWebPushConfig(env)).enabled,true);
     assert.equal(isAllowedPushEndpoint(keys.subscription.endpoint),true);
@@ -90,7 +92,7 @@ test('Web Push validates endpoints, encrypts and sends a deduplicated outbox eve
     assert.equal(saved.enabled,true);
     assert.equal(saved.subscriptions,1);
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
-      VALUES('push-user','wallet.activity','Wallet activity','New wallet activity','info','{}','push-source-1')`).run();
+      VALUES('push-user','wallet.activity','Wallet activity','New wallet activity','info',?,'push-source-1')`).bind(JSON.stringify({wallet_id:1})).run();
     const first=await enqueuePushForNotification(env,'push-source-1');
     const duplicate=await enqueuePushForNotification(env,'push-source-1');
     assert.equal(first.queued,1);
