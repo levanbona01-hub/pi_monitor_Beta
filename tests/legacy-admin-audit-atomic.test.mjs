@@ -80,5 +80,23 @@ test('Legacy ADMIN_KEY settings, plan and wallet mutations roll back when their 
     const sync=await db.prepare('SELECT history_mode,history_limit FROM wallet_sync_state WHERE wallet_id=1').first();
     assert.deepEqual(sync,{history_mode:'all',history_limit:400});
     await dropTrigger(trigger);
+
+    response=await api('/api/admin/settings','PATCH',{settings:{default_history_limit:500}});
+    assert.equal(response.status,200);
+    let audit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE action='settings.update' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(audit.before_json).default_history_limit,'400');
+    assert.equal(JSON.parse(audit.after_json).default_history_limit,'500');
+
+    response=await api('/api/admin/plans/1','PATCH',{plan_name:'Updated Plan'});
+    assert.equal(response.status,200);
+    audit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE action='plan.update' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(audit.before_json).plan_name,'Original Plan');
+    assert.equal(JSON.parse(audit.after_json).plan_name,'Updated Plan');
+
+    response=await api('/api/wallets/1','PATCH',{wallet_name:'Updated Wallet',history_mode:'partial',history_limit:100,enabled:false});
+    assert.equal(response.status,200);
+    audit=await db.prepare("SELECT before_json,after_json FROM pi_auth_audit_log WHERE action='wallet.update' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(audit.before_json).wallet_name,'Original Wallet');
+    assert.equal(JSON.parse(audit.after_json).wallet_name,'Updated Wallet');
   }finally{await mf.dispose()}
 });
