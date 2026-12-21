@@ -37,7 +37,7 @@ This checklist is an engineering acceptance plan, not a claim that unchecked fea
 ### D1 integration validation
 
 - `tests/d1-integration.test.mjs` runs the actual Worker module inside Miniflare with a disposable local D1 database.
-- The test applies migrations 0000–0010, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access and assignment revocation, Admin global allow/deny, Staff direct/team access, global/wallet/member/team deny precedence, expired Staff assignments and team grants, inactive teams, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, Owner transfer request/reject/cancel/expiry/acceptance and single-Owner preservation, audit access, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
+- The test applies migrations 0000–0010, seeds Owner/Admin/Staff/Member sessions and wallet records, then exercises wallet list/detail/history paging, sync status, Member access and assignment revocation, Admin global allow/deny, Staff direct/team access, global/wallet/member/team deny precedence, expired Staff assignments and team grants, inactive teams, manual enrichment, wallet CRUD/history preservation, notification ownership/read/preferences, pending/suspended/expired account sessions, Owner protection/bootstrap-once behavior, Owner transfer request/reject/cancel/expiry/acceptance and single-Owner preservation, audit access/search/filter/pagination/details and denied-permission recording, legacy ADMIN_KEY mutation audit coverage, and legacy hard-delete protection. Separate Pi SDK tests mock Pi Platform verification to confirm verified UID/username are trusted and invalid access tokens are rejected.
 - This is a local D1 integration test using Miniflare's D1 runtime, not a live remote Cloudflare D1 test. Production D1 still requires backup and schema preflight.
 
 ### Database baseline
@@ -93,7 +93,7 @@ Still open in the wallet workstream:
 - [ ] **Owner transfer — TESTED, NEEDS ACCEPTANCE:** two-party Pi UID confirmation, 24-hour expiry, one pending request, atomic previous-Owner-to-Admin/new-Owner role change, audit trail. PR #50 additionally requires fresh Pi SDK authentication at acceptance and server-side verification of the new Pi access token against both the active session UID and intended recipient UID. Both PR #50 GitHub workflows passed (80/80 tests each, including Miniflare/SQLite); PR #50 remains open/not merged. Live Cloudflare Worker deployment and Pi Browser acceptance remain pending.
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
-- [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
+- [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs. PR #65 adds denied Admin permission-check records and tests; remaining direct Owner-only and wallet-scope denial paths still require route-by-route review.
 - [ ] Remove legacy ADMIN_KEY UI access only after Pi-authenticated Admin flows and regression tests pass.
 
 ### 3. Staff and Admin Center
@@ -101,7 +101,7 @@ Still open in the wallet workstream:
 - [x] Complete staff directory, staff activation, assignments with expiry/revocation, team membership, and team-scoped wallet access.
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
-- [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
+- [ ] Complete audit log search/filtering — `TESTED — NEEDS ACCEPTANCE` on PR #65: free-text/exact filters, UTC date range, keyset pagination, record before/after details, default-deny `audit.view`, denied permission audit events, and active legacy ADMIN_KEY mutation coverage. The integrated branch must pass its own exact-HEAD CI; live D1/browser acceptance and Owner acceptance remain separate.
 - [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit are implemented in PR #47; runtime application of maintenance/sync/history/Telegram settings remains pending; both CI workflows and migration smoke passed. Live D1/Pi Browser acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
 
 ### 4. Notifications and reports
