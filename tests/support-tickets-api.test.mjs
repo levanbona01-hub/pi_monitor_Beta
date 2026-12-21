@@ -119,9 +119,18 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     const teamRow=await db.prepare('SELECT id,is_active FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
     const teamMember=await db.prepare('SELECT 1 AS ok FROM pi_auth_staff_team_members WHERE uid=? AND team_id=?').bind('staff-team',teamId).first();
     const teamGrant=await db.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants WHERE uid='staff-team' AND permission_code='tickets.view' AND effect='allow' AND scope_type='team' AND scope_id=?").bind(String(teamId)).first();
+    const teamBranch=await db.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+      WHERE g.uid='staff-team' AND g.permission_code='tickets.view' AND g.effect='allow'
+        AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+        AND g.scope_type='team' AND g.scope_id=CAST(? AS TEXT)
+        AND EXISTS(SELECT 1 FROM pi_auth_staff_team_members tm JOIN pi_auth_staff_teams st ON st.id=tm.team_id
+          WHERE tm.uid='staff-team' AND tm.team_id=? AND st.is_active=1) LIMIT 1`).bind(teamId,teamId).first();
+    const denyCount=await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_permission_grants WHERE uid='staff-team' AND permission_code='tickets.view' AND effect='deny'").first();
     assert.equal(Number(teamRow.is_active),1);
     assert.ok(teamMember);
     assert.ok(teamGrant);
+    assert.ok(teamBranch,'team-scope allow branch should match');
+    assert.equal(Number(denyCount.n),0,'no explicit deny grant should shadow the team allow');
     // The authenticated API read below exercises the Worker’s actual scoped permission helper.
     response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true},{'Idempotency-Key':'admin-note-002'});
     assert.equal(response.status,200);
