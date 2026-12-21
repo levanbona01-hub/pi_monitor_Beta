@@ -45,7 +45,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 12, f"Expected 12 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 13, f"Expected 13 read-only D1 preflight query blocks, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -111,14 +111,14 @@ def main():
     assert len(ticket_objects) == 15 and all(value == "PRESENT" for value in ticket_objects.values()), ticket_objects
     ticket_permissions = list(db.execute(queries[10]))
     assert ticket_permissions == [("tickets.manage", "tickets", "manage"), ("tickets.view", "tickets", "view")], ticket_permissions
-    sla_objects = scalar_row(db, queries[10])
+    sla_objects = scalar_row(db, queries[11])
     assert len(sla_objects) == 11 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
-    ticket_counts = scalar_row(db, queries[11])
+    ticket_counts = scalar_row(db, queries[12])
     assert ticket_counts["pi_support_tickets"] == 0
     assert ticket_counts["pi_support_ticket_messages"] == 0
     assert ticket_counts["pi_support_ticket_events"] == 0
     assert ticket_counts["pi_support_ticket_sla_policies"] == 0
-    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_pi_support_ticket_sla_policy_insert','trg_pi_support_ticket_sla_policy_update')") == 2
+    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%'") == 5
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
