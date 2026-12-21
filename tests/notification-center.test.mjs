@@ -209,6 +209,8 @@ test('daily digest preference remains independent when wallet activity notificat
       for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-independent','digest-independent','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Wallet A','GTEST-DIGEST-INDEPENDENT')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('digest-independent',1)").run();
     await db.prepare("INSERT INTO pi_member_notification_settings(uid,delivery_mode,daily_report_hour,timezone,report_format) VALUES('digest-independent','daily',0,'UTC','compact')").run();
     await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('digest-independent','wallet.activity',0),('digest-independent','wallet.digest',1)").run();
     await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
@@ -477,4 +479,63 @@ test('Telegram outbox rechecks account status at delivery time while allowing su
     const delivered=await db.prepare("SELECT status FROM pi_telegram_outbox WHERE uid='drain-user' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key='drain-security-event')").first();
     assert.equal(delivered.status,'sent');
   } finally { await mf.dispose(); }
+});
+
+test('wallet feed, daily digest creation and saved reports recheck current wallet access',async()=>{
+  const mf=new Miniflare({
+    modules:true,
+    scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-wallet-access-digest'},
+    bindings:{PI_AUTH_ENABLED:'true',TELEGRAM_BOT_TOKEN:'test-bot-token'},
+    compatibilityDate:'2026-12-12'
+  });
+  try{
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations){
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-after','digest-after','member','active'),('digest-before','digest-before','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Private Wallet','GTEST-DIGEST-PRIVATE')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('digest-after',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_settings(uid,delivery_mode,daily_report_hour,timezone,report_format) VALUES('digest-after','daily',0,'UTC','compact'),('digest-before','daily',0,'UTC','compact')").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('digest-after','selected'),('digest-before','all')").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallets(uid,wallet_id,enabled) VALUES('digest-after',1,1)").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('digest-after','123456')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('digest-after','telegram',1)").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('digest-after','wallet.activity','Wallet activity','Activity','info',?, 'digest-after-source'),('digest-before','wallet.activity','Wallet activity','Activity','info',?,'digest-before-source')")
+      .bind(JSON.stringify({wallet_id:1,wallet_name:'Private Wallet',effects_inserted:3}),JSON.stringify({wallet_id:1,wallet_name:'Private Wallet',effects_inserted:4})).run();
+
+    const created=await createDailyDigests({DB:db});
+    assert.equal(created.created,1,'only the member who still has wallet access should receive a digest');
+    const beforeCount=await db.prepare("SELECT COUNT(*) AS n FROM pi_member_notifications WHERE uid='digest-before' AND notification_type='wallet.digest'").first();
+    assert.equal(Number(beforeCount.n),0,'revoked wallet activity must not be aggregated into a new digest');
+    const digest=await db.prepare("SELECT id,data_json FROM pi_member_notifications WHERE uid='digest-after' AND notification_type='wallet.digest'").first();
+    assert.deepEqual(JSON.parse(digest.data_json).wallet_ids,[1]);
+
+    const token='digest-after-session',hash=createHash('sha256').update(token).digest('hex');
+    await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,'digest-after').run();
+    await db.prepare("DELETE FROM pi_member_wallet_access WHERE uid='digest-after' AND wallet_id=1").run();
+
+    const reports=await getDailyReportSnapshots({DB:db},'digest-after');
+    assert.equal(reports.length,0,'saved report snapshots must be hidden after wallet access is revoked');
+    const feedResponse=await mf.dispatchFetch('https://pi-monitor-test.local/api/center/notifications',{
+      headers:{Authorization:'Bearer '+token}
+    });
+    assert.equal(feedResponse.status,200);
+    const feed=await feedResponse.json();
+    assert.equal(feed.total,0,'both old activity and digest notifications must be filtered from the feed');
+
+    let sends=0;
+    const delivery=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>{
+      sends++;
+      return new Response(JSON.stringify({ok:true,result:{message_id:900}}),{status:200});
+    },10);
+    assert.equal(delivery.processed,0,'a digest containing a revoked wallet must not be delivered');
+    assert.equal(sends,0);
+    const outbox=await db.prepare("SELECT status,last_error FROM pi_telegram_outbox WHERE uid='digest-after' AND notification_id=?").bind(digest.id).first();
+    assert.equal(outbox.status,'dead');
+    assert.match(outbox.last_error,/preferences or wallet access changed/i);
+  }finally{await mf.dispose()}
 });
