@@ -23,6 +23,7 @@ on:
       - feature/beta-sync-page-progress
       - feature/beta-final-integration
       - feature/notification-center-push-delivery
+      - feature/support-ticket-sla-schema
   pull_request:
     branches:
       - main
