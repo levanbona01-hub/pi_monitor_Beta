@@ -122,6 +122,26 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(Number(teamRow.is_active),1);
     assert.ok(teamMember);
     assert.ok(teamGrant);
+    const scopedGrant=await db.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+      WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
+        AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+        AND ((g.scope_type='global' AND g.scope_id='*')
+          OR (g.scope_type='ticket' AND g.scope_id=CAST(? AS TEXT))
+          OR (g.scope_type='member' AND g.scope_id=? AND EXISTS(
+            SELECT 1 FROM pi_auth_staff_member_assignments a WHERE a.staff_uid=? AND a.member_uid=?
+              AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP)))
+          OR (g.scope_type='team' AND g.scope_id=CAST(? AS TEXT) AND EXISTS(
+            SELECT 1 FROM pi_auth_staff_team_members tm JOIN pi_auth_staff_teams st ON st.id=tm.team_id
+            WHERE tm.uid=? AND tm.team_id=? AND st.is_active=1)))
+        AND NOT EXISTS(SELECT 1 FROM pi_auth_permission_grants d
+          WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
+            AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+            AND ((d.scope_type='global' AND d.scope_id='*')
+              OR (d.scope_type='ticket' AND d.scope_id=CAST(? AS TEXT))
+              OR (d.scope_type='member' AND d.scope_id=?)
+              OR (d.scope_type='team' AND d.scope_id=CAST(? AS TEXT)))) LIMIT 1`)
+      .bind('staff-team','tickets.view',ticket2.id,'member-other','staff-team','member-other',teamId,'staff-team',teamId,ticket2.id,'member-other',teamId).first();
+    assert.ok(scopedGrant,'the same scoped permission query used by the Worker should authorize this team member');
     response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true},{'Idempotency-Key':'admin-note-002'});
     assert.equal(response.status,200);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id);
