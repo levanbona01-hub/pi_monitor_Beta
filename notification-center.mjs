@@ -309,6 +309,10 @@ export async function createDailyDigests(env, now=Date.now()) {
 export async function getDailyReportSnapshots(env,uid,limit=30) {
   const result=await env.DB.prepare(`SELECT report_date,total_events,total_effects,report_format,created_at,delivered_at,snapshot_json
     FROM pi_notification_report_snapshots r WHERE uid=?
+      AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep
+        WHERE ep.uid=r.uid AND ep.event_type='wallet.digest'),1)=1
+      AND COALESCE((SELECT p.enabled FROM pi_member_notification_preferences p
+        WHERE p.uid=r.uid AND p.channel='in_app'),1)=1
       AND json_type(r.snapshot_json,'$.wallet_ids')='array'
       AND json_array_length(r.snapshot_json,'$.wallet_ids')>0
       AND NOT EXISTS (SELECT 1 FROM json_each(r.snapshot_json,'$.wallet_ids') dw
