@@ -45,11 +45,12 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
       ('owner-t','owner-t','owner','active'),('admin-t','admin-t','admin','active'),
       ('staff-t','staff-t','staff','active'),('staff-team','staff-team','staff','active'),
       ('member-t','member-t','member','active'),('member-other','member-other','member','active')`).run();
-    await db.prepare("INSERT INTO pi_auth_staff_teams(team_code,team_name,created_by_uid) VALUES('SUPPORT-A','Support A','admin-t')").run();
-    await db.prepare("INSERT INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(1,'staff-team','admin-t')").run();
+    const teamInsert=await db.prepare("INSERT INTO pi_auth_staff_teams(team_code,team_name,created_by_uid) VALUES('SUPPORT-A','Support A','admin-t')").run();
+    const teamId=Number(teamInsert.meta.last_row_id);
+    await db.prepare("INSERT INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(?,'staff-team','admin-t')").bind(teamId).run();
     await db.prepare("INSERT INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid) VALUES('staff-t','member-t','admin-t')").run();
     for(const permission of ['tickets.view','tickets.manage'])await grant(db,'staff-t',permission,'member','member-t');
-    await grant(db,'staff-team','tickets.view','team','1');
+    await grant(db,'staff-team','tickets.view','team',String(teamId));
     for(const permission of ['tickets.view','tickets.manage'])await grant(db,'admin-t',permission,'global','*');
     const tokens={};
     for(const uid of ['admin-t','staff-t','staff-team','member-t','member-other'])tokens[uid]=await addSession(db,uid);
@@ -111,8 +112,10 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(payload.ticket.status,'open');
     assert.equal(payload.ticket.resolved_at,null);
 
-    response=await api('admin-t','/api/center/tickets/'+ticket2.id,'PATCH',{status:'assigned',assigned_team_id:1});
+    response=await api('admin-t','/api/center/tickets/'+ticket2.id,'PATCH',{status:'assigned',assigned_team_id:teamId});
     assert.equal(response.status,200);
+    const assignedTeam=await db.prepare('SELECT assigned_team_id FROM pi_support_tickets WHERE id=?').bind(ticket2.id).first();
+    assert.equal(Number(assignedTeam.assigned_team_id),teamId);
     response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true},{'Idempotency-Key':'admin-note-002'});
     assert.equal(response.status,200);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id);
@@ -238,9 +241,11 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-pages','member-pages','member','active'),('staff-pages','staff-pages','staff','active')").run();
     const memberToken=await addSession(db,'member-pages'),staffToken=await addSession(db,'staff-pages');
-    await db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<519)
-      INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status)
-      SELECT 'member-pages','Pagination ticket '||n,'other','normal','open' FROM seq`).run();
+    for(const offset of [0,260]){
+      await db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<259)
+        INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status)
+        SELECT 'member-pages','Pagination ticket '||(n+${offset}),'other','normal','open' FROM seq`).run();
+    }
     const oldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets').first();
     const secondOldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets WHERE id>?').bind(oldest.id).first();
     await grant(db,'staff-pages','tickets.view','ticket',String(oldest.id));
