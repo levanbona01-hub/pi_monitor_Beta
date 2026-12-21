@@ -59,3 +59,12 @@ The workflow uses a read-only `GITHUB_TOKEN` with `actions: read`, `contents: re
 - Current workflow design is preflight-only; no merge/delete action has been invoked.
 - The `owner-approval` Environment, required reviewer identity, `OWNER_USER_ID` variable and branch protection/ruleset state still require verification by the repository Owner.
 - No merge, branch deletion, repository setting change or destructive action has occurred.
+
+
+## Latest security remediation — 2026-12-21
+
+- Both the preflight and post-Environment gates require `can_admins_bypass == false` and exactly the configured Owner as the sole required reviewer.
+- The dispatch ref must equal the repository default branch; this is checked before preflight and again after approval.
+- The supplied reason is normalized to one line, capped at 500 characters, stripped of backticks, and displayed only as inline code in the summary. This prevents newline/Markdown injection from adding forged approval bullets.
+- GITHUB_TOKEN remains read-only. No merge or branch-delete API is called.
+- Exact current workflow head and CI status are recorded in PR #63; Owner setup and environment settings still require manual verification.
