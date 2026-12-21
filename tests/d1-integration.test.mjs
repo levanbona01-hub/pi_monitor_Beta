@@ -376,6 +376,26 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(ownerRecord.role, 'owner');
     assert.equal(ownerRecord.status, 'active');
 
+    // Owner-only routes must record denials for authenticated non-Owner actors.
+    response = await api('/api/center/admin/permission-grants', { token: adminToken });
+    assert.equal(response.status,403);
+    response = await api('/api/center/admin/permission-grants', {
+      method:'POST', token:adminToken,
+      body:{uid:'member-1',permission_code:'wallets.view',effect:'allow',scope_type:'global',scope_id:'*'}
+    });
+    assert.equal(response.status,403);
+    response = await api('/api/center/admin/permission-grants/999', { method:'DELETE', token:adminToken });
+    assert.equal(response.status,403);
+    response = await api('/api/center/admin/owner-transfer', { method:'POST', token:adminToken, body:{target_uid:'member-1'} });
+    assert.equal(response.status,403);
+    const ownerOnlyDenials = await db.prepare(`SELECT target_id,scope_id,actor_role,outcome FROM pi_auth_audit_log
+      WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id IN
+      ('permission_grants.view','permission_grants.manage','permission_grants.revoke','owner_transfer.create')
+      ORDER BY target_id`).all();
+    assert.equal(ownerOnlyDenials.results.length,4);
+    assert.ok(ownerOnlyDenials.results.every(row=>row.actor_role==='admin' && row.outcome==='denied'));
+    assert.ok(ownerOnlyDenials.results.every(row=>row.scope_id.startsWith('/api/center/admin/')));
+
     // Audit records are readable by Owner and remain default-deny for Admin without audit.view.
     response = await api('/api/center/admin/audit');
     assert.equal(response.status, 200);
