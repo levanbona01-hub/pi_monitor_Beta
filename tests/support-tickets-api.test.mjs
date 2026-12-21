@@ -116,6 +116,12 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(response.status,200);
     const assignedTeam=await db.prepare('SELECT assigned_team_id FROM pi_support_tickets WHERE id=?').bind(ticket2.id).first();
     assert.equal(Number(assignedTeam.assigned_team_id),teamId);
+    const teamRow=await db.prepare('SELECT id,is_active FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
+    const teamMember=await db.prepare('SELECT 1 AS ok FROM pi_auth_staff_team_members WHERE uid=? AND team_id=?').bind('staff-team',teamId).first();
+    const teamGrant=await db.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants WHERE uid='staff-team' AND permission_code='tickets.view' AND effect='allow' AND scope_type='team' AND scope_id=?").bind(String(teamId)).first();
+    assert.equal(Number(teamRow.is_active),1);
+    assert.ok(teamMember);
+    assert.ok(teamGrant);
     response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true},{'Idempotency-Key':'admin-note-002'});
     assert.equal(response.status,200);
     response=await api('staff-team','/api/center/tickets/'+ticket2.id);
@@ -241,10 +247,11 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-pages','member-pages','member','active'),('staff-pages','staff-pages','staff','active')").run();
     const memberToken=await addSession(db,'member-pages'),staffToken=await addSession(db,'staff-pages');
-    for(const offset of [0,260]){
-      await db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<259)
-        INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status)
-        SELECT 'member-pages','Pagination ticket '||(n+${offset}),'other','normal','open' FROM seq`).run();
+    for(let offset=0;offset<520;offset+=100){
+      const count=Math.min(100,520-offset),values=Array.from({length:count},()=>'(?,?,?,?,?)').join(',');
+      const binds=[];
+      for(let i=0;i<count;i++)binds.push('member-pages','Pagination ticket '+(offset+i),'other','normal','open');
+      await db.prepare(`INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES ${values}`).bind(...binds).run();
     }
     const oldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets').first();
     const secondOldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets WHERE id>?').bind(oldest.id).first();
