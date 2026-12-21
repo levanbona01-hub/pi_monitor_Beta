@@ -42,7 +42,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 10, f"Expected 10 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 11, f"Expected 11 read-only D1 preflight queries, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -106,6 +106,8 @@ def main():
     assert len(push_objects) == 6 and all(value == "PRESENT" for value in push_objects.values()), push_objects
     ticket_objects = scalar_row(db, queries[9])
     assert len(ticket_objects) == 15 and all(value == "PRESENT" for value in ticket_objects.values()), ticket_objects
+    ticket_permissions = list(db.execute(queries[10]))
+    assert ticket_permissions == [("tickets.manage", "tickets", "manage"), ("tickets.view", "tickets", "view")], ticket_permissions
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
