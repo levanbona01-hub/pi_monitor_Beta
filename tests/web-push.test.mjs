@@ -8,7 +8,7 @@ import {
   getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
   enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint,validatePushSubscription
 } from '../web-push.mjs';
-import { processTelegramOutbox } from '../notification-center.mjs';
+import { processTelegramOutbox,createDailyDigests } from '../notification-center.mjs';
 
 const migrations=[
   'migrations/0000_wallet_core.sql',
@@ -316,5 +316,34 @@ test('Web Push outbox rechecks account status at delivery time while allowing su
     assert.equal(sends,1);
     const delivered=await db.prepare("SELECT status FROM pi_web_push_outbox WHERE uid='push-drain' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key='push-drain-security')").first();
     assert.equal(delivered.status,'sent');
+  }finally{await mf.dispose()}
+});
+
+test('Web Push daily digest is not delivered after access to a summarized wallet is revoked',async()=>{
+  const {mf,db}=await createDb('pi-monitor-push-digest-wallet-revoked');
+  try{
+    const keys=await makeKeys(),env={DB:db,...keys};
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-digest','push-digest','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Digest wallet','GTEST-PUSH-DIGEST')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('push-digest',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_settings(uid,delivery_mode,daily_report_hour,timezone,report_format) VALUES('push-digest','daily',0,'UTC','compact')").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('push-digest','selected')").run();
+    await db.prepare("INSERT INTO pi_member_notification_wallets(uid,wallet_id,enabled) VALUES('push-digest',1,1)").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await saveWebPushSubscription(env,'push-digest',keys.subscription);
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('push-digest','wallet.activity','Wallet activity','Activity','info',?,'push-digest-source')")
+      .bind(JSON.stringify({wallet_id:1,wallet_name:'Digest wallet',effects_inserted:5})).run();
+    const created=await createDailyDigests(env);
+    assert.equal(created.created,1);
+    const digest=await db.prepare("SELECT id,data_json FROM pi_member_notifications WHERE uid='push-digest' AND notification_type='wallet.digest'").first();
+    assert.deepEqual(JSON.parse(digest.data_json).wallet_ids,[1]);
+    await db.prepare("DELETE FROM pi_member_wallet_access WHERE uid='push-digest' AND wallet_id=1").run();
+    let sends=0;
+    const result=await processWebPushOutbox(env,async()=>{sends++;return new Response(null,{status:201})},10);
+    assert.equal(result.processed,0);
+    assert.equal(sends,0);
+    const row=await db.prepare("SELECT status,last_error FROM pi_web_push_outbox WHERE uid='push-digest' AND notification_id=?").bind(digest.id).first();
+    assert.equal(row.status,'dead');
+    assert.match(row.last_error,/preferences or wallet access changed/i);
   }finally{await mf.dispose()}
 });
