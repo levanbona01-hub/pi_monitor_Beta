@@ -173,15 +173,16 @@ jobs:
           [[ "$OWNER_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::OWNER_USER_ID repository variable is missing or invalid."; exit 1; }
           environment_json="$(gh api "repos/${GITHUB_REPOSITORY}/environments/owner-approval")"
           jq -e --argjson owner_id "$OWNER_ID" '
-            [.protection_rules[]?
+            .can_admins_bypass == false
+            and ([.protection_rules[]?
               | select(.type == "required_reviewers")
               | .reviewers[]?
             ] as $reviewers
             | ($reviewers | length) == 1
               and $reviewers[0].type == "User"
-              and $reviewers[0].reviewer.id == $owner_id
+              and $reviewers[0].reviewer.id == $owner_id)
           ' <<< "$environment_json" >/dev/null || {
-            echo "::error::Owner reviewer protection is missing. No repository action will be taken."
+            echo "::error::Owner reviewer protection or disabled administrator bypass is missing. No repository action will be taken."
             exit 1
           }
 
