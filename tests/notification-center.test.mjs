@@ -279,6 +279,7 @@ test('security alerts are private, deduplicated and eligible for opted-in Telegr
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-security','member','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-security','123456')").run();
     await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-security','telegram',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_settings(uid,delivery_mode) VALUES('member-security','daily')").run();
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
     const input={
       sourceKey:'security.member.update:member-security:test-event',
@@ -331,6 +332,7 @@ test('system announcements fan out to active accounts and respect Telegram opt-i
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-a','owner','owner','active'),('member-a','member-a','member','active'),('member-b','member-b','member','active'),('disabled-a','disabled','member','suspended')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-a','123456'),('member-b','654321')").run();
     await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('member-a','telegram',1),('member-b','telegram',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_settings(uid,delivery_mode) VALUES('member-a','daily')").run();
     await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('member-b','system.announcement',0)").run();
     await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('member-a','selected')").run();
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
