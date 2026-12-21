@@ -20,10 +20,7 @@ async function fixture(){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-    // Split only where the next statement starts; keep semicolons inside CREATE TRIGGER ... BEGIN ... END intact.
-    const statements=sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i)
-      .map(statement=>statement.trim().replace(/;\s*$/,'')).filter(Boolean);
-    for(const statement of statements)await db.prepare(statement).run();
+    await db.exec(sql);
   }
   return {mf,db};
 }
