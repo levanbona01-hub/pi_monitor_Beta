@@ -759,6 +759,25 @@ export default {
         const grant = await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code=? AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND g.scope_type='global' AND g.scope_id='*' AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND d.scope_type='global' AND d.scope_id='*') LIMIT 1").bind(actor.uid,permission).first();
         return grant ? true : deny();
       }
+      async function centerOwnerAllowed(actor, action) {
+        if (actor.role === 'owner') return true;
+        const path = new URL(request.url).pathname;
+        try {
+          await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id)
+            SELECT ?,?,'permission.denied','permission',?,'route',?,'denied','Owner role is required.',?
+            WHERE NOT EXISTS (
+              SELECT 1 FROM pi_auth_audit_log
+              WHERE actor_uid=? AND action='permission.denied' AND target_type='permission'
+                AND target_id=? AND scope_type='route' AND scope_id=? AND outcome='denied'
+                AND created_at>=datetime('now','-5 minutes')
+            )`)
+            .bind(actor.uid,actor.role,action,path,request.headers.get('CF-Ray')||request.headers.get('X-Request-ID')||null,
+              actor.uid,action,path).run();
+        } catch(e) {
+          console.error('[PiMonitor Audit] Owner-only denial log failed',{action,path,message:String(e?.message||e)});
+        }
+        return false;
+      }
       // Pi-session wallet administration. Owner is global; Admin requires wallets.manage.
       if (url.pathname === '/api/center/admin/wallets' && (method === 'POST')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
@@ -913,7 +932,7 @@ export default {
         if (current.role==='owner' || uid===actor.uid) return error('Không thể thay đổi Owner hoặc tự thay đổi tài khoản qua API này.',403);
         const role=body.role===undefined?current.role:String(body.role), status=body.status===undefined?current.status:String(body.status);
         if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status)) return error('Vai trò hoặc trạng thái không hợp lệ.',400);
-        if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) return error('Chỉ Owner được thay đổi vai trò Admin.',403);
+        if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) { await centerOwnerAllowed(actor,'members.admin_role'); return error('Chỉ Owner được thay đổi vai trò Admin.',403); }
         await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,uid).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
           VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
@@ -991,7 +1010,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role!=='owner') return error('Chỉ Owner được xem danh sách quyền quản trị.',403);
+        if (!await centerOwnerAllowed(actor,'permission_grants.view')) return error('Chỉ Owner được xem danh sách quyền quản trị.',403);
         const [grants,permissions]=await Promise.all([
           env.DB.prepare("SELECT g.id,g.uid,m.username,m.role,g.permission_code,p.description,g.effect,g.scope_type,g.scope_id,g.reason,g.created_at,g.expires_at FROM pi_auth_permission_grants g JOIN pi_auth_members m ON m.uid=g.uid LEFT JOIN pi_auth_permissions p ON p.permission_code=g.permission_code ORDER BY g.created_at DESC,g.id DESC LIMIT 500").all(),
           env.DB.prepare('SELECT permission_code,resource,action,description FROM pi_auth_permissions ORDER BY resource,action').all()
@@ -1003,7 +1022,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role!=='owner') return error('Chỉ Owner được thu hồi quyền quản trị.',403);
+        if (!await centerOwnerAllowed(actor,'permission_grants.revoke')) return error('Chỉ Owner được thu hồi quyền quản trị.',403);
         const grantId=Number(permissionGrantDeleteMatch[1]);
         const grant=await env.DB.prepare('SELECT id,uid,permission_code,effect,scope_type,scope_id FROM pi_auth_permission_grants WHERE id=?').bind(grantId).first();
         if (!grant) return error('Không tìm thấy quyền cần thu hồi.',404);
@@ -1016,7 +1035,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role!=='owner') return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403);
+        if (!await centerOwnerAllowed(actor,'permission_grants.manage')) return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403);
         const body=await readJson(request), uid=String(body.uid||''), permission=String(body.permission_code||'');
         const effect=String(body.effect||'allow'), scopeType=String(body.scope_type||'global'), scopeId=String(body.scope_id||'*');
         if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ hoặc phạm vi chưa được hỗ trợ trong Beta.',400);
@@ -1261,7 +1280,7 @@ export default {
         }
 
         if (!transferId && method==='POST') {
-          if (actor.role!=='owner') return error('Chỉ Owner hiện tại mới được khởi tạo chuyển nhượng.',403);
+          if (!await centerOwnerAllowed(actor,'owner_transfer.create')) return error('Chỉ Owner hiện tại mới được khởi tạo chuyển nhượng.',403);
           const body=await readJson(request),targetUid=clean(body.target_uid,200);
           if (!targetUid || targetUid===actor.uid) return error('UID người nhận không hợp lệ.',400);
           const target=await env.DB.prepare("SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?").bind(targetUid).first();
@@ -1382,7 +1401,7 @@ export default {
           if (transferAction==='reject') {
             if (actor.uid!==transfer.target_uid) return error('Chỉ người nhận được chỉ định mới có thể từ chối yêu cầu.',403);
           } else {
-            if (actor.uid!==transfer.current_owner_uid || actor.role!=='owner') return error('Chỉ Owner hiện tại mới có thể hủy yêu cầu.',403);
+            if (actor.uid!==transfer.current_owner_uid || !(await centerOwnerAllowed(actor,'owner_transfer.cancel'))) return error('Chỉ Owner hiện tại mới có thể hủy yêu cầu.',403);
           }
           const nextStatus=transferAction==='reject'?'rejected':'cancelled';
           const auditAction=transferAction==='reject'?'owner.transfer.reject':'owner.transfer.cancel';
