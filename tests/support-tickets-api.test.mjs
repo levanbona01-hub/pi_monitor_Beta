@@ -238,9 +238,9 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-pages','member-pages','member','active'),('staff-pages','staff-pages','staff','active')").run();
     const memberToken=await addSession(db,'member-pages'),staffToken=await addSession(db,'staff-pages');
-    const inserts=[];
-    for(let i=0;i<520;i++)inserts.push(db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES('member-pages',?,'other','normal','open')").bind('Pagination ticket '+i));
-    for(let i=0;i<inserts.length;i+=80)await db.batch(inserts.slice(i,i+80));
+    await db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<519)
+      INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status)
+      SELECT 'member-pages','Pagination ticket '||n,'other','normal','open' FROM seq`).run();
     const oldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets').first();
     const secondOldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets WHERE id>?').bind(oldest.id).first();
     await grant(db,'staff-pages','tickets.view','ticket',String(oldest.id));
