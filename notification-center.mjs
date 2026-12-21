@@ -380,6 +380,7 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
   const deliveryPolicy=`EXISTS (SELECT 1 FROM pi_auth_members m
     JOIN pi_member_notifications n ON n.id=pi_telegram_outbox.notification_id AND n.uid=m.uid
     WHERE m.uid=pi_telegram_outbox.uid
+      AND EXISTS (SELECT 1 FROM app_settings gs WHERE gs.setting_key='telegram_enabled' AND lower(trim(coalesce(gs.setting_value,''))) IN ('1','true','yes','on'))
       AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert'))
       AND EXISTS (SELECT 1 FROM pi_telegram_links l WHERE l.uid=m.uid AND l.chat_id=pi_telegram_outbox.chat_id)
       AND EXISTS (SELECT 1 FROM pi_member_notification_preferences p
