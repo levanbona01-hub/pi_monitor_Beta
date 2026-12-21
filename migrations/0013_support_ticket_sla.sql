@@ -1,0 +1,31 @@
+-- Additive Support Ticket SLA schema (migration 0013).
+-- Existing ticket rows are preserved. SLA policies are configuration, not hard-coded
+-- service promises; no default targets are seeded until an Owner configures them.
+-- All timestamps are UTC ISO-8601 TEXT, consistent with the existing ticket timestamps.
+
+ALTER TABLE pi_support_tickets ADD COLUMN first_response_due_at TEXT;
+ALTER TABLE pi_support_tickets ADD COLUMN resolution_due_at TEXT;
+ALTER TABLE pi_support_tickets ADD COLUMN sla_policy_id INTEGER;
+ALTER TABLE pi_support_tickets ADD COLUMN sla_breached_at TEXT;
+
+CREATE TABLE IF NOT EXISTS pi_support_ticket_sla_policies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  category TEXT NOT NULL CHECK(category IN ('account','wallet','transaction','technical','other')),
+  priority TEXT NOT NULL CHECK(priority IN ('low','normal','high','urgent')),
+  first_response_target_minutes INTEGER NOT NULL CHECK(first_response_target_minutes > 0),
+  resolution_target_minutes INTEGER NOT NULL CHECK(resolution_target_minutes > 0),
+  pause_on_waiting_member INTEGER NOT NULL DEFAULT 1 CHECK(pause_on_waiting_member IN (0,1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+  created_by_uid TEXT,
+  updated_by_uid TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(category, priority),
+  FOREIGN KEY(created_by_uid) REFERENCES pi_auth_members(uid) ON DELETE SET NULL,
+  FOREIGN KEY(updated_by_uid) REFERENCES pi_auth_members(uid) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pi_support_tickets_sla_due
+  ON pi_support_tickets(status, resolution_due_at, first_response_due_at);
+CREATE INDEX IF NOT EXISTS idx_pi_support_ticket_sla_policies_active
+  ON pi_support_ticket_sla_policies(is_active, category, priority);
