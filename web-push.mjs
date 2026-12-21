@@ -212,7 +212,17 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
         AND (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='all'
           OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=m.uid
             AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
-      )))`;
+      ))
+      AND (n.notification_type<>'wallet.digest' OR (
+        json_type(n.data_json,'$.wallet_ids')='array'
+        AND json_array_length(n.data_json,'$.wallet_ids')>0
+        AND NOT EXISTS (SELECT 1 FROM json_each(n.data_json,'$.wallet_ids') dw
+          WHERE NOT EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+            WHERE ma.uid=m.uid AND ma.wallet_id=CAST(dw.value AS INTEGER))
+            OR (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='selected'
+              AND NOT EXISTS (SELECT 1 FROM pi_member_notification_wallets nw
+                WHERE nw.uid=m.uid AND nw.wallet_id=CAST(dw.value AS INTEGER) AND nw.enabled=1)))
+      ))`;
   let processed=0;
   for(const row of rows.results||[]){
     const eligible=row.member_status==='active'||(row.member_status==='suspended'&&row.notification_type==='security.alert');
