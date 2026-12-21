@@ -16,13 +16,16 @@ MIGRATIONS = [
     "migrations/0010_web_push_delivery.sql",
     "migrations/0011_support_tickets.sql",
     "migrations/0012_support_ticket_message_idempotency.sql",
+    "migrations/0013_support_ticket_sla.sql",
 ]
 
 def apply_one(db, relative):
     db.executescript((ROOT / relative).read_text(encoding="utf-8"))
 
 def apply_all(db):
-    for relative in MIGRATIONS:
+    # 0013 uses ALTER TABLE ADD COLUMN and is a one-time ordered migration.
+    # Reapply the earlier IF NOT EXISTS migrations, then verify 0013 objects remain.
+    for relative in MIGRATIONS[:-1]:
         apply_one(db, relative)
 
 def scalar(db, sql, args=()):
@@ -42,7 +45,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 11, f"Expected 11 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 13, f"Expected 13 read-only D1 preflight query blocks, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -108,6 +111,14 @@ def main():
     assert len(ticket_objects) == 15 and all(value == "PRESENT" for value in ticket_objects.values()), ticket_objects
     ticket_permissions = list(db.execute(queries[10]))
     assert ticket_permissions == [("tickets.manage", "tickets", "manage"), ("tickets.view", "tickets", "view")], ticket_permissions
+    sla_objects = scalar_row(db, queries[11])
+    assert len(sla_objects) == 12 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
+    ticket_counts = scalar_row(db, queries[12])
+    assert ticket_counts["pi_support_tickets"] == 0
+    assert ticket_counts["pi_support_ticket_messages"] == 0
+    assert ticket_counts["pi_support_ticket_events"] == 0
+    assert ticket_counts["pi_support_ticket_sla_policies"] == 0
+    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%'") == 5
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
@@ -115,7 +126,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0012, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0013, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
