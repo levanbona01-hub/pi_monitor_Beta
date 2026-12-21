@@ -72,6 +72,11 @@ test('Legacy ADMIN_KEY settings, plan and wallet mutations roll back when their 
 
     await db.prepare("INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled) VALUES('Original Wallet',?,'all',400,1)").bind('G'+'B'.repeat(55)).run();
     await db.prepare("INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status) VALUES(1,'all',400,'success')").run();
+    const createdAddress='G'+'C'.repeat(55);
+    response=await api('/api/wallets','POST',{wallet_name:'Snapshot Wallet',address:createdAddress,history_mode:'all',history_limit:400});
+    assert.equal(response.status,201);
+    const createAudit=await db.prepare("SELECT after_json FROM pi_auth_audit_log WHERE action='wallet.create' ORDER BY id DESC LIMIT 1").first();
+    assert.equal(JSON.parse(createAudit.after_json).address,createdAddress,'wallet.create audit snapshot must include the immutable address');
     trigger=await failAudit('wallet.update');
     response=await api('/api/wallets/1','PATCH',{wallet_name:'Changed Wallet',history_mode:'partial',history_limit:100,enabled:false});
     assert.equal(response.status,500);
