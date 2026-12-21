@@ -162,3 +162,18 @@ By explicit user decision, all requirements related to Pi Node monitoring and No
 4. Never claim mocked tests are live D1 or end-to-end tests.
 5. A feature is complete only when its API, UI, authorization, migration (if needed), automated tests, and operational notes are present.
 6. Keep all development on a feature branch and submit reviewable changes before merging.
+
+
+## Current integration status snapshot — 2026-12-21 UTC
+
+This section records a dated GitHub snapshot. Recheck exact PR heads and workflow runs before any merge or release decision.
+
+- `main` remains at `78d56143f6a01181ff64fb03ba061c311a16224b`; no PR in this work session was merged.
+- PR #64 Notification Center is open, non-draft, based on `main`, HEAD `4c165e6ad86bdb65c74087582e91d9c7048daa97`. Both exact-head workflows pass: Beta Wallet `50731765439` and RBAC Team `50731765441`. The delivery-time P2 was addressed in both Telegram and Web Push, with regression tests for channel/event preference changes, selected-wallet scope and `pi_member_wallet_access` revocation. Independent Codex code and security reviews are pending.
+- PR #65 Audit Log is open, non-draft, based on `main`, HEAD `97e32061e6d9fd49c8fa07ef229d98b67bc59f36`. Both exact-head workflows pass: Beta Wallet `50730791310` and RBAC Team `50730791339`. Independent Codex review status must be checked on GitHub; CI success is not review completion.
+- PR #55 Support Ticket Center remains Draft/Open, based on `feature/notification-center-push-delivery`. Documentation checkpoint HEAD `33b7d1e1cda45ca3641c97d6fb12436e0b963fcf` has fresh Beta Wallet run `50731859248` and RBAC Team run `50731859204` in progress at snapshot time. Previous exact-head runs `49076535003` and `49076535009` were cancelled, not passed. The feature is not merged or deployed.
+- PR #62 Admin Settings runtime remains Draft/Open at `32f573fa5182ea8729302f03f7a231c88a250b9a`, still based on the older Notification Center branch. Compared with current #55, its branch is 15 commits ahead and 35 behind, so it does not yet contain the latest Support Ticket fixes and migration 0012. Reconcile after #55 exact-head validation; preserve the Admin default-consumer changes and rerun both workflows on the reconciled head.
+- PR #63 Owner-approved repository maintenance is open on `main`, HEAD `54da5772f772822584748959ac1ab23427b2c5f5`. Its earlier Beta/RBAC runs were cancelled. The workflow must remain gated by the configured Owner-only `owner-approval` Environment; do not invoke a merge or delete operation as part of routine integration.
+- PR #57 is this documentation-only branch. Its previous exact-head runs `49074155609` and `49074155635` were cancelled during Actions cleanup; the new status snapshot is documentation only and does not change runtime behavior.
+- PR #55 and #62 remain stacked on an older Notification Center branch. PR #64 is the current replacement candidate on `main`; do not assume the old feature branch is the accepted mainline.
+- No live D1 query/migration, Cloudflare Worker deployment, secret change, webhook/Cron setup, Pi network change, merge or branch deletion occurred in this snapshot. Pi Node and v1.5 sections 37–38 remain deferred.
