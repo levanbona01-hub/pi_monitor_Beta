@@ -329,7 +329,7 @@ export async function getDailyReportSnapshots(env,uid,limit=30) {
 export async function enqueueTelegramForNotification(env, sourceKey) {
   const setting = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='telegram_enabled'").first();
   if (!isEnabled(setting?.setting_value)) return {queued:0};
-  const candidates=await env.DB.prepare(`SELECT n.uid,n.id AS notification_id,l.chat_id,t.id AS template_id,
+  const candidates=await env.DB.prepare(`SELECT n.uid,n.id AS notification_id,n.notification_type,l.chat_id,t.id AS template_id,
       COALESCE(s.delivery_mode,'batch') AS delivery_mode,
       COALESCE(s.batch_minutes,CAST((SELECT setting_value FROM app_settings WHERE setting_key='notification_batch_minutes_default') AS INTEGER),5) AS batch_minutes,
       COALESCE(s.daily_report_hour,9) AS daily_report_hour,
