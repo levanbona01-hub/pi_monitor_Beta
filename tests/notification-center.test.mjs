@@ -513,6 +513,13 @@ test('wallet feed, daily digest creation and saved reports recheck current walle
     assert.equal(Number(beforeCount.n),0,'revoked wallet activity must not be aggregated into a new digest');
     const digest=await db.prepare("SELECT id,data_json FROM pi_member_notifications WHERE uid='digest-after' AND notification_type='wallet.digest'").first();
     assert.deepEqual(JSON.parse(digest.data_json).wallet_ids,[1]);
+    assert.equal((await getDailyReportSnapshots({DB:db},'digest-after')).length,1);
+    await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('digest-after','wallet.digest',0) ON CONFLICT(uid,event_type) DO UPDATE SET enabled=0").run();
+    assert.equal((await getDailyReportSnapshots({DB:db},'digest-after')).length,0,'disabling wallet.digest must hide saved reports');
+    await db.prepare("UPDATE pi_member_notification_event_preferences SET enabled=1 WHERE uid='digest-after' AND event_type='wallet.digest'").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('digest-after','in_app',0) ON CONFLICT(uid,channel) DO UPDATE SET enabled=0").run();
+    assert.equal((await getDailyReportSnapshots({DB:db},'digest-after')).length,0,'disabling the in-app channel must hide saved reports');
+    await db.prepare("UPDATE pi_member_notification_preferences SET enabled=1 WHERE uid='digest-after' AND channel='in_app'").run();
 
     const token='digest-after-session',hash=createHash('sha256').update(token).digest('hex');
     await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,'digest-after').run();
