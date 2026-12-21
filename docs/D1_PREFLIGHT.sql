@@ -276,7 +276,8 @@ SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_insert') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_insert,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_update,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_no_mismatch_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_no_mismatch_update,
-  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_no_referenced_delete') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_no_referenced_delete;
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_no_referenced_delete') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_no_referenced_delete,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_no_referenced_id_change') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_no_referenced_id_change;
 
 
 -- QUERY 13: Capture Support Ticket row counts after migrations 0011-0013.
