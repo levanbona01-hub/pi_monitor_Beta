@@ -62,7 +62,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     }
     let response=await api('owner-t','/api/center/admin/permission-grants');
     assert.equal(response.status,200);
-    payload=await response.json();
+    let payload=await response.json();
     const ticketPermissionCodes=(payload.permissions||[]).filter(p=>p.resource==='tickets').map(p=>p.permission_code).sort();
     assert.deepEqual(ticketPermissionCodes,['tickets.manage','tickets.view'],'Owner permission catalog must expose ticket permissions');
     response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.view',effect:'allow',scope_type:'team',scope_id:String(teamId),reason:'Support team read access'});
@@ -73,7 +73,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(ticketList.status,200,'Owner must be able to populate the ticket-scope grant selector');
     response=await api('member-t','/api/center/tickets','POST',{title:'Wallet sync issue',category:'wallet',body:'My wallet history is not updating.'},{'Idempotency-Key':'ticket-create-001'});
     assert.equal(response.status,201);
-    let payload=await response.json();
+    payload=await response.json();
     const ticket1=payload.ticket;
     assert.match(ticket1.ticket_number,/^PM-\d{6}-\d{6}$/);
     response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.view',effect:'allow',scope_type:'ticket',scope_id:String(ticket1.id),reason:'Single ticket read access'});
