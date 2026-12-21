@@ -4,6 +4,7 @@ on:
     branches:
       - feature/staff-team-rbac-ui-v1
       - feature/notification-center-push-delivery
+      - feature/support-ticket-sla-schema
   pull_request:
     branches:
       - main
