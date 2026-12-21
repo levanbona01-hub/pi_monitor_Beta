@@ -83,7 +83,7 @@ Verify configuration and administration capabilities required by v1.5, including
 - Telegram/notification configuration and templates.
 - System parameters, feature flags, configuration validation and change history.
 - Plans/settings PR #47: `TESTED — NEEDS ACCEPTANCE`; Beta Wallet/RBAC CI and migration 0000–0006 smoke passed (80/80 JavaScript tests). Plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete.
-- Audit log access, search/filtering and traceability.
+- Audit log access, search/filtering and traceability — `TESTED — NEEDS ACCEPTANCE` on PR #65 (`fix/audit-log-search-filter-mainline-2026-12-13`): server-side `audit.view` default-deny, free-text and exact filters, UTC date validation, bounded descending-ID cursor pagination, before/after/request-ID detail display, permission-denial records for guarded Admin routes, and legacy ADMIN_KEY mutation audit coverage for active migrated Wallet/Plans/Settings routes. Last fully validated checkpoint was commit `feb121c87933e91f28bfe35b09ebc46e5002c1e4`: Beta Wallet run `50730645126` and RBAC Team run `50730645129` both passed, including full Miniflare D1/UI tests and SQLite migration smoke. Later commits in this PR update validation documentation only; verify the latest PR HEAD's workflow runs before claiming exact-HEAD CI is green. Legacy ADMIN_KEY audit view remains compatibility-only. Live D1/browser and Owner acceptance are not claimed.
 
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
