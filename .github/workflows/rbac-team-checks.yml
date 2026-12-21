@@ -9,6 +9,7 @@ on:
       - feature/notification-center-telegram
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
+      - integration/notification-center-audit-log
 jobs:
   rbac-tests:
     runs-on: ubuntu-latest
