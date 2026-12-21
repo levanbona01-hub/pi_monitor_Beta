@@ -88,7 +88,7 @@ Verify configuration and administration capabilities required by v1.5, including
 #### Admin runtime defaults — rebuilt on Support Ticket base
 - Wallet creation reads `default_history_limit` when no per-wallet override is supplied; explicit override takes precedence. The configured value is constrained to 1–100,000, and partial-history mode retains the 1,000-effect cap.
 - Admin Configuration writes `notification_batch_minutes_default`, the canonical key consumed by Notification Center (1–60 minutes). Existing `notification_digest_minutes` values are retained without migration or reinterpretation.
-- This branch is rebuilt from the current Support Ticket Center base; exact-head Beta Wallet/RBAC CI and independent code/security review are pending. `maintenance_mode`, `default_sync_interval`, and `support_url` remain persistence-only.
+- This branch is rebuilt from the current Support Ticket Center base; exact-head Beta Wallet/RBAC CI passed (106/106 tests in each workflow, migration smoke passed); independent code/security review is pending because the Codex review quota was exhausted. `maintenance_mode`, `default_sync_interval`, and `support_url` remain persistence-only.
 
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
