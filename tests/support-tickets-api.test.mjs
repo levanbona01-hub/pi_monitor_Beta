@@ -41,6 +41,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     await db.prepare(`INSERT INTO pi_auth_members(uid,username,role,status) VALUES
       ('owner-t','owner-t','owner','active'),('admin-t','admin-t','admin','active'),
       ('staff-t','staff-t','staff','active'),('staff-team','staff-team','staff','active'),
+      ('staff-manage-only','staff-manage-only','staff','active'),
       ('member-t','member-t','member','active'),('member-other','member-other','member','active')`).run();
     const teamInsert=await db.prepare("INSERT INTO pi_auth_staff_teams(team_code,team_name,created_by_uid) VALUES('SUPPORT-A','Support A','admin-t')").run();
     const teamId=Number(teamInsert.meta.last_row_id);
@@ -50,7 +51,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     
     for(const permission of ['tickets.view','tickets.manage'])await grant(db,'admin-t',permission,'global','*');
     const tokens={};
-    for(const uid of ['owner-t','admin-t','staff-t','staff-team','member-t','member-other'])tokens[uid]=await addSession(db,uid);
+    for(const uid of ['owner-t','admin-t','staff-t','staff-team','staff-manage-only','member-t','member-other'])tokens[uid]=await addSession(db,uid);
     async function api(uid,path,method='GET',body,headers={}){
       return mf.dispatchFetch('https://pi-monitor-test.local'+path,{
         method,headers:{Authorization:'Bearer '+tokens[uid],...(body?{'Content-Type':'application/json'}:{}),...headers},
@@ -75,6 +76,15 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(response.status,201);
     response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.manage',effect:'allow',scope_type:'ticket',scope_id:String(ticket1.id),reason:'Single ticket management access'});
     assert.equal(response.status,201);
+    await grant(db,'staff-manage-only','tickets.manage','ticket',String(ticket1.id));
+    response=await api('staff-manage-only','/api/center/tickets/'+ticket1.id);
+    assert.equal(response.status,403,'manage-only Staff must not read ticket details');
+    response=await api('staff-manage-only','/api/center/tickets/'+ticket1.id+'/messages','POST',{body:'This must not be written or returned.'},{'Idempotency-Key':'manage-only-reply-001'});
+    assert.equal(response.status,403,'manage-only Staff must not receive a ticket write response without tickets.view');
+    response=await api('staff-manage-only','/api/center/tickets/'+ticket1.id,'PATCH',{status:'resolved'});
+    assert.equal(response.status,403,'manage-only Staff must not update a ticket without tickets.view');
+    const hiddenWrite=await db.prepare("SELECT COUNT(*) AS n FROM pi_support_ticket_messages WHERE author_uid='staff-manage-only'").first();
+    assert.equal(Number(hiddenWrite.n),0,'manage-only Staff must not persist a message without ticket view access');
     response=await api('staff-team','/api/center/tickets/'+ticket1.id);
     assert.equal(response.status,200,'Staff with a ticket-scoped view grant must be able to open the ticket');
     response=await api('staff-team','/api/center/tickets/'+ticket1.id+'/messages','POST',{body:'Team ticket-scope internal note',internal_note:true},{'Idempotency-Key':'team-ticket-note-001'});
@@ -340,4 +350,12 @@ test('Support Ticket hourly reply quota is atomic across concurrent tickets',{ti
     const stored=await db.prepare("SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid='member-quota'").first();
     assert.equal(Number(stored.total),20,'the database must never persist more than 20 replies in the hourly window');
   }finally{await mf.dispose()}
+});
+
+
+test('Owner ticket-scope selector paginates beyond the first 50 tickets',async()=>{
+  const html=await readFile(new URL('../Nexus_Monitor_Centers_v1.html',import.meta.url),'utf8');
+  assert.match(html,/async function loadAllGrantTicketOptions\(\)[\s\S]*?params\.set\('cursor',cursor\)/);
+  assert.match(html,/grantTicketOptions=await loadAllGrantTicketOptions\(\)/);
+  assert.doesNotMatch(html,/grantTicketOptions=\(\(await req\('\/api\/center\/tickets\?limit=50'\)\)\.tickets\|\|\[\]\)/);
 });
