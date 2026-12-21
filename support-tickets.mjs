@@ -76,6 +76,8 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
     else next='waiting_member';
   }
   const firstResponse=actor.role!=='member'&&!internal&&!ticket.first_response_at;
+  // Keep the hourly quota predicate inside this INSERT ... SELECT. A pre-read count is not safe:
+  // concurrent replies across different tickets must serialize against the same atomic message write.
   const batch=await env.DB.batch([
     env.DB.prepare('INSERT INTO pi_support_ticket_messages(ticket_id,author_uid,author_role,message_type,body,idempotency_key)\n      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM pi_support_tickets WHERE id=? AND version=? AND status<>\'closed\')\n        AND (SELECT COUNT(*) FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\'now\',\'-1 hour\'))<20\n      ON CONFLICT(ticket_id,author_uid,idempotency_key) DO NOTHING')
       .bind(ticketId,actor.uid,actor.role,messageType,body,key,ticketId,ticket.version,actor.uid),
