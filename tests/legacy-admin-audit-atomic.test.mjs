@@ -38,7 +38,7 @@ test('Legacy ADMIN_KEY settings, plan and wallet mutations roll back when their 
     async function failAudit(action){
       const trigger='fail_audit_'+action.replace(/[^a-z0-9]/gi,'_');
       await db.prepare(`CREATE TRIGGER ${trigger} BEFORE INSERT ON pi_auth_audit_log
-        WHEN NEW.action=? BEGIN SELECT RAISE(ABORT,'injected audit failure'); END`).bind(action).run();
+        WHEN NEW.action='${action}' BEGIN SELECT RAISE(ABORT,'injected audit failure'); END`).run();
       return trigger;
     }
     async function dropTrigger(name){await db.prepare(`DROP TRIGGER ${name}`).run()}
