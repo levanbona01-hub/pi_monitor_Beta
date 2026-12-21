@@ -386,6 +386,49 @@ test('system announcement API requires notifications.manage and records an audit
 });
 
  
+test('Telegram outbox revalidates channel, event, wallet scope and wallet access before delivery', async () => {
+  const mf=new Miniflare({modules:true,scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
+    d1Databases:{DB:'pi-monitor-telegram-policy-drain'},bindings:{TELEGRAM_BOT_TOKEN:'test-bot-token'},compatibilityDate:'2026-12-12'});
+  try {
+    const db=await mf.getD1Database('DB');
+    for(const migration of migrations){
+      const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
+      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+    }
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('policy-user','policy-user','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Policy wallet','GTEST-WALLET-POLICY')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('policy-user',1)").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('policy-user','123456')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('policy-user','telegram',1)").run();
+    await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('policy-user','wallet.activity',1)").run();
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
+    let sends=0;
+    const cases=[
+      ['channel',async()=>db.prepare("UPDATE pi_member_notification_preferences SET enabled=0 WHERE uid='policy-user' AND channel='telegram'").run()],
+      ['event',async()=>db.prepare("UPDATE pi_member_notification_event_preferences SET enabled=0 WHERE uid='policy-user' AND event_type='wallet.activity'").run()],
+      ['scope',async()=>db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('policy-user','selected') ON CONFLICT(uid) DO UPDATE SET wallet_scope='selected'").run()],
+      ['wallet-access',async()=>db.prepare("DELETE FROM pi_member_wallet_access WHERE uid='policy-user' AND wallet_id=1").run()]
+    ];
+    for(const [name,change] of cases){
+      const source='policy-wallet-'+name;
+      await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('policy-user','telegram',1) ON CONFLICT(uid,channel) DO UPDATE SET enabled=1").run();
+      await db.prepare("INSERT INTO pi_member_notification_event_preferences(uid,event_type,enabled) VALUES('policy-user','wallet.activity',1) ON CONFLICT(uid,event_type) DO UPDATE SET enabled=1").run();
+      await db.prepare("INSERT INTO pi_member_notification_wallet_scope(uid,wallet_scope) VALUES('policy-user','all') ON CONFLICT(uid) DO UPDATE SET wallet_scope='all'").run();
+      await db.prepare("INSERT OR IGNORE INTO pi_member_wallet_access(uid,wallet_id) VALUES('policy-user',1)").run();
+      await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES('policy-user','wallet.activity','Wallet activity','Wallet changed','info',?,?)").bind(JSON.stringify({wallet_id:1}),source).run();
+      assert.equal((await enqueueTelegramForNotification({DB:db},source)).queued,1,name+' should queue before the policy changes');
+      await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE uid='policy-user' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key=?)").bind(source).run();
+      await change();
+      const result=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>{sends++;return new Response(JSON.stringify({ok:true,result:{message_id:1}}),{status:200})},10);
+      assert.equal(result.processed,0,name+' must not be sent');
+      const row=await db.prepare("SELECT status,last_error FROM pi_telegram_outbox WHERE uid='policy-user' AND notification_id=(SELECT id FROM pi_member_notifications WHERE source_key=?)").bind(source).first();
+      assert.equal(row.status,'dead',name+' should be dead-lettered');
+      assert.match(row.last_error,/changed before delivery/i);
+    }
+    assert.equal(sends,0);
+  } finally {await mf.dispose()}
+});
+
 test('Telegram outbox rechecks account status at delivery time while allowing suspended security alerts', async () => {
   const mf=new Miniflare({
     modules:true,
