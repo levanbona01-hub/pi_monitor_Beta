@@ -377,6 +377,10 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 200);
     response = await api('/api/center/admin/audit', { token: adminToken });
     assert.equal(response.status, 403);
+    response = await api('/api/center/admin/audit', { token: adminToken });
+    assert.equal(response.status, 403);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view' AND scope_id='/api/center/admin/audit'").first()).n),1,
+      'repeated permission denials for the same actor/permission/route are deduplicated within the cooldown window');
     const deniedAudit=await db.prepare("SELECT actor_uid,actor_role,target_id,scope_id,outcome FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view' ORDER BY id DESC LIMIT 1").first();
     assert.ok(deniedAudit);
     assert.equal(deniedAudit.actor_role,'admin');
@@ -391,7 +395,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status,200);
     response=await api('/api/center/admin/audit',{token:adminToken});
     assert.equal(response.status,403);
-    assert.ok(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view'").first()).n)>=2);
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM pi_auth_audit_log WHERE actor_uid='admin-1' AND action='permission.denied' AND target_id='audit.view' AND scope_id='/api/center/admin/audit'").first()).n),1);
     await db.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,created_at)
       VALUES('owner-1','owner','audit.filter.alpha','member','member-1','member','member-1','success','needle-alpha','2026-12-12 10:00:00'),
             ('owner-1','owner','audit.filter.beta','wallet','2','wallet','2','denied','needle-beta','2026-12-13 10:00:00')`).run();
