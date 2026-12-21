@@ -550,8 +550,11 @@ test('wallet feed, daily digest creation and saved reports recheck current walle
 test('Telegram and Web Push recheck global delivery switches inside every outbox claim predicate', async () => {
   const telegram=await readFile(new URL('../notification-center.mjs',import.meta.url),'utf8');
   const push=await readFile(new URL('../web-push.mjs',import.meta.url),'utf8');
-  const telegramPolicy=telegram.match(/const deliveryPolicy=`([\\s\\S]*?)`;/)?.[1]||'';
-  const pushPolicy=push.match(/const deliveryPolicy=`([\\s\\S]*?)`;/)?.[1]||'';
-  assert.match(telegramPolicy,/setting_key='telegram_enabled'[\\s\\S]*?lower\\(trim\\(coalesce\\(gs\\.setting_value,''\\)\\)\\) IN \\('1','true','yes','on'\\)/);
-  assert.match(pushPolicy,/setting_key='push_enabled'[\\s\\S]*?lower\\(trim\\(coalesce\\(gs\\.setting_value,''\\)\\)\\) IN \\('1','true','yes','on'\\)/);
+  const policyFrom=source=>{const start=source.indexOf('const deliveryPolicy=`');if(start<0)return '';const end=source.indexOf('`;',start);return end<0?'':source.slice(start,end);};
+  const telegramPolicy=policyFrom(telegram);
+  const pushPolicy=policyFrom(push);
+  assert.ok(telegramPolicy.includes("setting_key='telegram_enabled'"));
+  assert.ok(telegramPolicy.includes("lower(trim(coalesce(gs.setting_value,''))) IN ('1','true','yes','on')"));
+  assert.ok(pushPolicy.includes("setting_key='push_enabled'"));
+  assert.ok(pushPolicy.includes("lower(trim(coalesce(gs.setting_value,''))) IN ('1','true','yes','on')"));
 });
