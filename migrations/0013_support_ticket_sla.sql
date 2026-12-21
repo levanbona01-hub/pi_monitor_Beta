@@ -29,3 +29,32 @@ CREATE INDEX IF NOT EXISTS idx_pi_support_tickets_sla_due
   ON pi_support_tickets(status, resolution_due_at, first_response_due_at);
 CREATE INDEX IF NOT EXISTS idx_pi_support_ticket_sla_policies_active
   ON pi_support_ticket_sla_policies(is_active, category, priority);
+
+-- Keep a selected policy consistent with the ticket's category and priority.
+-- The guards also provide referential integrity for sla_policy_id, which is added
+-- to the existing ticket table without rebuilding or copying ticket rows.
+CREATE TRIGGER IF NOT EXISTS trg_pi_support_ticket_sla_policy_insert
+BEFORE INSERT ON pi_support_tickets
+WHEN NEW.sla_policy_id IS NOT NULL
+ AND NOT EXISTS (
+   SELECT 1 FROM pi_support_ticket_sla_policies p
+   WHERE p.id=NEW.sla_policy_id
+     AND p.category=NEW.category
+     AND p.priority=NEW.priority
+ )
+BEGIN
+  SELECT RAISE(ABORT,'Support ticket SLA policy does not match category and priority');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pi_support_ticket_sla_policy_update
+BEFORE UPDATE OF sla_policy_id,category,priority ON pi_support_tickets
+WHEN NEW.sla_policy_id IS NOT NULL
+ AND NOT EXISTS (
+   SELECT 1 FROM pi_support_ticket_sla_policies p
+   WHERE p.id=NEW.sla_policy_id
+     AND p.category=NEW.category
+     AND p.priority=NEW.priority
+ )
+BEGIN
+  SELECT RAISE(ABORT,'Support ticket SLA policy does not match category and priority');
+END;
