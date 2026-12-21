@@ -45,7 +45,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          branch_safe="$(printf '%s' "$BRANCH_NAME" | tr -d '\140' | cut -c1-255)"
           default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
           test "$GITHUB_REF" = "refs/heads/$default_branch" || {
             echo "::error::This privileged workflow may only be dispatched from the repository default branch. No action will be taken."
@@ -199,6 +198,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          branch_safe="$(printf '%s' "$BRANCH_NAME" | tr -d '\140' | cut -c1-255)"
           default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
           test "$BRANCH_NAME" != "$default_branch" || { echo "::error::Cannot delete the repository default branch."; exit 1; }
           open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
@@ -211,7 +211,7 @@ jobs:
           test "$merged_head_match" -gt 0 || { echo "::error::Branch is no longer an exact merged PR head."; exit 1; }
           {
             echo "## Preflight passed — manual deletion only"
-            echo "- Branch: `$BRANCH_NAME`"
+            echo "- Branch: `$branch_safe`"
             echo "- Exact head SHA: `$branch_sha`"
             echo "- Re-check open PR references immediately before deleting in GitHub UI."
             echo "- This workflow intentionally does not delete refs; GitHub's ref-delete API has no compare-and-swap guard for PR references."
