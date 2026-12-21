@@ -285,9 +285,9 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     await db.prepare('UPDATE pi_auth_staff_teams SET is_active=1 WHERE id=?').bind(team.id).run();
 
     // Notifications are private to each Pi UID; read/read-all and preferences cannot cross accounts.
-    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'wallet.activity','Member one notice','Private to member one','info','{}','integration-member-one')")
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'system.announcement','Member one notice','Private to member one','info','{}','integration-member-one')")
       .bind('member-1').run();
-    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'wallet.activity','Member two notice','Private to member two','info','{}','integration-member-two')")
+    await db.prepare("INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key) VALUES(?,'system.announcement','Member two notice','Private to member two','info','{}','integration-member-two')")
       .bind('member-2').run();
     response = await api('/api/center/notifications', { token: memberToken });
     let memberOneNotices = await response.json();
