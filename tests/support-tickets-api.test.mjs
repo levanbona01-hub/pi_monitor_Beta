@@ -300,3 +300,29 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
     assert.equal(invalid.status,400);
   }finally{await mf.dispose()}
 });
+
+
+test('Support Ticket hourly reply quota is atomic across concurrent tickets',{timeout:120000},async()=>{
+  const {mf,db}=await fixture();
+  try{
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-quota','member-quota','member','active')").run();
+    const token=await addSession(db,'member-quota');
+    const ticketIds=[];
+    for(let i=0;i<21;i++){
+      const inserted=await db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES(? ,?,'other','normal','open')")
+        .bind('member-quota','Quota ticket '+i).run();
+      ticketIds.push(Number(inserted.meta.last_row_id));
+    }
+    const responses=await Promise.all(ticketIds.map((ticketId,i)=>mf.dispatchFetch(
+      'https://pi-monitor-test.local/api/center/tickets/'+ticketId+'/messages',
+      {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':'quota-reply-'+i},
+       body:JSON.stringify({body:'Concurrent quota reply '+i})}
+    )));
+    const statuses=responses.map(response=>response.status);
+    assert.equal(statuses.filter(status=>status===200).length,20);
+    assert.equal(statuses.filter(status=>status===429).length,1);
+    assert.equal(statuses.filter(status=>status!==200&&status!==429).length,0);
+    const stored=await db.prepare("SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid='member-quota'").first();
+    assert.equal(Number(stored.total),20,'the database must never persist more than 20 replies in the hourly window');
+  }finally{await mf.dispose()}
+});
