@@ -35,7 +35,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const db = await mf.getD1Database('DB');
     for (const migration of migrations) {
       const sql = (await readFile(new URL('../' + migration, import.meta.url), 'utf8')).replace(/^\s*--.*$/gm, '').trim();
-      for (const statement of sql.split(';').map(part => part.trim()).filter(Boolean)) {
+      for (const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part => part.trim().replace(/;\\s*$/,'')).filter(Boolean)) {
         await db.prepare(statement).run();
       }
     }
