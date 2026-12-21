@@ -23,12 +23,14 @@ on:
       - feature/beta-sync-page-progress
       - feature/beta-final-integration
       - feature/notification-center-push-delivery
+      - fix/admin-settings-runtime-consumers-v2-2026-12-21
   pull_request:
     branches:
       - main
       - feature/notification-center-telegram
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
+      - feature/support-ticket-center
 concurrency:
   group: v2-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
