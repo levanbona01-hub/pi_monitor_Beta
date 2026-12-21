@@ -86,3 +86,20 @@ WHEN NEW.id<>OLD.id
 BEGIN
   SELECT RAISE(ABORT,'SLA policy ID is referenced by support tickets');
 END;
+
+
+-- INSERT OR REPLACE performs an implicit DELETE that may not fire DELETE triggers
+-- when recursive_triggers is OFF (SQLite's default). Block replacement/upsert-style
+-- inserts for any category/priority policy already referenced by a ticket.
+CREATE TRIGGER IF NOT EXISTS trg_pi_support_ticket_sla_policy_no_referenced_replace
+BEFORE INSERT ON pi_support_ticket_sla_policies
+WHEN EXISTS (
+  SELECT 1
+  FROM pi_support_ticket_sla_policies p
+  JOIN pi_support_tickets t ON t.sla_policy_id=p.id
+  WHERE p.category=NEW.category
+    AND p.priority=NEW.priority
+)
+BEGIN
+  SELECT RAISE(ABORT,'SLA policy is referenced by support tickets and cannot be replaced');
+END;
