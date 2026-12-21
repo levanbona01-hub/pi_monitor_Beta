@@ -48,7 +48,9 @@ required(table_name,column_name) AS (
   ('plans','id'),('plans','plan_code'),('plans','plan_name'),('plans','description'),('plans','price_amount'),
   ('plans','price_currency'),('plans','billing_period'),('plans','wallet_limit'),('plans','node_limit'),
   ('plans','history_limit'),('plans','features_json'),('plans','is_active'),('plans','is_public'),('plans','sort_order'),('plans','updated_at'),
-  ('app_settings','setting_key'),('app_settings','setting_value'),('app_settings','updated_at')
+  ('app_settings','setting_key'),('app_settings','setting_value'),('app_settings','updated_at'),
+  ('pi_support_tickets','id'),('pi_support_tickets','ticket_number'),('pi_support_tickets','requester_uid'),('pi_support_tickets','title'),('pi_support_tickets','category'),('pi_support_tickets','priority'),('pi_support_tickets','status'),('pi_support_tickets','assigned_staff_uid'),('pi_support_tickets','assigned_team_id'),('pi_support_tickets','assigned_by_uid'),('pi_support_tickets','created_at'),('pi_support_tickets','updated_at'),('pi_support_tickets','first_response_at'),('pi_support_tickets','resolved_at'),('pi_support_tickets','closed_at'),('pi_support_tickets','last_message_at'),('pi_support_tickets','last_message_by_uid'),('pi_support_tickets','version'),('pi_support_tickets','first_response_due_at'),('pi_support_tickets','resolution_due_at'),('pi_support_tickets','sla_policy_id'),('pi_support_tickets','sla_breached_at'),
+  ('pi_support_ticket_sla_policies','id'),('pi_support_ticket_sla_policies','category'),('pi_support_ticket_sla_policies','priority'),('pi_support_ticket_sla_policies','first_response_target_minutes'),('pi_support_ticket_sla_policies','resolution_target_minutes'),('pi_support_ticket_sla_policies','pause_on_waiting_member'),('pi_support_ticket_sla_policies','is_active'),('pi_support_ticket_sla_policies','created_at'),('pi_support_ticket_sla_policies','updated_at')
 ),
 actual(table_name,column_name) AS (
   SELECT e.name, p.name
@@ -121,7 +123,7 @@ actual(table_name, column_name) AS (
       'pi_member_wallet_access','pi_auth_permissions','pi_auth_staff_roles','pi_auth_permission_grants',
       'pi_auth_staff_teams','pi_auth_staff_team_members','pi_auth_staff_member_assignments',
       'pi_auth_audit_log','pi_member_notifications','pi_member_notification_preferences',
-      'pi_owner_transfer_requests','plans','app_settings')
+      'pi_owner_transfer_requests','plans','app_settings','pi_support_tickets','pi_support_ticket_sla_policies')
 ),
 missing AS (
   SELECT r.table_name, r.column_name
@@ -158,7 +160,11 @@ SELECT
   (SELECT COUNT(*) FROM pi_member_notifications) AS pi_member_notifications,
   (SELECT COUNT(*) FROM pi_owner_transfer_requests) AS pi_owner_transfer_requests,
   (SELECT COUNT(*) FROM plans) AS plans,
-  (SELECT COUNT(*) FROM app_settings) AS app_settings;
+  (SELECT COUNT(*) FROM app_settings) AS app_settings,
+  (SELECT COUNT(*) FROM pi_support_tickets) AS pi_support_tickets,
+  (SELECT COUNT(*) FROM pi_support_ticket_messages) AS pi_support_ticket_messages,
+  (SELECT COUNT(*) FROM pi_support_ticket_events) AS pi_support_ticket_events,
+  (SELECT COUNT(*) FROM pi_support_ticket_sla_policies) AS pi_support_ticket_sla_policies;
 
 -- QUERY 5: Confirm critical indexes exist.
 SELECT name FROM sqlite_master
@@ -188,7 +194,16 @@ WHERE type='index' AND name IN (
   'idx_pi_owner_transfer_target',
   'idx_plans_code',
   'idx_plans_visibility',
-  'idx_app_settings_key'
+  'idx_app_settings_key',
+  'idx_pi_support_tickets_requester_updated',
+  'idx_pi_support_tickets_status_updated',
+  'idx_pi_support_tickets_assignee_status',
+  'idx_pi_support_tickets_team_status',
+  'idx_pi_support_ticket_messages_ticket_created',
+  'idx_pi_support_ticket_events_ticket_created',
+  'idx_pi_support_ticket_messages_idempotency',
+  'idx_pi_support_tickets_sla_due',
+  'idx_pi_support_ticket_sla_policies_active'
 )
 ORDER BY name;
 
@@ -251,3 +266,14 @@ SELECT permission_code, resource, action
 FROM pi_auth_permissions
 WHERE permission_code IN ('tickets.view','tickets.manage')
 ORDER BY permission_code;
+
+
+-- QUERY 12: Verify SLA schema after migration 0013. No default SLA targets are assumed.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_ticket_sla_policies') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_support_ticket_sla_policies,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='first_response_due_at') THEN 'PRESENT' ELSE 'MISSING' END) AS first_response_due_at,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='resolution_due_at') THEN 'PRESENT' ELSE 'MISSING' END) AS resolution_due_at,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='sla_policy_id') THEN 'PRESENT' ELSE 'MISSING' END) AS sla_policy_id,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='sla_breached_at') THEN 'PRESENT' ELSE 'MISSING' END) AS sla_breached_at,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_sla_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_sla_due,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_sla_policies_active') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_ticket_sla_policies_active;
