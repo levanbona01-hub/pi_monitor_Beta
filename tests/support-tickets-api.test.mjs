@@ -50,21 +50,40 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     await db.prepare("INSERT INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(?,'staff-team','admin-t')").bind(teamId).run();
     await db.prepare("INSERT INTO pi_auth_staff_member_assignments(staff_uid,member_uid,assigned_by_uid) VALUES('staff-t','member-t','admin-t')").run();
     for(const permission of ['tickets.view','tickets.manage'])await grant(db,'staff-t',permission,'member','member-t');
-    await grant(db,'staff-team','tickets.view','team',String(teamId));
+    
     for(const permission of ['tickets.view','tickets.manage'])await grant(db,'admin-t',permission,'global','*');
     const tokens={};
-    for(const uid of ['admin-t','staff-t','staff-team','member-t','member-other'])tokens[uid]=await addSession(db,uid);
+    for(const uid of ['owner-t','admin-t','staff-t','staff-team','member-t','member-other'])tokens[uid]=await addSession(db,uid);
     async function api(uid,path,method='GET',body,headers={}){
       return mf.dispatchFetch('https://pi-monitor-test.local'+path,{
         method,headers:{Authorization:'Bearer '+tokens[uid],...(body?{'Content-Type':'application/json'}:{}),...headers},
         body:body?JSON.stringify(body):undefined
       });
     }
-    let response=await api('member-t','/api/center/tickets','POST',{title:'Wallet sync issue',category:'wallet',body:'My wallet history is not updating.'},{'Idempotency-Key':'ticket-create-001'});
+    let response=await api('owner-t','/api/center/admin/permission-grants');
+    assert.equal(response.status,200);
+    payload=await response.json();
+    const ticketPermissionCodes=(payload.permissions||[]).filter(p=>p.resource==='tickets').map(p=>p.permission_code).sort();
+    assert.deepEqual(ticketPermissionCodes,['tickets.manage','tickets.view'],'Owner permission catalog must expose ticket permissions');
+    response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.view',effect:'allow',scope_type:'team',scope_id:String(teamId),reason:'Support team read access'});
+    assert.equal(response.status,201);
+    response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.manage',effect:'allow',scope_type:'team',scope_id:String(teamId),reason:'Support team manage access'});
+    assert.equal(response.status,201);
+    let ticketList=await api('owner-t','/api/center/tickets?limit=50');
+    assert.equal(ticketList.status,200,'Owner must be able to populate the ticket-scope grant selector');
+    response=await api('member-t','/api/center/tickets','POST',{title:'Wallet sync issue',category:'wallet',body:'My wallet history is not updating.'},{'Idempotency-Key':'ticket-create-001'});
     assert.equal(response.status,201);
     let payload=await response.json();
     const ticket1=payload.ticket;
     assert.match(ticket1.ticket_number,/^PM-\d{6}-\d{6}$/);
+    response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.view',effect:'allow',scope_type:'ticket',scope_id:String(ticket1.id),reason:'Single ticket read access'});
+    assert.equal(response.status,201);
+    response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.manage',effect:'allow',scope_type:'ticket',scope_id:String(ticket1.id),reason:'Single ticket management access'});
+    assert.equal(response.status,201);
+    response=await api('staff-team','/api/center/tickets/'+ticket1.id);
+    assert.equal(response.status,200,'Staff with a ticket-scoped view grant must be able to open the ticket');
+    response=await api('staff-team','/api/center/tickets/'+ticket1.id+'/messages','POST',{body:'Team ticket-scope internal note',internal_note:true},{'Idempotency-Key':'team-ticket-note-001'});
+    assert.equal(response.status,200,'Staff with a ticket-scoped manage grant must be able to add an internal note');
     assert.equal(ticket1.status,'open');
     assert.equal(ticket1.messages.length,1);
     response=await api('member-t','/api/center/tickets','POST',{title:'Wallet sync issue',category:'wallet',body:'My wallet history is not updating.'},{'Idempotency-Key':'ticket-create-001'});
@@ -87,6 +106,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(response.status,200);
     payload=await response.json();
     assert.equal(payload.ticket.messages.some(m=>m.body==='Internal diagnostic note'),false);
+    assert.equal(payload.ticket.messages.some(m=>m.body==='Team ticket-scope internal note'),false);
     assert.equal(payload.ticket.events.length,0);
 
     response=await api('staff-t','/api/center/tickets/'+ticket1.id+'/messages','POST',{body:'We are investigating your wallet sync.'},{'Idempotency-Key':'staff-reply-001'});
