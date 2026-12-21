@@ -30,7 +30,7 @@ on:
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: v2-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
