@@ -11,7 +11,7 @@ on:
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
