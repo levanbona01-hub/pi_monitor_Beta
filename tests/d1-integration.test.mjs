@@ -234,6 +234,29 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const teamId = String(team.id);
     await db.prepare('INSERT INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(?,?,?)')
       .bind(team.id, 'staff-2', 'owner-1').run();
+
+    // Owner can provision ticket permissions through the same RBAC grant API and UI catalog.
+    const ticketInsert=await db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status,assigned_team_id) VALUES(?,'RBAC ticket grant test','other','normal','open',?)")
+      .bind('member-1',team.id).run();
+    const ticketId=Number(ticketInsert.meta.last_row_id);
+    const grantDirectory=await api('/api/center/admin/permission-grants');
+    const grantCatalog=(await grantDirectory.json()).permissions;
+    assert.ok(grantCatalog.some(permission=>permission.permission_code==='tickets.view'));
+    assert.ok(grantCatalog.some(permission=>permission.permission_code==='tickets.manage'));
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'staff-2',permission_code:'tickets.view',effect:'allow',scope_type:'team',scope_id:String(team.id),reason:'Ticket team operator'}});
+    assert.equal(response.status,201);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'staff-2',permission_code:'tickets.manage',effect:'allow',scope_type:'ticket',scope_id:String(ticketId),reason:'Ticket-specific operator'}});
+    assert.equal(response.status,201);
+    response=await api('/api/center/tickets/'+ticketId,{token:staffTwoToken});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).can_manage,true);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'admin-1',permission_code:'tickets.view',effect:'allow',scope_type:'global',scope_id:'*',reason:'Admin ticket operator'}});
+    assert.equal(response.status,201);
+    response=await api('/api/center/tickets',{token:adminToken});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'admin-1',permission_code:'tickets.view',effect:'allow',scope_type:'ticket',scope_id:String(ticketId),reason:'Invalid Admin ticket scope'}});
+    assert.equal(response.status,400);
+
     await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason,expires_at) VALUES(?,'wallets.view','allow','team',?,?,?,?)")
       .bind('staff-2', teamId, 'owner-1', 'Team access integration test', '2099-01-01T00:00:00.000Z').run();
     response = await api('/api/center/wallets', { token: staffTwoToken });
