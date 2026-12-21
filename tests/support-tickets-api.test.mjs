@@ -119,6 +119,10 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     const teamRow=await db.prepare('SELECT id,is_active FROM pi_auth_staff_teams WHERE id=?').bind(teamId).first();
     const teamMember=await db.prepare('SELECT 1 AS ok FROM pi_auth_staff_team_members WHERE uid=? AND team_id=?').bind('staff-team',teamId).first();
     const teamGrant=await db.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants WHERE uid='staff-team' AND permission_code='tickets.view' AND effect='allow' AND scope_type='team' AND scope_id=?").bind(String(teamId)).first();
+    const teamJoin=await db.prepare(`SELECT g.scope_id,tm.team_id,CAST(tm.team_id AS TEXT) AS team_text,st.is_active,g.expires_at
+      FROM pi_auth_permission_grants g JOIN pi_auth_staff_team_members tm ON tm.uid=g.uid
+      JOIN pi_auth_staff_teams st ON st.id=tm.team_id
+      WHERE g.uid='staff-team' AND g.permission_code='tickets.view' AND g.effect='allow' AND g.scope_type='team'`).first();
     const teamBranch=await db.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
       WHERE g.uid='staff-team' AND g.permission_code='tickets.view' AND g.effect='allow'
         AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
@@ -129,7 +133,8 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(Number(teamRow.is_active),1);
     assert.ok(teamMember);
     assert.ok(teamGrant);
-    assert.ok(teamBranch,'team-scope allow branch should match');
+    assert.ok(teamJoin,JSON.stringify({teamId,teamRow,teamMember,teamGrant}));
+    assert.ok(teamBranch,JSON.stringify({teamId,teamJoin,teamRow,teamMember,teamGrant}));
     assert.equal(Number(denyCount.n),0,'no explicit deny grant should shadow the team allow');
     // The authenticated API read below exercises the Worker’s actual scoped permission helper.
     response=await api('admin-t','/api/center/tickets/'+ticket2.id+'/messages','POST',{body:'Private triage note',internal_note:true},{'Idempotency-Key':'admin-note-002'});
@@ -263,6 +268,8 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
       for(let i=0;i<count;i++)binds.push('member-pages','Pagination ticket '+(offset+i),'other','normal','open');
       await db.prepare(`INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES ${values}`).bind(...binds).run();
     }
+    const seededCount=await db.prepare("SELECT COUNT(*) AS n FROM pi_support_tickets WHERE requester_uid='member-pages'").first();
+    assert.equal(Number(seededCount.n),520,'pagination fixture must contain all 520 rows before API filtering');
     const oldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets').first();
     const secondOldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets WHERE id>?').bind(oldest.id).first();
     await grant(db,'staff-pages','tickets.view','ticket',String(oldest.id));
