@@ -256,14 +256,19 @@ export async function createDailyDigests(env, now=Date.now()) {
     const events=await env.DB.prepare(`SELECT id,title,body,data_json,created_at FROM pi_member_notifications
       WHERE uid=? AND notification_type='wallet.activity' AND id>COALESCE(?,0)
         AND created_at>=datetime('now','-48 hours')
+        AND EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+          WHERE ma.uid=pi_member_notifications.uid
+            AND ma.wallet_id=CAST(json_extract(pi_member_notifications.data_json,'$.wallet_id') AS INTEGER))
         AND (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=pi_member_notifications.uid),'all')='all'
           OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=pi_member_notifications.uid
             AND nw.wallet_id=CAST(json_extract(pi_member_notifications.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
       ORDER BY id ASC LIMIT 500`).bind(user.uid,previous?.last_id||0).all();
     if(!(events.results||[]).length)continue;
-    const wallets=new Map();let totalEffects=0;
+    const wallets=new Map(),walletIds=new Set();let totalEffects=0;
     for(const event of events.results){
       let data={};try{data=JSON.parse(event.data_json||'{}')}catch{}
+      const walletId=Number(data.wallet_id);
+      if(Number.isSafeInteger(walletId)&&walletId>0)walletIds.add(walletId);
       const name=cleanText(data.wallet_name||'Wallet',120);
       const effects=Math.max(0,Math.floor(Number(data.effects_inserted)||0));
       totalEffects+=effects;
@@ -276,8 +281,10 @@ export async function createDailyDigests(env, now=Date.now()) {
         ? '• <b>'+safe+'</b>: '+item.events+' sự kiện, '+item.effects+' biến động'
         : '• <b>'+safe+'</b>: '+item.effects+' biến động';
     }).join('\n');
+    if(!walletIds.size)continue;
     const snapshot={report_date:reportDate,total_events:events.results.length,total_effects:totalEffects,
-      report_format:user.report_format,wallets:[...wallets.entries()].map(([wallet_name,stats])=>({wallet_name,...stats})),wallet_summary:walletSummary};
+      report_format:user.report_format,wallet_ids:[...walletIds].sort((a,b)=>a-b),
+      wallets:[...wallets.entries()].map(([wallet_name,stats])=>({wallet_name,...stats})),wallet_summary:walletSummary};
     const sourceKey='wallet-digest:'+reportDate;
     const body='Báo cáo ngày '+reportDate+': '+events.results.length+' sự kiện, '+totalEffects+' biến động.';
     await env.DB.prepare(`INSERT OR IGNORE INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
@@ -301,7 +308,16 @@ export async function createDailyDigests(env, now=Date.now()) {
 }
 export async function getDailyReportSnapshots(env,uid,limit=30) {
   const result=await env.DB.prepare(`SELECT report_date,total_events,total_effects,report_format,created_at,delivered_at,snapshot_json
-    FROM pi_notification_report_snapshots WHERE uid=? ORDER BY report_date DESC LIMIT ?`)
+    FROM pi_notification_report_snapshots r WHERE uid=?
+      AND json_type(r.snapshot_json,'$.wallet_ids')='array'
+      AND json_array_length(r.snapshot_json,'$.wallet_ids')>0
+      AND NOT EXISTS (SELECT 1 FROM json_each(r.snapshot_json,'$.wallet_ids') dw
+        WHERE NOT EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+          WHERE ma.uid=r.uid AND ma.wallet_id=CAST(dw.value AS INTEGER))
+          OR (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=r.uid),'all')='selected'
+            AND NOT EXISTS (SELECT 1 FROM pi_member_notification_wallets nw
+              WHERE nw.uid=r.uid AND nw.wallet_id=CAST(dw.value AS INTEGER) AND nw.enabled=1)))
+    ORDER BY report_date DESC LIMIT ?`)
     .bind(uid,Math.max(1,Math.min(100,Number(limit)||30))).all();
   return result.results||[];
 }
@@ -373,7 +389,17 @@ export async function processTelegramOutbox(env, fetcher=fetch, limit=20) {
         AND (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='all'
           OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=m.uid
             AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
-      )))`;
+      ))
+      AND (n.notification_type<>'wallet.digest' OR (
+        json_type(n.data_json,'$.wallet_ids')='array'
+        AND json_array_length(n.data_json,'$.wallet_ids')>0
+        AND NOT EXISTS (SELECT 1 FROM json_each(n.data_json,'$.wallet_ids') dw
+          WHERE NOT EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+            WHERE ma.uid=m.uid AND ma.wallet_id=CAST(dw.value AS INTEGER))
+            OR (COALESCE((SELECT ws.wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=m.uid),'all')='selected'
+              AND NOT EXISTS (SELECT 1 FROM pi_member_notification_wallets nw
+                WHERE nw.uid=m.uid AND nw.wallet_id=CAST(dw.value AS INTEGER) AND nw.enabled=1)))
+      ))`;
   const groups=new Map();
   for(const row of rows.results||[]){
     const eligible=row.member_status==='active'||(row.member_status==='suspended'&&row.notification_type==='security.alert');
