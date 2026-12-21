@@ -536,6 +536,6 @@ test('wallet feed, daily digest creation and saved reports recheck current walle
     assert.equal(sends,0);
     const outbox=await db.prepare("SELECT status,last_error FROM pi_telegram_outbox WHERE uid='digest-after' AND notification_id=?").bind(digest.id).first();
     assert.equal(outbox.status,'dead');
-    assert.match(outbox.last_error,/preferences or wallet access changed/i);
+    assert.match(outbox.last_error,/wallet access changed before delivery/i);
   }finally{await mf.dispose()}
 });
