@@ -391,8 +391,17 @@ export default {
           if(auditDenial){
             const path=new URL(request.url).pathname;
             try {
-              await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id) VALUES(?,?,'permission.denied','permission',?,'route',?,'denied',?,?)")
-                .bind(actor.uid,actor.role,permission,path,'Required permission was not granted.',request.headers.get('CF-Ray')||request.headers.get('X-Request-ID')||null).run();
+              await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,scope_type,scope_id,outcome,reason,request_id)
+                SELECT ?,?,'permission.denied','permission',?,'route',?,'denied',?,?
+                WHERE NOT EXISTS (
+                  SELECT 1 FROM pi_auth_audit_log
+                  WHERE actor_uid=? AND action='permission.denied' AND target_type='permission'
+                    AND target_id=? AND scope_type='route' AND scope_id=? AND outcome='denied'
+                    AND created_at>=datetime('now','-5 minutes')
+                )`)
+                .bind(actor.uid,actor.role,permission,path,'Required permission was not granted.',
+                  request.headers.get('CF-Ray')||request.headers.get('X-Request-ID')||null,
+                  actor.uid,permission,path).run();
             } catch(e) {
               console.error('[PiMonitor Audit] permission denial log failed',{permission,path,message:String(e?.message||e)});
             }
@@ -1170,7 +1179,7 @@ export default {
         if (!name) return error('Vui lòng nhập tên ví.', 400);
         if (!validAddress(address)) return error('Địa chỉ ví Pi không hợp lệ. Cần địa chỉ công khai bắt đầu bằng G và có 56 ký tự.', 400);
         try {
-          const after=JSON.stringify({wallet_name:name,history_mode:mode,history_limit:limit,enabled:1});
+          const after=JSON.stringify({wallet_name:name,address,history_mode:mode,history_limit:limit,enabled:1});
           const batch=await env.DB.batch([
             env.DB.prepare(`INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled,updated_at) VALUES(?,?,?,?,1,CURRENT_TIMESTAMP)`).bind(name,address,mode,limit),
             env.DB.prepare(`INSERT INTO wallet_sync_state(wallet_id,history_mode,history_limit,sync_status,updated_at)
