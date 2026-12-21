@@ -9,7 +9,7 @@ const migrations=[
   'migrations/0000_wallet_core.sql','migrations/0001_pi_auth.sql','migrations/0002_rbac_audit.sql',
   'migrations/0003_notification_center.sql','migrations/0004_wallet_sync_progress.sql','migrations/0005_owner_transfer.sql',
   'migrations/0006_plans_settings.sql','migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
-  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql'
+  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql','migrations/0013_support_ticket_sla.sql'
 ];
 async function fixture(){
   const mf=new Miniflare({
@@ -358,4 +358,19 @@ test('Owner ticket-scope selector paginates beyond the first 50 tickets',async()
   assert.match(html,/async function loadAllGrantTicketOptions\(\)[\s\S]*?params\.set\('cursor',cursor\)/);
   assert.match(html,/grantTicketOptions=await loadAllGrantTicketOptions\(\)/);
   assert.doesNotMatch(html,/grantTicketOptions=\(\(await req\('\/api\/center\/tickets\?limit=50'\)\)\.tickets\|\|\[\]\)/);
+});
+
+
+test('Support Ticket SLA migration exposes configurable policy and due-date schema',{timeout:120000},async()=>{
+  const {mf,db}=await fixture();
+  try{
+    const columns=await db.prepare("SELECT name FROM pragma_table_info('pi_support_tickets') WHERE name IN ('first_response_due_at','resolution_due_at','sla_policy_id','sla_breached_at') ORDER BY name").all();
+    assert.deepEqual((columns.results||[]).map(row=>row.name),['first_response_due_at','resolution_due_at','sla_breached_at','sla_policy_id']);
+    const policy=await db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',30,480)").run();
+    assert.ok(Number(policy.meta.last_row_id)>0);
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',60,600)").run());
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('other','urgent',0,60)").run());
+    const indexes=await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_pi_support_tickets_sla_due','idx_pi_support_ticket_sla_policies_active') ORDER BY name").all();
+    assert.deepEqual((indexes.results||[]).map(row=>row.name),['idx_pi_support_ticket_sla_policies_active','idx_pi_support_tickets_sla_due']);
+  } finally { await mf.dispose(); }
 });
