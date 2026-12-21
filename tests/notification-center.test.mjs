@@ -33,7 +33,7 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part=>part.trim().replace(/;\\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Accessible Wallet','GTEST-WALLET-1')").run();
@@ -103,7 +103,7 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part=>part.trim().replace(/;\\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Selected Wallet','GTEST-WALLET-1'),('Excluded Wallet','GTEST-WALLET-2')").run();
@@ -201,7 +201,7 @@ test('security alerts are private, deduplicated and eligible for opted-in Telegr
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part=>part.trim().replace(/;\\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-security','member','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-security','123456')").run();
@@ -242,7 +242,7 @@ test('system announcements fan out to active accounts and respect Telegram opt-i
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part=>part.trim().replace(/;\\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-a','owner','owner','active'),('member-a','member-a','member','active'),('member-b','member-b','member','active'),('disabled-a','disabled','member','suspended')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-a','123456'),('member-b','654321')").run();
@@ -277,7 +277,7 @@ test('system announcement API requires notifications.manage and records an audit
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part=>part.trim().replace(/;\\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-api','owner','owner','active'),('member-api','member','member','active')").run();
     const ownerToken='announcement-owner-session',memberToken='announcement-member-session';
