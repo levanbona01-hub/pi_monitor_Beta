@@ -262,11 +262,9 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-pages','member-pages','member','active'),('staff-pages','staff-pages','staff','active')").run();
     const memberToken=await addSession(db,'member-pages'),staffToken=await addSession(db,'staff-pages');
-    for(let offset=0;offset<520;offset+=20){
-      const count=Math.min(20,520-offset),values=Array.from({length:count},()=>'(?,?,?,?,?)').join(',');
-      const binds=[];
-      for(let i=0;i<count;i++)binds.push('member-pages','Pagination ticket '+(offset+i),'other','normal','open');
-      await db.prepare(`INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES ${values}`).bind(...binds).run();
+    for(const offset of [0,260]){
+      const values=Array.from({length:260},(_,i)=>`('member-pages','Pagination ticket ${offset+i}','other','normal','open')`).join(',');
+      await db.prepare(`INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES ${values}`).run();
     }
     const seededCount=await db.prepare("SELECT COUNT(*) AS n FROM pi_support_tickets WHERE requester_uid='member-pages'").first();
     assert.equal(Number(seededCount.n),520,'pagination fixture must contain all 520 rows before API filtering');
