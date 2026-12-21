@@ -38,7 +38,7 @@ async function grant(db,uid,permission,scope,scopeId){
   await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,reason) VALUES(?,?,'allow',?,?,'support ticket test')")
     .bind(uid,permission,scope,scopeId).run();
 }
-test('Support Ticket Center enforces member ownership, staff scopes, internal notes and lifecycle',async()=>{
+test('Support Ticket Center enforces member ownership, staff scopes, internal notes and lifecycle',{timeout:120000},async()=>{
   const {mf,db}=await fixture();
   try{
     await db.prepare(`INSERT INTO pi_auth_members(uid,username,role,status) VALUES
@@ -150,7 +150,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
 });
 
 
-test('Support Ticket create, reply and update commit with their event and audit atomically',async()=>{
+test('Support Ticket create, reply and update commit with their event and audit atomically',{timeout:120000},async()=>{
   const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-a','owner-a','owner','active'),('admin-a','admin-a','admin','active'),('member-a','member-a','member','active')").run();
@@ -204,7 +204,7 @@ test('Support Ticket create, reply and update commit with their event and audit 
   }finally{await mf.dispose()}
 });
 
-test('Support Ticket active-ticket cap and create idempotency are enforced across retries',async()=>{
+test('Support Ticket active-ticket cap and create idempotency are enforced across retries',{timeout:120000},async()=>{
   const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-race','member-race','member','active')").run();
@@ -233,7 +233,7 @@ test('Support Ticket active-ticket cap and create idempotency are enforced acros
   }finally{await mf.dispose()}
 });
 
-test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses stable cursors',async()=>{
+test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses stable cursors',{timeout:120000},async()=>{
   const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-pages','member-pages','member','active'),('staff-pages','staff-pages','staff','active')").run();
