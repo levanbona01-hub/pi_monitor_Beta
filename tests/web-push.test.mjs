@@ -69,7 +69,7 @@ async function createDb(name){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-    await db.exec(sql);
+    for(const statement of sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i).map(part=>part.trim().replace(/;\\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
   }
   return {mf,db};
 }
