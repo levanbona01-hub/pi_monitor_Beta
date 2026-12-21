@@ -173,6 +173,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     response = await api('/api/center/wallets', { token: staffToken });
     assert.equal((await response.json()).wallets.length, 0);
     assert.equal((await api('/api/center/wallets/' + walletId, { token: staffToken })).status, 403);
+    const walletScopeDenial=await db.prepare(`SELECT actor_uid,actor_role,target_id,scope_type,scope_id,outcome
+      FROM pi_auth_audit_log WHERE actor_uid='staff-1' AND action='permission.denied'
+        AND target_id='wallets.view' AND scope_type='wallet' AND scope_id=? ORDER BY id DESC LIMIT 1`).bind(String(walletId)).first();
+    assert.ok(walletScopeDenial,'wallet-scope denial must be audited');
+    assert.equal(walletScopeDenial.actor_role,'staff');
+    assert.equal(walletScopeDenial.outcome,'denied');
 
     // Admin remains default-deny until Owner grants global permissions.
     response = await api('/api/center/wallets', { token: adminToken });
