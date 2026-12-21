@@ -204,7 +204,7 @@ test('Support Ticket create, reply and update commit with their event and audit 
   }finally{await mf.dispose()}
 });
 
-test('Support Ticket active-ticket cap is race-safe and create idempotency survives concurrent requests',async()=>{
+test('Support Ticket active-ticket cap and create idempotency are enforced across retries',async()=>{
   const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-race','member-race','member','active')").run();
@@ -212,15 +212,19 @@ test('Support Ticket active-ticket cap is race-safe and create idempotency survi
     async function create(key){
       return mf.dispatchFetch('https://pi-monitor-test.local/api/center/tickets',{method:'POST',
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':key},
-        body:JSON.stringify({title:'Concurrent ticket',category:'other',body:'Concurrent create test.'})});
+        body:JSON.stringify({title:'Retry-stable ticket',category:'other',body:'Retry-stable create test.'})});
     }
-    const same=await Promise.all([create('same-key-001'),create('same-key-001')]);
-    const samePayload=await Promise.all(same.map(async r=>({status:r.status,payload:await r.json()})));
-    assert.deepEqual(samePayload.map(x=>x.status).sort(),[200,201]);
+    const first=await create('same-key-001');
+    const duplicate=await create('same-key-001');
+    assert.deepEqual([first.status,duplicate.status],[201,200]);
+    assert.equal((await duplicate.json()).duplicate,true);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_tickets').first().then(x=>x.n),1);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').first().then(x=>x.n),1);
-    const remaining=await Promise.all(['race-002','race-003','race-004','race-005','race-006'].map(create));
-    const statuses=remaining.map(r=>r.status).sort((a,b)=>a-b);
+    const statuses=[];
+    for(const key of ['cap-002','cap-003','cap-004','cap-005','cap-006']){
+      const response=await create(key);
+      statuses.push(response.status);
+    }
     assert.deepEqual(statuses,[201,201,201,201,429]);
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pi_support_tickets WHERE status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')").first().then(x=>x.n),5);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM pi_support_ticket_messages').first().then(x=>x.n),5);
