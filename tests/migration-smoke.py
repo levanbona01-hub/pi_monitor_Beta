@@ -112,7 +112,7 @@ def main():
     ticket_permissions = list(db.execute(queries[10]))
     assert ticket_permissions == [("tickets.manage", "tickets", "manage"), ("tickets.view", "tickets", "view")], ticket_permissions
     sla_objects = scalar_row(db, queries[10])
-    assert len(sla_objects) == 7 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
+    assert len(sla_objects) == 9 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
     ticket_counts = scalar_row(db, queries[11])
     assert ticket_counts["pi_support_tickets"] == 0
     assert ticket_counts["pi_support_ticket_messages"] == 0
