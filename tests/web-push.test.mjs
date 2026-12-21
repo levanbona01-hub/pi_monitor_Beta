@@ -177,6 +177,8 @@ test('daily digest is created for Push-only members without a Telegram link',asy
   try{
     const keys=await makeKeys(),env={DB:db,...keys};
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-push-only','digest-push-only','member','active')").run();
+    await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Wallet A','GTEST-PUSH-ONLY-DIGEST')").run();
+    await db.prepare("INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES('digest-push-only',1)").run();
     await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
     await saveWebPushSubscription(env,'digest-push-only',keys.subscription);
     await db.prepare(`INSERT INTO pi_member_notification_settings(uid,delivery_mode,daily_report_hour,timezone,report_format)
