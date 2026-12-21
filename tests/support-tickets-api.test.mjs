@@ -131,10 +131,16 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.equal(payload.ticket.priority,'urgent');
     assert.ok(payload.ticket.resolved_at);
 
+    response=await api('staff-t','/api/center/tickets/'+ticket1.id+'/messages','POST',{body:'Additional follow-up after resolution.'},{'Idempotency-Key':'staff-reply-after-resolve-001'});
+    assert.equal(response.status,200);
+    payload=await response.json();
+    assert.equal(payload.ticket.status,'waiting_member');
+    assert.equal(payload.ticket.resolved_at,null,'public Staff reply reopening a resolved ticket must clear resolved_at');
+
     response=await api('member-t','/api/center/tickets/'+ticket1.id+'/messages','POST',{body:'It is working now, thanks.'},{'Idempotency-Key':'member-reply-002'});
     assert.equal(response.status,200);
     payload=await response.json();
-    assert.equal(payload.ticket.status,'open');
+    assert.equal(payload.ticket.status,'waiting_staff');
     assert.equal(payload.ticket.resolved_at,null);
 
     response=await api('admin-t','/api/center/tickets/'+ticket2.id,'PATCH',{status:'assigned',assigned_team_id:teamId});
@@ -358,4 +364,10 @@ test('Owner ticket-scope selector paginates beyond the first 50 tickets',async()
   assert.match(html,/async function loadAllGrantTicketOptions\(\)[\s\S]*?params\.set\('cursor',cursor\)/);
   assert.match(html,/grantTicketOptions=await loadAllGrantTicketOptions\(\)/);
   assert.doesNotMatch(html,/grantTicketOptions=\(\(await req\('\/api\/center\/tickets\?limit=50'\)\)\.tickets\|\|\[\]\)/);
+});
+
+
+test('Ticket pagination can be retried after a failed next-page request',async()=>{
+  const html=await readFile(new URL('../Nexus_Monitor_Centers_v1.html',import.meta.url),'utf8');
+  assert.match(html,/if\(more\)\{more\.disabled=true;try\{await loadTicketPage\(true\);renderPage\('tickets'\)\}catch\(x\)\{more\.disabled=false;toast\(x\.message\)\}return\}/);
 });
