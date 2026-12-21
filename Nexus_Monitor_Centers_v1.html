@@ -372,7 +372,7 @@ $('content').addEventListener('submit',async e=>{
 });
 $('content').addEventListener('click',async e=>{
  const open=e.target.closest('[data-ticket-open]'),back=e.target.closest('[data-ticket-back]'),more=e.target.closest('[data-ticket-more]');
-  if(more){more.disabled=true;try{await loadTicketPage(true);renderPage('tickets')}catch(x){toast(x.message)}return}
+  if(more){more.disabled=true;try{await loadTicketPage(true);renderPage('tickets')}catch(x){more.disabled=false;toast(x.message)}return}
  if(back){activeTicket=null;activeTicketCanManage=false;renderPage('tickets');return}
  if(open){
   try{const result=await req('/api/center/tickets/'+open.dataset.ticketOpen);activeTicket=result.ticket;activeTicketCanManage=result.can_manage===true;renderPage('tickets')}
