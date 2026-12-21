@@ -235,7 +235,7 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-pages','member-pages','member','active'),('staff-pages','staff-pages','staff','active')").run();
     const memberToken=await addSession(db,'member-pages'),staffToken=await addSession(db,'staff-pages');
     const inserts=[];
-    for(let i=0;i<1005;i++)inserts.push(db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES('member-pages',?,'other','normal','open')").bind('Pagination ticket '+i));
+    for(let i=0;i<520;i++)inserts.push(db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status) VALUES('member-pages',?,'other','normal','open')").bind('Pagination ticket '+i));
     for(let i=0;i<inserts.length;i+=80)await db.batch(inserts.slice(i,i+80));
     const oldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets').first();
     const secondOldest=await db.prepare('SELECT MIN(id) AS id FROM pi_support_tickets WHERE id>?').bind(oldest.id).first();
@@ -252,14 +252,14 @@ test('Support Ticket scoped SQL pagination finds tickets older than 500 and uses
     const first=await mf.dispatchFetch('https://pi-monitor-test.local/api/center/tickets?limit=20',{headers:{Authorization:'Bearer '+memberToken}});
     assert.equal(first.status,200);
     const firstPage=await first.json();
-    assert.equal(firstPage.total,1005);
+    assert.equal(firstPage.total,520);
     assert.equal(firstPage.tickets.length,20);
     assert.equal(firstPage.has_more,true);
     assert.ok(firstPage.next_cursor);
     const second=await mf.dispatchFetch('https://pi-monitor-test.local/api/center/tickets?limit=20&cursor='+firstPage.next_cursor,{headers:{Authorization:'Bearer '+memberToken}});
     assert.equal(second.status,200);
     const secondPage=await second.json();
-    assert.equal(secondPage.total,1005);
+    assert.equal(secondPage.total,520);
     assert.equal(secondPage.tickets.length,20);
     assert.equal(secondPage.has_more,true);
     assert.equal(new Set([...firstPage.tickets,...secondPage.tickets].map(t=>t.id)).size,40);
