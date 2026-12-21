@@ -51,3 +51,12 @@ After this change is reviewed and merged into `main`:
 ## Permission model
 
 The workflow uses the repository's `GITHUB_TOKEN` with only the permissions needed to inspect environment rules, delete refs, and merge PRs. It does not use a personal access token or store a separate credential.
+
+
+## Validation checkpoint — 2026-12-21
+
+- PR #63 current workflow branch HEAD at checkpoint: 54da5772f772822584748959ac1ab23427b2c5f5.
+- The previous Beta Wallet/RBAC workflow runs were cancelled during the repository Actions queue cleanup; they are not test passes.
+- This checkpoint triggers fresh exact-head Beta Wallet and RBAC workflows. Record both run IDs and inspect their conclusions before treating the PR as CI-validated.
+- The manual Owner-approved maintenance workflow has not been invoked. The repository Environment named owner-approval, its required reviewer list, the OWNER_USER_ID variable, and branch protection/ruleset state still require verification by the repository Owner.
+- No merge, branch deletion, repository setting change or destructive action is authorized by this documentation update.
