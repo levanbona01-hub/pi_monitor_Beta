@@ -103,7 +103,7 @@ Still open in the wallet workstream:
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
 - [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit are implemented in PR #47; runtime application of maintenance/sync/history/Telegram settings remains pending; both CI workflows and migration smoke passed. Live D1/Pi Browser acceptance pending. Subscription checkout/payment, entitlement activation, Telegram secrets and Node settings remain gated/deferred.
-- [ ] **Admin runtime defaults — IMPLEMENTED, CI PENDING:** Wallet creation uses `default_history_limit` when no per-wallet override is supplied; explicit override wins. Admin Configuration writes the canonical `notification_batch_minutes_default` key (1–60 minutes) consumed by Notification Center. Legacy `notification_digest_minutes` data is retained and is not rewritten. Other persisted settings remain unimplemented at runtime unless separately verified.
+- [ ] **Admin runtime defaults — IMPLEMENTED, CI PASSED / REVIEW PENDING:** Wallet creation uses `default_history_limit` when no per-wallet override is supplied; explicit override wins. Admin Configuration writes the canonical `notification_batch_minutes_default` key (1–60 minutes) consumed by Notification Center. Legacy `notification_digest_minutes` data is retained and is not rewritten. Other persisted settings remain unimplemented at runtime unless separately verified.
 
 ### 4. Notifications and reports
 
