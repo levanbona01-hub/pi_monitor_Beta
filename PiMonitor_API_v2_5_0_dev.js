@@ -262,10 +262,6 @@ export default {
             ")");
           params.push(actor.uid,actor.uid,actor.uid);
         }
-        if(cursor!==null){
-          filters.push('t.id<?');
-          params.push(cursor);
-        }
         const countWhereSql=filters.join(' AND ');
         const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_tickets t WHERE '+countWhereSql).bind(...params).first();
         if(cursor!==null){
