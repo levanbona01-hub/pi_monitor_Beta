@@ -595,6 +595,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const cancelledTransferId = transfer.request.id;
     response = await api('/api/center/admin/owner-transfer/' + cancelledTransferId + '/cancel', { method: 'POST', token: targetOwnerToken });
     assert.equal(response.status, 403);
+    const cancelDenial=await db.prepare(`SELECT actor_uid,actor_role,target_id,scope_id,outcome FROM pi_auth_audit_log
+      WHERE actor_uid='member-2' AND action='permission.denied' AND target_id='owner_transfer.cancel'
+      ORDER BY id DESC LIMIT 1`).first();
+    assert.ok(cancelDenial,'non-Owner cancellation attempt must be audited');
+    assert.equal(cancelDenial.scope_id,'/api/center/admin/owner-transfer/'+cancelledTransferId+'/cancel');
+    assert.equal(cancelDenial.outcome,'denied');
     response = await api('/api/center/admin/owner-transfer/' + cancelledTransferId + '/cancel', { method: 'POST' });
     assert.equal(response.status, 200);
     assert.equal((await db.prepare('SELECT status FROM pi_owner_transfer_requests WHERE id=?').bind(cancelledTransferId).first()).status, 'cancelled');
