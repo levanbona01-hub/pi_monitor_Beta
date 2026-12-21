@@ -112,7 +112,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          reason_safe="$(printf '%s' "$REASON" | tr '\\r\\n\\t' '   ' | tr -s ' ' | tr -d '\\140' | cut -c1-500)"
+          reason_safe="$(printf '%s' "$REASON" | tr '\r\n\t' '   ' | tr -s ' ' | tr -d '\140' | cut -c1-500)"
           test -n "$reason_safe" || { echo "::error::Reason must contain printable text after normalization."; exit 1; }
           if [[ "$OPERATION" == "preflight_delete_branch" ]]; then
             default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
