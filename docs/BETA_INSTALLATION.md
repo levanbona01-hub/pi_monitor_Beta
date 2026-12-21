@@ -129,5 +129,5 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
-- The latest repository CI run passes 78 automated tests across the Beta Wallet and RBAC workflows.
+- Automated test status is commit-specific. Before installation, inspect the Beta Wallet and RBAC GitHub Actions runs for the exact source commit being considered. A historical test count or a green workflow on an unmerged PR is not evidence that the deployed Worker or live D1 has been accepted.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.

@@ -1,5 +1,5 @@
 # Pi Monitor v1.5 — Identity and RBAC foundation
-Status: development design and schema only. Authentication/API enforcement is not yet implemented or deployed.
+Status: HISTORICAL DESIGN NOTE — superseded for implementation status by `PiMonitor_API_v2_5_0_dev.js`, `Nexus_Monitor_Centers_v1.html`, `docs/V1_5_REQUIREMENTS_TRACEABILITY.md`, and `docs/BETA_COMPLETION_PLAN.md`. The statements below describe the original design/acceptance intent; they are not a current status report and must not be read as claiming that authentication/API enforcement is still unimplemented. Deployment and target-environment acceptance remain separate and must be verified from current evidence.
 
 ## Roles and centers
 - Owner: exactly one Pi UID; protected highest authority. Owner designation is separate from the three everyday permission levels.
