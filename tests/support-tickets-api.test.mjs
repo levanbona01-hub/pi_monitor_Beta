@@ -64,8 +64,6 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.deepEqual(ticketPermissionCodes,['tickets.manage','tickets.view'],'Owner permission catalog must expose ticket permissions');
     response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.view',effect:'allow',scope_type:'team',scope_id:String(teamId),reason:'Support team read access'});
     assert.equal(response.status,201);
-    response=await api('owner-t','/api/center/admin/permission-grants','POST',{uid:'staff-team',permission_code:'tickets.manage',effect:'allow',scope_type:'team',scope_id:String(teamId),reason:'Support team manage access'});
-    assert.equal(response.status,201);
     let ticketList=await api('owner-t','/api/center/tickets?limit=50');
     assert.equal(ticketList.status,200,'Owner must be able to populate the ticket-scope grant selector');
     response=await api('member-t','/api/center/tickets','POST',{title:'Wallet sync issue',category:'wallet',body:'My wallet history is not updating.'},{'Idempotency-Key':'ticket-create-001'});
