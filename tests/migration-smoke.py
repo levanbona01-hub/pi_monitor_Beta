@@ -120,6 +120,20 @@ def main():
     assert ticket_counts["pi_support_ticket_sla_policies"] == 0
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%'") == 5
 
+    # SQLite defaults recursive_triggers to OFF. REPLACE must not orphan a ticket's SLA policy.
+    db.execute("PRAGMA recursive_triggers=OFF")
+    db.execute("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',30,480)")
+    policy_id = scalar(db, "SELECT id FROM pi_support_ticket_sla_policies WHERE category='wallet' AND priority='normal'")
+    db.execute("INSERT INTO pi_support_tickets(title,category,priority,sla_policy_id) VALUES('SLA replacement guard','wallet','normal',?)", (policy_id,))
+    try:
+        db.execute("INSERT OR REPLACE INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',60,600)")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("INSERT OR REPLACE must not orphan a referenced SLA policy")
+    assert scalar(db, "SELECT COUNT(*) FROM pi_support_ticket_sla_policies WHERE id=?", (policy_id,)) == 1
+    assert scalar(db, "SELECT COUNT(*) FROM pi_support_tickets WHERE sla_policy_id=?", (policy_id,)) == 1
+
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
     assert scalar(db, "SELECT COUNT(*) FROM wallets WHERE id=?", (wallet_id,)) == 1
