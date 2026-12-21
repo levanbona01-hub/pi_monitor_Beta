@@ -92,7 +92,7 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
       if(duplicate.body!==body||duplicate.message_type!==messageType)return {error:'Idempotency-Key đã được dùng cho nội dung khác.',status:409};
       return {success:true,duplicate:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
     }
-    const quota=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\\'now\\',\\'-1 hour\\')').bind(actor.uid).first();
+    const quota=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_ticket_messages WHERE author_uid=? AND created_at>=datetime(\'now\',\'-1 hour\')').bind(actor.uid).first();
     if(Number(quota?.total||0)>=20)return {error:'Bạn đã đạt giới hạn 20 phản hồi mỗi giờ.',status:429};
     return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi phản hồi.',status:409};
   }
