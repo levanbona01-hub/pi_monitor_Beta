@@ -118,7 +118,7 @@ def main():
     assert ticket_counts["pi_support_ticket_messages"] == 0
     assert ticket_counts["pi_support_ticket_events"] == 0
     assert ticket_counts["pi_support_ticket_sla_policies"] == 0
-    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%'") == 5
+    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%'") == 6
 
     # SQLite defaults recursive_triggers to OFF. REPLACE must not orphan a ticket's SLA policy.
     db.execute("PRAGMA recursive_triggers=OFF")
