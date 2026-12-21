@@ -201,6 +201,7 @@ export async function processWebPushOutbox(env,fetcher=fetch,limit=20) {
   const deliveryPolicy=`EXISTS (SELECT 1 FROM pi_auth_members m
     JOIN pi_member_notifications n ON n.id=pi_web_push_outbox.notification_id AND n.uid=m.uid
     WHERE m.uid=pi_web_push_outbox.uid
+      AND EXISTS (SELECT 1 FROM app_settings gs WHERE gs.setting_key='push_enabled' AND lower(trim(coalesce(gs.setting_value,''))) IN ('1','true','yes','on'))
       AND (m.status='active' OR (m.status='suspended' AND n.notification_type='security.alert'))
       AND EXISTS (SELECT 1 FROM pi_member_push_settings ps WHERE ps.uid=m.uid AND ps.enabled=1)
       AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep
