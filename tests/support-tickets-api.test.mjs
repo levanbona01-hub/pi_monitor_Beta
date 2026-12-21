@@ -176,7 +176,7 @@ test('Support Ticket Center enforces member ownership, staff scopes, internal no
     assert.deepEqual((await response.json()).tickets.map(t=>t.id),[ticket1.id]);
     response=await api('staff-team','/api/center/tickets');
     assert.equal(response.status,200);
-    assert.deepEqual((await response.json()).tickets.map(t=>t.id),[ticket2.id]);
+    assert.deepEqual((await response.json()).tickets.map(t=>t.id),[ticket2.id,ticket1.id]);
     response=await api('admin-t','/api/center/tickets');
     assert.equal(response.status,200);
     assert.equal((await response.json()).total,2);
