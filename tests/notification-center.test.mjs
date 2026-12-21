@@ -33,7 +33,7 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+      await db.exec(sql);
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Accessible Wallet','GTEST-WALLET-1')").run();
