@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS pi_support_ticket_sla_policies (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   category TEXT NOT NULL CHECK(category IN ('account','wallet','transaction','technical','other')),
   priority TEXT NOT NULL CHECK(priority IN ('low','normal','high','urgent')),
-  first_response_target_minutes INTEGER NOT NULL CHECK(first_response_target_minutes > 0),
-  resolution_target_minutes INTEGER NOT NULL CHECK(resolution_target_minutes > 0),
+  first_response_target_minutes INTEGER NOT NULL CHECK(typeof(first_response_target_minutes)='integer' AND first_response_target_minutes > 0),
+  resolution_target_minutes INTEGER NOT NULL CHECK(typeof(resolution_target_minutes)='integer' AND resolution_target_minutes > 0),
   pause_on_waiting_member INTEGER NOT NULL DEFAULT 1 CHECK(pause_on_waiting_member IN (0,1)),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
   created_by_uid TEXT,
@@ -76,4 +76,13 @@ BEFORE DELETE ON pi_support_ticket_sla_policies
 WHEN EXISTS (SELECT 1 FROM pi_support_tickets WHERE sla_policy_id=OLD.id)
 BEGIN
   SELECT RAISE(ABORT,'SLA policy is referenced by support tickets');
+END;
+
+-- Prevent changing the primary key while tickets still reference the old policy ID.
+CREATE TRIGGER IF NOT EXISTS trg_pi_support_ticket_sla_policy_no_referenced_id_change
+BEFORE UPDATE OF id ON pi_support_ticket_sla_policies
+WHEN NEW.id<>OLD.id
+ AND EXISTS (SELECT 1 FROM pi_support_tickets WHERE sla_policy_id=OLD.id)
+BEGIN
+  SELECT RAISE(ABORT,'SLA policy ID is referenced by support tickets');
 END;
