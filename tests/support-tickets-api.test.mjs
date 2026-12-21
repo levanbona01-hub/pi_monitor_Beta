@@ -377,7 +377,7 @@ test('Support Ticket SLA migration exposes configurable policy and due-date sche
     await assert.rejects(()=>db.prepare("UPDATE pi_support_ticket_sla_policies SET id=id+100 WHERE id=?").bind(Number(policy.meta.last_row_id)).run());
     const indexes=await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_pi_support_tickets_sla_due','idx_pi_support_ticket_sla_policies_active') ORDER BY name").all();
     assert.deepEqual((indexes.results||[]).map(row=>row.name),['idx_pi_support_ticket_sla_policies_active','idx_pi_support_tickets_sla_due']);
-    const guards=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('trg_pi_support_ticket_sla_policy_insert','trg_pi_support_ticket_sla_policy_update') ORDER BY name").all();
-    assert.deepEqual((guards.results||[]).map(row=>row.name),['trg_pi_support_ticket_sla_policy_insert','trg_pi_support_ticket_sla_policy_update']);
+    const guards=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%' ORDER BY name").all();
+    assert.equal((guards.results||[]).length,5);
   } finally { await mf.dispose(); }
 });
