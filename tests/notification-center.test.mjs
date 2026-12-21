@@ -546,3 +546,12 @@ test('wallet feed, daily digest creation and saved reports recheck current walle
     assert.match(outbox.last_error,/wallet access changed before delivery/i);
   }finally{await mf.dispose()}
 });
+
+test('Telegram and Web Push recheck global delivery switches inside every outbox claim predicate', async () => {
+  const telegram=await readFile(new URL('../notification-center.mjs',import.meta.url),'utf8');
+  const push=await readFile(new URL('../web-push.mjs',import.meta.url),'utf8');
+  const telegramPolicy=telegram.match(/const deliveryPolicy=`([\\s\\S]*?)`;/)?.[1]||'';
+  const pushPolicy=push.match(/const deliveryPolicy=`([\\s\\S]*?)`;/)?.[1]||'';
+  assert.match(telegramPolicy,/setting_key='telegram_enabled'[\\s\\S]*?lower\\(trim\\(coalesce\\(gs\\.setting_value,''\\)\\)\\) IN \\('1','true','yes','on'\\)/);
+  assert.match(pushPolicy,/setting_key='push_enabled'[\\s\\S]*?lower\\(trim\\(coalesce\\(gs\\.setting_value,''\\)\\)\\) IN \\('1','true','yes','on'\\)/);
+});
