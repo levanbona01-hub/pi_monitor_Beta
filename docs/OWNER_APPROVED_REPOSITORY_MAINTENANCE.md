@@ -8,10 +8,11 @@ This repository uses a manual GitHub Actions workflow to inspect a proposed PR m
 2. Create an environment named exactly `owner-approval`.
 3. Under **Deployment protection rules**, add **Required reviewers** and select the repository Owner.
 4. Set the repository Actions variable `OWNER_USER_ID` to the Owner's numeric GitHub user ID.
-5. Ensure the `owner-approval` environment has exactly that one User reviewer. The workflow fails closed if the environment or variable is missing or differs.
-6. Keep the workflow file unchanged unless the Owner reviews the security implications.
+5. Ensure the `owner-approval` environment has exactly that one User reviewer and set **Administrator bypass** to **Disabled**. The workflow fails closed if `can_admins_bypass` is not `false`, or if the environment/variable is missing or differs.
+6. Dispatch the workflow from the repository default branch only. Runs requested from another branch or tag are rejected before the Environment gate.
+7. Keep the workflow file unchanged unless the Owner reviews the security implications.
 
-The workflow checks the environment reviewer configuration before preflight and again after the Environment approval gate. Approving one run does not authorize any later run.
+The workflow checks the default-branch dispatch ref and environment reviewer/bypass configuration before preflight and again after the Environment approval gate. Approving one run does not authorize any later run.
 
 ## Run the preflight
 
@@ -42,7 +43,7 @@ After this change is reviewed and merged into `main`:
 
 ## Explicit non-goals
 
-- No automated branch deletion or PR merge.
+- No automated branch deletion or PR merge; the workflow is preflight-only.
 - No auto-merge, scheduled cleanup, force-push, ref rewrite, branch recreation, PR closing, or deletion of an unmerged branch.
 - No deployment, D1 migration, Cloudflare action, or secret handling.
 - GPT must present the exact proposed target, reason, PR/branch status, and evidence to the Owner before requesting preflight approval. The Owner may reject any run.
