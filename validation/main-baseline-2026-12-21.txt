@@ -1,0 +1,1 @@
+Temporary validation-only marker. Branch is based directly on main commit 72571e79e5c812d1ff4b5da079fe6dd366289cec. No application source changes. Do not merge.
