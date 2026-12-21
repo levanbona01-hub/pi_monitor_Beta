@@ -1420,7 +1420,8 @@ export default {
           if (transferAction==='reject') {
             if (actor.uid!==transfer.target_uid) return error('Chỉ người nhận được chỉ định mới có thể từ chối yêu cầu.',403);
           } else {
-            if (actor.uid!==transfer.current_owner_uid || !(await centerOwnerAllowed(actor,'owner_transfer.cancel'))) return error('Chỉ Owner hiện tại mới có thể hủy yêu cầu.',403);
+            const ownerRoleAllowed=await centerOwnerAllowed(actor,'owner_transfer.cancel');
+            if (actor.uid!==transfer.current_owner_uid || !ownerRoleAllowed) return error('Chỉ Owner hiện tại mới có thể hủy yêu cầu.',403);
           }
           const nextStatus=transferAction==='reject'?'rejected':'cancelled';
           const auditAction=transferAction==='reject'?'owner.transfer.reject':'owner.transfer.cancel';
