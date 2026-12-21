@@ -1,4 +1,10 @@
 -- Additive Support Ticket Center. Messages/events are append-only; ticket rows retain lifecycle state.
+-- Seed ticket permissions here too: existing D1 databases may already have applied
+-- RBAC migration 0002 before ticket permission codes were introduced.
+INSERT OR IGNORE INTO pi_auth_permissions(permission_code,resource,action,description) VALUES
+  ('tickets.view','tickets','view','View scoped support tickets'),
+  ('tickets.manage','tickets','manage','Manage scoped support tickets');
+
 CREATE TABLE IF NOT EXISTS pi_support_tickets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ticket_number TEXT UNIQUE,
