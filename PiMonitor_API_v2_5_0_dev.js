@@ -87,9 +87,23 @@ export default {
           FROM pi_member_notifications n WHERE uid=? AND NOT EXISTS (
             SELECT 1 FROM pi_member_notification_preferences p WHERE p.uid=n.uid AND p.channel='in_app' AND p.enabled=0
           ) AND COALESCE((SELECT ep.enabled FROM pi_member_notification_event_preferences ep WHERE ep.uid=n.uid AND ep.event_type=n.notification_type),1)=1
-          AND (n.notification_type='wallet.digest' OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
+          AND (n.notification_type<>'wallet.activity' OR EXISTS (
+            SELECT 1 FROM pi_member_wallet_access ma WHERE ma.uid=n.uid
+              AND ma.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER)))
+          AND (n.notification_type<>'wallet.activity'
+            OR COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='all'
             OR EXISTS (SELECT 1 FROM pi_member_notification_wallets nw WHERE nw.uid=n.uid
               AND nw.wallet_id=CAST(json_extract(n.data_json,'$.wallet_id') AS INTEGER) AND nw.enabled=1))
+          AND (n.notification_type<>'wallet.digest' OR (
+            json_type(n.data_json,'$.wallet_ids')='array'
+            AND json_array_length(n.data_json,'$.wallet_ids')>0
+            AND NOT EXISTS (SELECT 1 FROM json_each(n.data_json,'$.wallet_ids') dw
+              WHERE NOT EXISTS (SELECT 1 FROM pi_member_wallet_access ma
+                WHERE ma.uid=n.uid AND ma.wallet_id=CAST(dw.value AS INTEGER))
+                OR (COALESCE((SELECT wallet_scope FROM pi_member_notification_wallet_scope ws WHERE ws.uid=n.uid),'all')='selected'
+                  AND NOT EXISTS (SELECT 1 FROM pi_member_notification_wallets nw
+                    WHERE nw.uid=n.uid AND nw.wallet_id=CAST(dw.value AS INTEGER) AND nw.enabled=1)))
+          ))
           ORDER BY created_at DESC,id DESC LIMIT ?`).bind(actor.uid,limit).all();
         const counts = await env.DB.prepare(`SELECT COUNT(*) AS total,SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread
           FROM pi_member_notifications n WHERE uid=? AND NOT EXISTS (
