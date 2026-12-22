@@ -125,7 +125,7 @@ def main():
     rate_limit_preflight = scalar_row(db, queries[13])
     assert all(value == 'PRESENT' for value in rate_limit_preflight.values()), rate_limit_preflight
     sla_objects = scalar_row(db, queries[11])
-    assert len(sla_objects) == 13 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
+    assert len(sla_objects) == 14 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
     ticket_counts = scalar_row(db, queries[12])
     assert ticket_counts["pi_support_tickets"] == 0
     assert ticket_counts["pi_support_ticket_messages"] == 0
