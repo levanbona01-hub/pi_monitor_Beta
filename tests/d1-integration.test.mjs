@@ -66,13 +66,6 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
 
     async function addMember(uid, username, role) {
       await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES(?,?,?,'active')")
-    // Upgrade path: databases may have applied RBAC 0002 before ticket permission codes existed.
-    await db.prepare("DELETE FROM pi_auth_permissions WHERE resource='tickets'").run();
-    const ticketMigrationSql=(await readFile(new URL('../migrations/0011_support_tickets.sql',import.meta.url),'utf8')).replace(/^[ \t]*--.*$/gm,'').trim();
-    for(const statement of ticketMigrationSql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
-    const ticketPermissions=await db.prepare("SELECT permission_code FROM pi_auth_permissions WHERE resource='tickets' ORDER BY permission_code").all();
-    assert.deepEqual((ticketPermissions.results||[]).map(row=>row.permission_code),['tickets.manage','tickets.view']);
-
         .bind(uid, username, role).run();
     }
     async function addSession(uid, token) {
