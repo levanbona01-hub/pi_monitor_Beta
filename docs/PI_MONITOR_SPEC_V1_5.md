@@ -830,3 +830,33 @@ Các phân hệ Node Monitor đầy đủ, kho dữ liệu toàn bộ ledger Mai
 toán Pi, quảng cáo, referral, Staff Center và phân tích nâng cao được triển khai ở giai đoạn sau. Tuy nhiên, định
 danh, phân quyền, event contract, audit, migration, checkpoint, idempotency, backup/recovery và lớp kết nối dữ
 liệu phải được thiết kế nền tảng từ đầu để tránh phải viết lại.
+
+
+## Wallet Sync — quy tắc làm mới, đồng bộ và cooldown theo gói (Owner xác nhận 2026-12-22)
+
+### Phân biệt Refresh và Sync
+- **Refresh / Làm mới** chỉ đọc dữ liệu Wallet và lịch sử đã được lưu trong D1 Database để hiển thị lại. Refresh không gọi Pi API, không tạo sync job, không thay đổi checkpoint và không tiêu thụ cooldown.
+- Không tự động Refresh mỗi 15 giây khi thành viên đang đăng nhập; không dùng polling trình duyệt để kích hoạt đồng bộ.
+- **Sync / Đồng bộ** là yêu cầu phía máy chủ tạo tác vụ cập nhật dữ liệu Wallet. Đây là thao tác cấp tài khoản, không phải thao tác trên từng địa chỉ ví; giao diện không có nút Sync riêng cho từng ví.
+
+### Chế độ đồng bộ toàn hệ thống
+- Owner/Admin có thể bật hoặc tắt Global Automatic Wallet Sync.
+- Khi bật: máy chủ tự đồng bộ toàn bộ Wallet đang được bật theo một chu kỳ cố định chung do Owner/Admin cấu hình. Member dùng Refresh để đọc dữ liệu đã lưu; gói Free không có Sync thủ công. Gói trả phí có thêm Sync thủ công cấp tài khoản.
+- Khi tắt: không chạy đồng bộ tự động toàn cục; tất cả gói được phép yêu cầu Sync thủ công, tuân theo cooldown của gói tương ứng.
+- Nút Sync của tài khoản tạo một yêu cầu cho toàn bộ địa chỉ ví thuộc tài khoản đó. Server phải kiểm tra quyền lợi gói, trạng thái Wallet, cooldown, rate limit, hàng đợi, concurrency và chống tạo job trùng.
+
+### Cooldown theo tài khoản và cấu hình riêng từng gói
+- Owner/Admin thiết lập giá trị cooldown N (phút) riêng cho từng gói thành viên trong trang quản trị; không dùng một N chung cho tất cả gói.
+- Cooldown được áp dụng **theo tài khoản**: một tài khoản chỉ được gửi yêu cầu Sync tiếp theo khi đã hết N phút của gói mà tài khoản đang sử dụng. Không áp dụng riêng từng ví.
+- Khi một tài khoản nhấn Sync, server xác định gói/quyền lợi hiện hành ở phía server, lấy N tương ứng từ cấu hình quản trị và kiểm tra/cập nhật thời điểm yêu cầu gần nhất theo cách atomic để chặn yêu cầu đồng thời hoặc lặp.
+- Thay đổi gói hoặc cấu hình N không được làm mất dấu thời điểm Sync gần nhất; mọi quyết định cho phép/từ chối phải dựa trên gói và cấu hình hiện hành tại thời điểm yêu cầu.
+- UI hiển thị thời gian còn lại, trạng thái hàng đợi/đang chạy, lần đồng bộ gần nhất và kết quả gần nhất; không hiển thị dữ liệu giả hoặc coi yêu cầu được xếp hàng là đã đồng bộ thành công.
+
+### Điều kiện nghiệm thu
+- Refresh chỉ đọc D1; test xác nhận không gọi Pi API, không tạo job và không thay đổi cooldown.
+- Không có polling 15 giây hoặc tự Sync từ trình duyệt.
+- Sync thủ công là một nút cấp tài khoản và bao gồm tất cả Wallet đang bật/được phép thuộc tài khoản.
+- Cooldown của hai gói có thể cấu hình N khác nhau; hai tài khoản thuộc hai gói được áp dụng đúng N riêng.
+- Cùng một tài khoản không thể vượt cooldown bằng cách gửi đồng thời nhiều request hoặc chia request theo từng Wallet.
+- Chế độ ON/OFF và quyền Sync Free/paid được kiểm tra ở server, không chỉ ẩn/hiện nút trên UI.
+- Global automatic sync chỉ xử lý Wallet được bật; hàng đợi/concurrency/idempotency bảo vệ khỏi tác vụ trùng và quá tải.
