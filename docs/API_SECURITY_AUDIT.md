@@ -1,0 +1,56 @@
+# API Security Audit — Nexus Monitor Beta
+
+**Date:** 2026-12-22 UTC  
+**Scope:** Pi Auth, Admin Center, Wallet/Wallet Sync, Member/Staff access, notifications, Web Push, reports, Support Tickets/SLA, legacy ADMIN_KEY routes.  
+**Status:** Static route-by-route review and automated CI checks completed. Cloudflare runtime validation and independent penetration review remain pending.
+
+## Security controls verified in source
+
+| Surface | Reviewed control |
+|---|---|
+| Pi authentication | Pi Platform verifies the access token; browser-supplied UID/role is not trusted. Sessions use random bearer tokens, store SHA-256 token hashes, expire after 30 days, and can be revoked. Inactive/suspended accounts cannot read sessions. |
+| Pi login abuse | Migration 0016 adds hashed trusted-edge-IP rate-limit state. /api/auth/pi allows at most 10 attempts per CF-Connecting-IP in a rolling 10-minute window; caller-supplied X-Forwarded-For is not trusted. Expired rows are cleaned by the scheduled Worker. |
+| Maintenance mode | All /api/center/* routes are gated while maintenance is enabled; Owner/Admin remain allowed, Member/Staff are blocked. Pi login also blocks non-Owner/Admin before issuing a session. |
+| Member data | Notification, push subscription and ticket data are queried by authenticated UID. Ticket reads are limited to requester, permitted Staff scope, Admin permission or Owner. |
+| Wallet data | Member access is tied to pi_member_wallet_access; Staff access requires direct assignment or active team scope plus the appropriate permission grant; Admin requires explicit grants; Owner is global. |
+| Wallet Sync | Member Sync is account-level only, plan entitlement and cooldown are checked server-side, active jobs and D1 lease prevent duplicate work. Per-Wallet Member Sync is rejected. |
+| Admin operations | Admin Center routes check explicit permissions; Owner-only actions (permission grants, Owner transfer authority) use separate checks. Wallet access reassignment requires both member and wallet permissions. |
+| Reports | Exportable Wallets are filtered by both reports.view and reports.export at each Wallet scope; requested Wallet IDs are checked against the authorized set. |
+| Support Tickets/SLA | Member ownership and Staff assignment/team scopes are enforced; internal notes are excluded from Member views. SLA policy CRUD is Owner/Admin-only (tickets.manage). |
+| Legacy APIs | Legacy /api/admin/* and /api/wallets* routes remain protected by ADMIN_KEY; one-time Owner bootstrap requires ADMIN_KEY and refuses to run once an Owner exists. |
+| Webhook | Telegram webhook uses its dedicated verification path; it is not treated as a public unauthenticated admin route. |
+
+## Hardening merged
+
+PR #83 merge commit: c581112fa69568e01a362e2f8af43e37b9b92c4a.
+
+- 10-attempt / 10-minute Pi login throttle using only Cloudflare's trusted edge IP header; raw IP is not stored.
+- Migration 0016 creates the rate-limit table and index.
+- Scheduled cleanup removes rate-limit records older than one day.
+- Unexpected server-side errors return a generic 500 message; bounded diagnostics are written to server logs. Explicit client errors retain their 4xx status.
+- Malformed JSON is a 400 client error.
+- Public /api/health no longer returns internal database table names.
+- JSON responses include Cache-Control: no-store, X-Content-Type-Options: nosniff, and Referrer-Policy: no-referrer.
+- D1 preflight QUERY 14 checks migration 0016 table/index presence.
+
+## Automated evidence
+
+- PR #79 maintenance regression: Beta Wallet and RBAC exact-head CI PASS.
+- PR #80 Wallet Sync: Beta Wallet and RBAC exact-head CI PASS; migration smoke through 0014.
+- PR #81 Admin Runtime Settings: Beta Wallet and RBAC exact-head CI PASS.
+- PR #82 Support Ticket SLA: Beta Wallet and RBAC exact-head CI PASS; migration smoke through 0015.
+- PR #83 API hardening exact-head commit 2f7712ccf4d6abdd76c03025af40afd1cc9b4fb0: Beta Wallet run 50995371586 PASS; RBAC Team run 50995371886 PASS; migration smoke through 0016 and all automated tests PASS.
+- Tests include cross-account ticket isolation, role/scope enforcement, login throttling, ignored X-Forwarded-For, expired throttle window reset, generic 500 responses, public health schema concealment and no-store headers.
+
+## Residual items before Beta acceptance
+
+1. Cloudflare Dashboard must confirm the scheduled Cron Trigger is enabled and invokes the Worker at the intended cadence. The repository has no Wrangler deployment configuration or deployment workflow; no dashboard state can be inferred from GitHub.
+2. Cloudflare edge/WAF rate limiting should be reviewed as an additional layer. The application-level login limiter is not a substitute for edge protection against distributed IPs.
+3. Apply migrations 0000–0016 to a backed-up test D1 only after Owner authorizes the test operation; verify migration 0016 and query 14.
+4. Deploy Worker to the Cloudflare Beta environment and smoke-test auth, RBAC, maintenance, Wallet Sync, notification delivery, Support Ticket SLA, scheduled cleanup and recovery.
+5. Independent Codex/security review and penetration testing have not been evidenced. GPT static review is not represented as an independent approval.
+6. Production remains untouched. No Worker deployment, live D1 migration, secret change or Cloudflare dashboard mutation was performed in this work.
+
+## Audit conclusion
+
+No confirmed cross-account exposure or permission bypass was identified in the reviewed code paths. The repository now has additional automated controls for login abuse, error disclosure and response caching. This is a source-level audit plus CI evidence, not a production security certification; Cloudflare configuration and live Beta tests remain mandatory.
