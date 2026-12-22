@@ -59,17 +59,22 @@ Before applying migrations to an existing database:
    - `migrations/0012_support_ticket_message_idempotency.sql`
    - `migrations/0013_support_ticket_sla.sql` (one-time additive SLA columns and policy tables)
    - `migrations/0014_wallet_sync_account_control.sql` (adds account plan code, per-plan cooldowns, account sync queue and worker lease)
+   - `migrations/0015_support_ticket_sla_pause_resume.sql` (adds the additive SLA pause timestamp; does not rewrite existing tickets)
+   - `migrations/0016_pi_auth_login_rate_limit.sql` (adds hashed trusted-edge-IP Pi login rate-limit state and cleanup index)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
 9. After migrations 0007–0008, run Query 8 and confirm the Telegram delivery, preferences and report objects are present.
 10. After migration 0010, run Query 9 and confirm all Web Push settings, subscription and outbox objects are present. Push remains disabled by default.
-11. Verify `/api/health` reports the expected tables.
+11. After migrations 0013–0015, run Query 12 and confirm SLA policy, due-date and pause fields are present. Do not invent or seed SLA targets; Owner/Admin configures them in Center.
+12. After migration 0016, run Query 14 and confirm the rate-limit table, all four columns and its index are PRESENT.
+13. Verify `/api/health` returns `database_status: connected`; it intentionally no longer exposes internal table names.
+14. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows after the complete migration sequence.
 12. Keep the backup until the first Beta acceptance test succeeds.
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0014; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0016; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
@@ -113,13 +118,13 @@ Do not share the Owner session or `ADMIN_KEY`.
 
 ## 8. Cron / history enrichment
 
-The Worker implements a `scheduled()` handler for bounded history-enrichment work. Configure a Cloudflare Cron Trigger for the Worker after reviewing the expected D1/Horizon request volume. Each invocation processes a bounded batch; the trigger frequency should be chosen based on the size of the monitored wallet set and Cloudflare plan limits.
+The Worker implements a `scheduled()` handler for bounded history enrichment, global Wallet Sync scheduling, Support Ticket SLA overdue evaluation, and cleanup of expired Pi login rate-limit records. Configure a Cloudflare Cron Trigger after reviewing D1/Horizon request volume. A one-minute trigger (`* * * * *`) is recommended so the server-side scheduler can honor the configured five-minute default Wallet Sync interval without adding avoidable delay; each invocation still processes bounded work. Confirm the trigger is attached to the correct Beta Worker in Cloudflare Dashboard before testing.
 
 The Worker also creates/updates the additive `wallet_history_enrich_state` helper table and adds enrichment tracking columns to `wallet_history` when the scheduled enrichment path runs. Back up and inspect the existing schema before enabling Cron for the first time.
 
 ## 9. Smoke test before inviting users
 
-- [ ] `GET /api/health` succeeds and reports expected tables.
+- [ ] `GET /api/health` succeeds and returns `database_status: connected` without exposing schema details.
 - [ ] Owner can sign in through Pi Browser.
 - [ ] A new Pi account is pending and cannot enter protected routes before activation.
 - [ ] Owner can add a valid public wallet address.
@@ -132,10 +137,15 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - [ ] Admin without `wallets.manage` cannot create or edit wallets.
 - [ ] Wallet disable/enable does not delete history.
 - [ ] Logout revokes the current application session.
+- [ ] Maintenance ON blocks Member/Staff while Owner/Admin can still sign in and turn maintenance OFF.
+- [ ] Wallet Sync auto mode ON/OFF follows the Owner/Admin setting; Member Refresh reads stored data only; manual Sync enforces plan cooldown.
+- [ ] Owner/Admin can create a category/priority SLA policy; deadlines appear on new tickets; waiting_member pauses and a Member reply resumes the clock.
+- [ ] Pi login returns HTTP 429 after more than 10 attempts from the same trusted edge IP inside 10 minutes.
+- [ ] Unexpected server errors return a generic message; API responses are no-store.
 
 ## 10. Known release blockers / limitations
 
-- The baseline migration has a SQLite smoke test and a read-only Cloudflare D1 preflight script at `docs/D1_PREFLIGHT.sql`, but it has not yet been applied to a real Cloudflare D1 database. Run the preflight against the user's actual database before applying migrations.
+- The baseline migration has a SQLite smoke test and a read-only Cloudflare D1 preflight script at `docs/D1_PREFLIGHT.sql`, but migrations 0000–0016 have not yet been applied to a real Cloudflare D1 database. Run the preflight against the intended Beta test database before applying migrations.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
