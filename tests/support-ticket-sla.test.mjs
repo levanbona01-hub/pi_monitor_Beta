@@ -34,14 +34,14 @@ async function fixture(){
     const sql=(await readFile(new URL('../'+path,import.meta.url),'utf8')).replace(/^[ \t]*--.*$/gm,'').trim();
     for(const statement of splitSqlStatements(sql))await db.prepare(statement).run();
   }
-  await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active'),('member-1','member','member','active')").run();
+  await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active'),('member-1','member','member','active'),('member-2','member-two','member','active')").run();
   async function token(uid){
     const value='sla-token-'+uid,hash=createHash('sha256').update(value).digest('hex');
     await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,uid).run();
     return value;
   }
-  const owner=await token('owner-1'),member=await token('member-1');
-  const api=(path,who='owner',options={})=>mf.dispatchFetch('https://pi-monitor-sla.local'+path,{...options,headers:{Authorization:'Bearer '+(who==='owner'?owner:member),...(options.headers||{})}});
+  const owner=await token('owner-1'),member=await token('member-1'),member2=await token('member-2');
+  const api=(path,who='owner',options={})=>mf.dispatchFetch('https://pi-monitor-sla.local'+path,{...options,headers:{Authorization:'Bearer '+(who==='owner'?owner:who==='member2'?member2:member),...(options.headers||{})}});
   return {mf,db,api};
 }
 
@@ -106,8 +106,13 @@ test('Owner manages SLA policies, tickets receive deadlines, waiting-member paus
 test('Public ticket detail exposes SLA state only within the existing ticket authorization scope',async()=>{
   const {mf,api}=await fixture();
   try{
-    const response=await api('/api/center/tickets/999','member');
-    assert.equal(response.status,404);
+    const created=await api('/api/center/tickets','member',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'scope-check-001'},body:JSON.stringify({title:'Private account ticket',category:'other',body:'Only the requester can view this ticket.'})});
+    assert.equal(created.status,201);
+    const ticket=(await created.json()).ticket;
+    const foreign=await api('/api/center/tickets/'+ticket.id,'member2');
+    assert.equal(foreign.status,403);
+    const missing=await api('/api/center/tickets/999','member');
+    assert.equal(missing.status,404);
     const policies=await api('/api/center/admin/ticket-sla-policies','member');
     assert.equal(policies.status,403);
   }finally{await mf.dispose()}
