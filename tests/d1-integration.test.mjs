@@ -540,6 +540,25 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 403);
     response = await api('/api/center/admin/settings', { token: adminToken });
     assert.equal(response.status, 403);
+    // ADMIN_KEY authenticates as a full Admin actor across the Pi Admin Center APIs.
+    response = await api('/api/center/admin/plans', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/plans', { method: 'POST', adminKey: true, body: {
+      plan_code: 'KEYADMIN', plan_name: 'ADMIN_KEY plan', price_amount: '2', wallet_limit: 5, history_limit: 900,
+      features: { wallet_history: 'full' }, is_active: false, is_public: false
+    }});
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyAdminPlanId = (await response.json()).plan_id;
+    response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: true, is_public: true } });
+    assert.equal(response.status, 200, await response.clone().text());
+    const keyAdminPlan = await db.prepare('SELECT is_active,is_public FROM plans WHERE id=?').bind(keyAdminPlanId).first();
+    assert.equal(Number(keyAdminPlan.is_active), 1);
+    assert.equal(Number(keyAdminPlan.is_public), 1);
+    // Owner-only ownership transfer remains protected from ADMIN_KEY.
+    response = await api('/api/center/admin/owner-transfer', { method: 'GET', adminKey: true });
+    assert.equal(response.status, 403);
 
     response = await api('/api/center/admin/plans', { method: 'POST', body: {
       plan_code: 'BASIC', plan_name: 'BASIC', description: 'Wallet Beta package',
