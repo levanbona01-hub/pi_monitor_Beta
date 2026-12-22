@@ -465,7 +465,7 @@ $('content').addEventListener('submit',async e=>{
 function billingPanel(){
  const expiry=billingInfo?.expires_at?new Date(billingInfo.expires_at).toLocaleString('vi-VN'):'Chưa đăng ký';
  const active=billingInfo?.plan_code==='BASIC';
- return '<div class="card section"><div class="sectionhead"><div><h3>GÓI DỊCH VỤ</h3><div class="hint">Gói hiện tại: <strong>'+esc(billingInfo?.plan_name||'FREE')+'</strong> · BASIC 2 Pi Testnet / 30 ngày</div></div><span class="pill '+(active?'ok':'warn')+'">'+(active?'BASIC đang hoạt động':'FREE')+'</span></div><div class="hint">Ngày hết hạn: '+esc(expiry)+'</div><div class="hint">FREE và BASIC hiện dùng chung thông số: tối đa 10 ví, lưu 50 giao dịch mới nhất mỗi ví.</div><div style="margin-top:12px"><button class="primary" data-billing-buy>'+(active?'Gia hạn BASIC · 2 Pi Testnet':'Nâng cấp BASIC · 2 Pi Testnet')+'</button></div></div>';
+ return '<div class="card section"><div class="sectionhead"><div><h3>GÓI DỊCH VỤ</h3><div class="hint">Gói hiện tại: <strong>'+esc(billingInfo?.plan_name||'FREE')+'</strong> · BASIC 2 Pi Testnet / tháng</div></div><span class="pill '+(active?'ok':'warn')+'">'+(active?'BASIC đang hoạt động':'FREE')+'</span></div><div class="hint">Ngày hết hạn: '+esc(expiry)+'</div><div class="hint">FREE và BASIC hiện dùng chung thông số: tối đa 10 ví, lưu 50 giao dịch mới nhất mỗi ví.</div><div style="margin-top:12px"><button class="primary" data-billing-buy>'+(active?'Gia hạn BASIC · 2 Pi Testnet':'Nâng cấp BASIC · 2 Pi Testnet')+'</button></div></div>';
 }
 async function onIncompletePaymentFound(payment){
  try{
@@ -478,7 +478,7 @@ async function buyBasicMonthly(){
  if(!await piInitPromise)return toast('Pi SDK chưa sẵn sàng. Hãy tải lại trang.');
  const button=document.querySelector('[data-billing-buy]');if(button)button.disabled=true;
  try{
-  window.Pi.createPayment({amount:2,memo:'Nexus Monitor BASIC - 30 days subscription',metadata:{product:'NEXUS_BASIC_MONTHLY',plan_code:'BASIC',billing_period:'monthly'}},{
+  window.Pi.createPayment({amount:2,memo:'Nexus Monitor BASIC - monthly subscription',metadata:{product:'NEXUS_BASIC_MONTHLY',plan_code:'BASIC',billing_period:'monthly'}},{
    onReadyForServerApproval:async paymentId=>{
     try{await req('/api/billing/approve',{method:'POST',body:JSON.stringify({paymentId})});}
     catch(e){toast('Không thể phê duyệt thanh toán: '+e.message);throw e;}
