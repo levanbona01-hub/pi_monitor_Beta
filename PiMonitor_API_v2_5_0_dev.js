@@ -650,7 +650,7 @@ export default {
         if (!wallet) return error('Không tìm thấy ví.',404);
         if (!wallet.enabled) return error('Ví đang tắt theo dõi.',400);
         let allowed=false;
-        if (actor.role==='owner') allowed=true;
+        if (actor.role==='owner'||actor.is_legacy_admin_key) allowed=true;
         else if (actor.role==='member') {
           const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
           allowed=!!link;
@@ -685,7 +685,7 @@ export default {
         const wallet=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
         let allowed=false;
-        if (actor.role==='owner') allowed=true;
+        if (actor.role==='owner'||actor.is_legacy_admin_key) allowed=true;
         else if (actor.role==='member') {
           const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
           allowed=!!link;
