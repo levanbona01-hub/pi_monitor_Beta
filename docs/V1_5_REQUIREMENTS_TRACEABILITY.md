@@ -272,6 +272,6 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Sync là thao tác cấp tài khoản: một lần bấm yêu cầu đồng bộ tất cả Wallet thuộc tài khoản, không có nút Sync riêng từng ví.
 - Owner/Admin bật/tắt Global Automatic Wallet Sync và cấu hình chu kỳ chung.
 - Khi global sync ON: Free chỉ Refresh; paid có thêm Sync thủ công. Khi OFF: mọi gói có Sync thủ công; không chạy lịch tự động.
-- Cooldown N phút được cấu hình riêng theo từng gói trong Admin. N áp dụng theo tài khoản, lấy theo gói hiện hành ở server; không áp dụng từng ví.
+- Cooldown N giây được cấu hình riêng theo từng gói trong Admin, áp dụng theo tài khoản. Mặc định: FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây; Owner/Admin có thể tùy chỉnh từng gói. Server lấy gói hiện hành và enforce cooldown atomic; không áp dụng từng ví.
 - Server-side enforcement bắt buộc: entitlement, cooldown atomic, rate limit, queue/concurrency, idempotency và trạng thái đồng bộ. UI không phải lớp bảo vệ duy nhất.
 - Trạng thái: **REQUIREMENTS CONFIRMED — IMPLEMENTATION / MIGRATION / TESTS PENDING**. Không coi yêu cầu đã triển khai chỉ vì đã ghi đặc tả.
