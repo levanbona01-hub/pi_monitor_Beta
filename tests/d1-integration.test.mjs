@@ -75,11 +75,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
         .bind(hash, uid, expires).run();
       return token;
     }
-    async function api(path, { method = 'GET', token = ownerToken, body, adminKey = false } = {}) {
+    async function api(path, { method = 'GET', token = ownerToken, body, adminKey = false, extraHeaders = {} } = {}) {
       const headers = {};
       if (token) headers.Authorization = 'Bearer ' + token;
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (adminKey) headers.Authorization = 'Bearer integration-admin-key';
+      Object.assign(headers,extraHeaders);
       return mf.dispatchFetch('https://pi-monitor-test.local' + path, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body)
       });
@@ -96,6 +97,24 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const unlinkedToken = await addSession('member-2', 'unlinked-integration-token');
     const staffToken = await addSession('staff-1', 'staff-integration-token');
     const adminToken = await addSession('admin-1', 'admin-integration-token');
+
+    // Invalid credentials are throttled independently from valid Pi sessions and the Pi-login bucket.
+    const invalidAdminIp='198.51.100.77';
+    for(let attempt=0;attempt<11;attempt++){
+      const invalid=await api('/api/center/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':invalidAdminIp,'X-Forwarded-For':'203.0.113.'+attempt}});
+      assert.equal(invalid.status,401);
+    }
+    const invalidAdminHash=createHash('sha256').update('admin-auth:'+invalidAdminIp).digest('hex');
+    const invalidAdminRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(invalidAdminHash).first();
+    assert.equal(Number(invalidAdminRate.attempt_count),11);
+    // A valid shared key remains usable from the same IP after invalid attempts.
+    assert.equal((await api('/api/center/admin/plans',{adminKey:true,extraHeaders:{'CF-Connecting-IP':invalidAdminIp}})).status,200);
+    // Legacy ADMIN_KEY endpoints share the same invalid-credential protection.
+    const legacyInvalid=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
+    assert.equal(legacyInvalid.status,401);
+    const legacyHash=createHash('sha256').update('admin-auth:198.51.100.78').digest('hex');
+    const legacyRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(legacyHash).first();
+    assert.equal(Number(legacyRate.attempt_count),1);
 
     const walletAddress = 'G' + 'A'.repeat(55);
     await db.prepare("INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled) VALUES(?,?,'all',400,1)")
