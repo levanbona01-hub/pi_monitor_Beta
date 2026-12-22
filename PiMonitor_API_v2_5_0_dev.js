@@ -508,6 +508,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.is_legacy_admin_key)return error('Gửi thử Telegram cần tài khoản Pi cá nhân đã liên kết Telegram.',403);
         if (!await centerAdminAllowed(actor,'notifications.manage')) return error('Bạn không có quyền gửi thử mẫu thông báo.',403);
         const result=await sendTelegramTemplateTest(env,actor.uid,Number(notificationTemplateTest[1]));
         if (result.error) return error(result.error,result.status||400);
