@@ -21,6 +21,7 @@ MIGRATIONS = [
     "migrations/0015_support_ticket_sla_pause_resume.sql",
     "migrations/0016_pi_auth_login_rate_limit.sql",
     "migrations/0017_enforce_member_plan_wallet_limits.sql",
+    "migrations/0018_wallet_history_enrichment_index.sql",
 ]
 
 def apply_one(db, relative):
@@ -100,7 +101,7 @@ def main():
     assert post_counts["wallets"] == pre_counts["wallets"]
     assert post_counts["wallet_history"] == pre_counts["wallet_history"]
     assert set(row[0] for row in db.execute(queries[5])) >= {
-        "idx_wallets_enabled", "idx_wallet_history_wallet_time", "idx_pi_auth_single_owner",
+        "idx_wallets_enabled", "idx_wallet_history_wallet_time", "idx_wallet_history_enrich_candidates", "idx_pi_auth_single_owner",
         "idx_pi_auth_sessions_expiry", "idx_pi_member_notifications_dedupe",
         "idx_pi_owner_transfer_one_pending_per_owner", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key", "idx_wallet_sync_job_items_one_active_wallet"
     }
@@ -155,7 +156,7 @@ def main():
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0017, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0018, indexes, foreign keys, and wallet/history preservation.")
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
