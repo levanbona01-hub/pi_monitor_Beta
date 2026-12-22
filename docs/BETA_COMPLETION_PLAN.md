@@ -333,3 +333,15 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Các blocker trước Owner Beta acceptance: (1) backup + preflight D1 Beta; (2) xác minh Cron Trigger và Cloudflare WAF/edge rate limiting; (3) deploy Worker/UI lên môi trường Beta và chạy Pi Browser smoke/recovery; (4) independent Codex/security review trên đúng commit cuối; (5) rà soát runtime/feature behavior và ghi nhận kết quả nghiệm thu.
 - Không deploy Worker, không áp dụng migration D1 thật, không sửa secrets/Cloudflare Dashboard, không tác động Production trong lần cập nhật này. Mọi thao tác Cloudflare và D1 thật vẫn chờ Owner phê duyệt.
 - Pi Node và mục 37–38 của v1.5 tiếp tục DEFERRED; thanh toán Pi/auto subscription activation cũng chưa nằm trong phần entitlement đã hoàn tất.
+
+
+## Cập nhật Admin Center và feature flags — PR #88 — 2026-12-22 UTC
+
+- PR #88: [Complete ADMIN_KEY Admin Center access and feature flags](https://github.com/levanbona01-hub/pi_monitor_Beta/pull/88).
+- Trạng thái tại thời điểm ghi: OPEN, chưa merge; base `main` SHA `4798b6a152deca783261f6f3344ba7e8a9527db9`; candidate HEAD `b20179f9d1bb5e1547e01d4ceb3d78b1b56e2b3f`.
+- Exact-head Beta Wallet run `51012325773`: SUCCESS; RBAC Team run `51012325975`: SUCCESS. GitHub Pages UI Preview run `51012325725` đang pending tại thời điểm cập nhật.
+- ADMIN_KEY được nhận diện thành Admin actor riêng (`uid=null)); có Admin-scoped quyền với plans/settings, members/plan assignment, Member Wallet access, Wallet list/detail/sync-status/sync/enrichment, staff directory/assignments/teams, ticket/SLA, notification templates/announcements/delivery history, audit và Wallet reports.
+- Owner-only permission grants và Owner transfer vẫn yêu cầu Pi Owner thật; Owner-transfer navigation được ẩn khỏi Admin. ADMIN_KEY là danh tính chia sẻ, audit ghi role Admin nhưng không thể quy hành động về một Pi UID cá nhân. Phiên ADMIN_KEY không hiển thị các thao tác đăng ký Telegram/Web Push cá nhân.
+- Đã bổ sung feature flags server-side trong `app_settings`: `support_tickets`, `wallet_reports`, `staff_team_management`, `scheduled_wallet_sync`, `telegram_delivery`, `web_push_delivery`. Giá trị mặc định và hành vi gate được mô tả trong `docs/BETA_INSTALLATION.md`; thay đổi được ghi audit. Không cần migration mới.
+- D1 integration mở rộng để kiểm thử quyền ADMIN_KEY trên các nhóm API, Owner-only boundary, Wallet, plan assignment, team/assignment, SLA, notification, reports, feature flags và audit deduplication. UI inline JavaScript được parse trong test.
+- PR chưa được merge. Không deploy Worker, không chạy migration trên Cloudflare D1, không thay secrets/config Cloudflare, không tác động Production. Chờ Pages Preview hoàn tất và Owner tự quyết định merge.
