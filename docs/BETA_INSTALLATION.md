@@ -193,11 +193,11 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 
 ## Notification delivery, Web Push and reports — migrations 0007–0010
 
-These features are merged into `main` and are included in the required migration sequence 0000–0018. Migration 0007 adds the separate Telegram outbox; migration 0008 adds member delivery settings/preferences and report snapshots; migration 0009 seeds safe templates; migration 0010 adds Web Push subscriptions/outbox (Push defaults OFF). Run Query 8 and Query 9 after applying the full sequence. This describes repository schema only; the user's live Cloudflare D1 has not been upgraded.
+The notification features described here are already in `main` and are covered by migrations 0000–0017. This branch adds migration 0018 for the Free-tier history-enrichment index. Migration 0007 adds the separate Telegram outbox; migration 0008 adds member delivery settings/preferences and report snapshots; migration 0009 seeds safe templates; migration 0010 adds Web Push subscriptions/outbox (Push defaults OFF). Run Query 8 and Query 9 after applying the full sequence. This describes repository schema only; the user's live Cloudflare D1 has not been upgraded.
 
 ## Support Ticket and SLA schema — migrations 0011–0015
 
-These features are merged into `main` and are included in the required migration sequence 0000–0018. Migrations 0011–0013 add tickets, message idempotency and SLA policy/deadline data; migration 0015 adds SLA pause/resume. Migration 0014 adds account-level Wallet Sync controls. Run Query 10 and Query 12 for ticket/SLA schema, Query 6 for foreign-key integrity, and Queries 15–16 for Member plan-limit triggers. Preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
+The Support Ticket and account-level Wallet Sync features described here are already in `main` and are covered by migrations 0000–0017. Migration 0018 on this branch adds only the Free-tier history-enrichment index. Migrations 0011–0013 add tickets, message idempotency and SLA policy/deadline data; migration 0015 adds SLA pause/resume. Migration 0014 adds account-level Wallet Sync controls. Run Query 10 and Query 12 for ticket/SLA schema, Query 6 for foreign-key integrity, and Queries 15–16 for Member plan-limit triggers. Preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
 
 
 ### Shared ADMIN_KEY Admin session
