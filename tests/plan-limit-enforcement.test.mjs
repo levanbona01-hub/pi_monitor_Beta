@@ -70,6 +70,7 @@ test('Member Wallet assignments cannot exceed plan wallet_limit',async()=>{
     const wallet=await db.prepare("SELECT id FROM wallets WHERE address=?").bind('G'+'Z'.repeat(55)).first();
     const rejected=await api('/api/center/admin/members/member-1/wallets','owner',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet_ids:[...ids,Number(wallet.id)]})});
     assert.equal(rejected.status,409);
+    await assert.rejects(db.prepare('INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES(?,?)').bind('member-1',Number(wallet.id)).run(),/MEMBER_WALLET_LIMIT_EXCEEDED/);
     const links=await db.prepare('SELECT COUNT(*) AS n FROM pi_member_wallet_access WHERE uid=?').bind('member-1').first();
     assert.equal(Number(links.n),2);
   }finally{await mf.dispose()}
@@ -86,6 +87,8 @@ test('Plan downgrade and plan-limit reduction are blocked until excess Wallet ac
     const plan=await db.prepare("SELECT id FROM plans WHERE plan_code='BASIC'").first();
     const reduce=await api('/api/center/admin/plans/'+plan.id,'owner',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet_limit:2})});
     assert.equal(reduce.status,409);
+    await assert.rejects(db.prepare('UPDATE plans SET wallet_limit=2 WHERE id=?').bind(plan.id).run(),/PLAN_WALLET_LIMIT_BELOW_EXISTING_ASSIGNMENTS/);
+    await assert.rejects(db.prepare("UPDATE pi_auth_members SET plan_code='FREE' WHERE uid='member-1'").run(),/MEMBER_PLAN_WALLET_LIMIT_EXCEEDED/);
 
     const access=await api('/api/center/admin/members/member-1/wallets','owner',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet_ids:ids.slice(0,2)})});
     assert.equal(access.status,200);
