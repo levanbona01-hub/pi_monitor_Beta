@@ -42,6 +42,16 @@ export async function deactivateSupportTicketSlaPolicy(env,actor,policyId){
   await env.DB.prepare('UPDATE pi_support_ticket_sla_policies SET is_active=0,updated_by_uid=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(actor.uid,policyId).run();
   await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(?,?,'ticket.sla_policy.deactivate','ticket_sla_policy',?,'success',?,?)").bind(actor.uid,actor.role,String(policyId),JSON.stringify(old),JSON.stringify({is_active:0})).run();return {success:true};
 }
+async function syncTicketSlaPause(env,ticketId,fromStatus,toStatus,policyId){
+  if(!policyId||fromStatus===toStatus)return;
+  const policy=await env.DB.prepare('SELECT pause_on_waiting_member FROM pi_support_ticket_sla_policies WHERE id=?').bind(policyId).first();
+  if(Number(policy?.pause_on_waiting_member||0)!==1)return;
+  if(toStatus==='waiting_member'&&fromStatus!=='waiting_member'){
+    await env.DB.prepare('UPDATE pi_support_tickets SET sla_paused_at=COALESCE(sla_paused_at,CURRENT_TIMESTAMP) WHERE id=?').bind(ticketId).run();
+  }else if(fromStatus==='waiting_member'&&toStatus!=='waiting_member'){
+    await env.DB.prepare("UPDATE pi_support_tickets SET first_response_due_at=CASE WHEN first_response_due_at IS NULL THEN NULL ELSE datetime(first_response_due_at,'+'||MAX(0,CAST((julianday(CURRENT_TIMESTAMP)-julianday(sla_paused_at))*86400 AS INTEGER))||' seconds') END,resolution_due_at=CASE WHEN resolution_due_at IS NULL THEN NULL ELSE datetime(resolution_due_at,'+'||MAX(0,CAST((julianday(CURRENT_TIMESTAMP)-julianday(sla_paused_at))*86400 AS INTEGER))||' seconds') END,sla_paused_at=NULL WHERE id=? AND sla_paused_at IS NOT NULL").bind(ticketId).run();
+  }
+}
 async function applyTicketSlaPolicy(env,ticketId,category,priority,paused=false){
   const policy=await env.DB.prepare('SELECT * FROM pi_support_ticket_sla_policies WHERE category=? AND priority=? AND is_active=1').bind(category,priority).first();
   if(!policy){await env.DB.prepare('UPDATE pi_support_tickets SET sla_policy_id=NULL,first_response_due_at=NULL,resolution_due_at=NULL,sla_paused_at=NULL,sla_breached_at=NULL WHERE id=?').bind(ticketId).run();return null;}
@@ -90,6 +100,7 @@ export async function createSupportTicket(env,actor,input,idempotencyKey=''){
   const ticket=await getIdempotentTicket(env,actor.uid,key);
   if(!ticket)return {error:'Bạn đã có tối đa 5 phiếu hỗ trợ đang mở. Hãy cập nhật phiếu hiện có trước.',status:429};
   if(ticket.title!==title||ticket.category!==category||ticket.initial_body!==body)return {error:'Idempotency-Key đã được dùng cho nội dung khác.',status:409};
+  await applyTicketSlaPolicy(env,ticket.id,category,'normal');
   return {success:true,duplicate:Number(batch[0]?.meta?.changes||0)===0,ticket:await getSupportTicket(env,ticket.id)};
 }
 export async function addSupportTicketMessage(env,actor,ticketId,input,{internal=false,idempotencyKey=''}={}){
@@ -137,6 +148,7 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
     if(Number(quota?.total||0)>=20)return {error:'Bạn đã đạt giới hạn 20 phản hồi mỗi giờ.',status:429};
     return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi phản hồi.',status:409};
   }
+  await syncTicketSlaPause(env,ticketId,from,next,ticket.sla_policy_id);
   return {success:true,duplicate:false,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
 }
 export async function updateSupportTicket(env,actor,ticketId,changes){
@@ -170,6 +182,8 @@ export async function updateSupportTicket(env,actor,ticketId,changes){
       .bind(actor.uid,actor.role,String(ticketId),JSON.stringify({status:nextStatus,priority:nextPriority,assigned_staff_uid:nextStaff,assigned_team_id:nextTeam}))
   ]);
   if(Number(batch[0]?.meta?.changes||0)===0)return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi cập nhật.',status:409};
+  await syncTicketSlaPause(env,ticketId,ticket.status,nextStatus,ticket.sla_policy_id);
+  if(nextPriority!==ticket.priority)await applyTicketSlaPolicy(env,ticketId,ticket.category,nextPriority,nextStatus==='waiting_member');
   return {success:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:true,includeEvents:true})};
 }
 export function ticketIsActive(status){return ACTIVE_STATUSES.includes(status)}
