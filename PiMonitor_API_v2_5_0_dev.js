@@ -47,9 +47,11 @@ export default {
       }
       // Public branding/help settings only; never expose arbitrary app_settings or secrets.
       if (url.pathname === '/api/public/config' && method === 'GET') {
-        const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('app_name','support_url')").all();
+        const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('app_name','support_url','feature_flag_support_tickets','feature_flag_wallet_reports','feature_flag_staff_team_management','feature_flag_scheduled_wallet_sync','feature_flag_telegram_delivery','feature_flag_web_push_delivery')").all();
         const values = Object.fromEntries((rows.results || []).map(row => [row.setting_key, String(row.setting_value || '')]));
-        return json({success:true,app_name:values.app_name || 'Nexus Monitor',support_url:/^https:\/\/[^\s]+$/i.test(values.support_url || '') ? values.support_url : ''});
+        const feature_flags={};
+        for(const [key,fallback] of Object.entries(FEATURE_FLAG_DEFAULTS))feature_flags[key]=values['feature_flag_'+key]===undefined?fallback:['true','1','yes'].includes(values['feature_flag_'+key].trim().toLowerCase());
+        return json({success:true,app_name:values.app_name || 'Nexus Monitor',support_url:/^https:\/\/[^\s]+$/i.test(values.support_url || '') ? values.support_url : '',feature_flags});
       }
       // Pi Auth endpoints are feature-gated and independent of legacy ADMIN_KEY routes.
       if (url.pathname === '/api/auth/pi' && method === 'POST') {
@@ -243,6 +245,7 @@ export default {
         }
       }
       if(url.pathname==='/api/center/admin/ticket-sla-policies'){
+        if(!await isFeatureFlagEnabled(env,'support_tickets'))return error('Tính năng Phiếu hỗ trợ đang tắt.',404);
         if(env.PI_AUTH_ENABLED!=='true')return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);if(!actor)return error('Phiên đăng nhập không hợp lệ.',401);
         if(!['owner','admin'].includes(actor.role))return error('Chỉ Owner/Admin được quản lý chính sách SLA.',403);
@@ -253,6 +256,7 @@ export default {
       }
       const slaPolicyRoute=url.pathname.match(/^\/api\/center\/admin\/ticket-sla-policies\/(\d+)$/);
       if(slaPolicyRoute){
+        if(!await isFeatureFlagEnabled(env,'support_tickets'))return error('Tính năng Phiếu hỗ trợ đang tắt.',404);
         if(env.PI_AUTH_ENABLED!=='true')return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);if(!actor)return error('Phiên đăng nhập không hợp lệ.',401);
         if(!['owner','admin'].includes(actor.role))return error('Chỉ Owner/Admin được quản lý chính sách SLA.',403);
@@ -263,6 +267,7 @@ export default {
         return error('Phương thức không được hỗ trợ cho chính sách SLA.',405);
       }
       if (url.pathname === '/api/center/tickets/options' && method==='GET') {
+        if(!await isFeatureFlagEnabled(env,'support_tickets'))return error('Tính năng Phiếu hỗ trợ đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -281,6 +286,7 @@ export default {
         return json({success:true,staff:staffRows.results||[],teams:teamRows.results||[]});
       }
       if (url.pathname === '/api/center/tickets' && method==='GET') {
+        if(!await isFeatureFlagEnabled(env,'support_tickets'))return error('Tính năng Phiếu hỗ trợ đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -345,6 +351,7 @@ export default {
           next_cursor:hasMore?String(tickets[tickets.length-1].id):null});
       }
       if (url.pathname === '/api/center/tickets' && method==='POST') {
+        if(!await isFeatureFlagEnabled(env,'support_tickets'))return error('Tính năng Phiếu hỗ trợ đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -357,6 +364,7 @@ export default {
       }
       const ticketRoute=url.pathname.match(/^\/api\/center\/tickets\/(\d+)(?:\/(messages))?$/);
       if(ticketRoute){
+        if(!await isFeatureFlagEnabled(env,'support_tickets'))return error('Tính năng Phiếu hỗ trợ đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -398,6 +406,7 @@ export default {
         }
       }
       if (url.pathname === '/api/center/reports/export-options' && method==='GET') {
+        if(!await isFeatureFlagEnabled(env,'wallet_reports'))return error('Tính năng xuất báo cáo Wallet đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -409,6 +418,7 @@ export default {
           ...defaultReportDateRange(timezone),max_days:366,max_rows:10000});
       }
       if ((url.pathname === '/api/center/reports/wallet-history.csv' || url.pathname === '/api/center/reports/wallet-history.xlsx') && method==='GET') {
+        if(!await isFeatureFlagEnabled(env,'wallet_reports'))return error('Tính năng xuất báo cáo Wallet đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -1159,6 +1169,10 @@ export default {
       }
       // Staff team management. Only Owner or an Admin with the matching global permission may manage teams.
       if (url.pathname === '/api/center/admin/staff-teams' && (method === 'GET' || method === 'POST')) {
+        if(!await isFeatureFlagEnabled(env,'staff_team_management')){
+          if(method==='GET'){const actor=await readPiSession(request,env);if(!actor)return error('Phiên đăng nhập không hợp lệ.',401);return json({success:true,teams:[],permissions:{manage:false,enabled:false}});}
+          return error('Tính năng quản lý nhóm nhân viên đang tắt.',404);
+        }
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -1185,6 +1199,7 @@ export default {
       }
       const staffTeamMatch=url.pathname.match(/^\/api\/center\/admin\/staff-teams\/(\d+)$/);
       if (staffTeamMatch && (method==='PATCH' || method==='DELETE')) {
+        if(!await isFeatureFlagEnabled(env,'staff_team_management'))return error('Tính năng quản lý nhóm nhân viên đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -1210,6 +1225,7 @@ export default {
       }
       const staffTeamMembersMatch=url.pathname.match(/^\/api\/center\/admin\/staff-teams\/(\d+)\/members$/);
       if (staffTeamMembersMatch && (method==='GET' || method==='POST' || method==='DELETE')) {
+        if(!await isFeatureFlagEnabled(env,'staff_team_management'))return error('Tính năng quản lý nhóm nhân viên đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -1584,7 +1600,13 @@ export default {
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
             notification_batch_minutes_default:v=>Number.isSafeInteger(v)&&v>=1&&v<=60,
-            support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
+            support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v)),
+            feature_flag_support_tickets:v=>typeof v==='boolean',
+            feature_flag_wallet_reports:v=>typeof v==='boolean',
+            feature_flag_staff_team_management:v=>typeof v==='boolean',
+            feature_flag_scheduled_wallet_sync:v=>typeof v==='boolean',
+            feature_flag_telegram_delivery:v=>typeof v==='boolean',
+            feature_flag_web_push_delivery:v=>typeof v==='boolean'
           };
           for (const [key,value] of entries) { const cooldownMatch=key.match(/^wallet_sync_cooldown_([A-Z0-9_-]{2,24})_seconds$/i); const valid=cooldownMatch?(Number.isSafeInteger(value)&&value>=1&&value<=86400):(!!rules[key]&&rules[key](value)); if(!valid) return error('Giá trị cấu hình không hợp lệ hoặc khóa không được phép: '+key,400); }
           const keys=entries.map(([key])=>key),placeholders=keys.map(()=>'?').join(',');
@@ -2142,13 +2164,13 @@ export default {
       });
       throw error;
     }));
-    ctx.waitUntil(processTelegramOutbox(env).catch(error => {
+    if(await isFeatureFlagEnabled(env,'telegram_delivery'))ctx.waitUntil(processTelegramOutbox(env).catch(error => {
       console.error('[PiMonitor Cron] Telegram delivery batch failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
       throw error;
     }));
-    ctx.waitUntil(processWebPushOutbox(env).catch(error => {
+    if(await isFeatureFlagEnabled(env,'web_push_delivery'))ctx.waitUntil(processWebPushOutbox(env).catch(error => {
       console.error('[PiMonitor Cron] Web Push delivery batch failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
@@ -2432,6 +2454,7 @@ async function syncWallet(env,wallet) {
   }
 }
 async function runScheduledWalletSyncControl(env) {
+  if(!await isFeatureFlagEnabled(env,'scheduled_wallet_sync'))return;
   const lockToken=crypto.randomUUID();
   const lease=await env.DB.prepare(`UPDATE wallet_sync_worker_lock SET lock_token=?,locked_until=datetime('now','+20 minutes')
     WHERE id=1 AND (lock_token IS NULL OR locked_until<=CURRENT_TIMESTAMP) RETURNING lock_token`).bind(lockToken).first();
@@ -2934,6 +2957,12 @@ async function readPiSession(request, env) {
     WHERE s.session_hash=? AND s.revoked_at IS NULL
       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
       AND m.status='active'`).bind(hash).first();
+}
+const FEATURE_FLAG_DEFAULTS={support_tickets:true,wallet_reports:true,staff_team_management:true,scheduled_wallet_sync:true,telegram_delivery:true,web_push_delivery:false};
+async function isFeatureFlagEnabled(env,key){
+  if(!Object.prototype.hasOwnProperty.call(FEATURE_FLAG_DEFAULTS,key))return false;
+  const row=await env.DB.prepare('SELECT setting_value FROM app_settings WHERE setting_key=?').bind('feature_flag_'+key).first();
+  return row?['true','1','yes'].includes(String(row.setting_value||'').trim().toLowerCase()):FEATURE_FLAG_DEFAULTS[key];
 }
 async function isMaintenanceModeEnabled(env) {
   const row = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='maintenance_mode'").first();
