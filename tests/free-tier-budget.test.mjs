@@ -14,16 +14,16 @@ for (const workerPath of workerPaths) {
     assert.ok(end > start, 'storeEffects function boundary must exist');
     const body = source.slice(start, end);
 
-    assert.doesNotMatch(body, /SELECT\\s+1\\s+AS\\s+ok\\s+FROM\\s+wallet_history/i);
-    assert.match(body, /INSERT OR IGNORE INTO wallet_history/i);
-    assert.match(body, /INSERT OR IGNORE INTO wallet_effects/i);
-    assert.match(body, /env\\.DB\\.batch\\(batch\\)/);
+    assert.equal(body.includes('SELECT 1 AS ok FROM wallet_history'), false);
+    assert.ok(body.includes('INSERT OR IGNORE INTO wallet_history'));
+    assert.ok(body.includes('INSERT OR IGNORE INTO wallet_effects'));
+    assert.ok(body.includes('env.DB.batch(batch)'));
   });
 }
 
 test('wallet history and effects enforce unique wallet/effect keys', async () => {
   const schema = await readFile(new URL(schemaPath, import.meta.url), 'utf8');
-  assert.match(schema, /UNIQUE\\s*\\(wallet_id\\s*,\\s*effect_id\\)/i);
+  assert.ok(schema.includes('UNIQUE(wallet_id,effect_id)'));
   const effectsTable = schema.slice(schema.indexOf('CREATE TABLE IF NOT EXISTS wallet_effects'));
-  assert.match(effectsTable, /UNIQUE\\s*\\(wallet_id\\s*,\\s*effect_id\\)/i);
+  assert.ok(effectsTable.includes('UNIQUE(wallet_id,effect_id)'));
 });
