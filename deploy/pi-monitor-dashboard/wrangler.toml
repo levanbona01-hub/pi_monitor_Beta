@@ -1,0 +1,3 @@
+name = "pi-monitor-dashboard"
+main = "dashboard-worker.js"
+compatibility_date = "2026-12-22"
