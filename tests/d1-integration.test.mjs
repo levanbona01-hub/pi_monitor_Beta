@@ -834,7 +834,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
 
 test('Nexus Center inline JavaScript parses without syntax errors', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
-  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
     .map(match => match[1]).filter(source => source.trim());
   assert.ok(scripts.length > 0, 'expected an inline application script');
   for (const source of scripts) assert.doesNotThrow(() => new Function(source));
