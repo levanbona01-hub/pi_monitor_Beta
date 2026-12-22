@@ -484,7 +484,8 @@ async function buyBasicMonthly(){
  const button=document.querySelector('[data-billing-buy]');if(button)button.disabled=true;
  try{
   const price=Number(billingInfo?.packages?.BASIC?.price_pi??billingInfo?.price_pi??2),months=Number(billingInfo?.packages?.BASIC?.duration_months??billingInfo?.billing_period_months??1);
-  if(billingInfo?.packages?.BASIC?.enabled===false)throw new Error('Gói BASIC hiện đang tạm ngừng.');\n  window.Pi.createPayment({amount:price,memo:'Nexus Monitor BASIC - '+months+' month(s)',metadata:{product:'NEXUS_BASIC_MONTHLY',plan_code:'BASIC',billing_period_months:months}},{
+  if(billingInfo?.packages?.BASIC?.enabled===false)throw new Error('Gói BASIC hiện đang tạm ngừng.');
+  window.Pi.createPayment({amount:price,memo:'Nexus Monitor BASIC - '+months+' month(s)',metadata:{product:'NEXUS_BASIC_MONTHLY',plan_code:'BASIC',billing_period_months:months}},{
    onReadyForServerApproval:async paymentId=>{
     try{await req('/api/billing/approve',{method:'POST',body:JSON.stringify({paymentId})});}
     catch(e){toast('Không thể phê duyệt thanh toán: '+e.message);throw e;}
