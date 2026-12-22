@@ -32,6 +32,8 @@ def apply_all(db):
     # Reapply earlier IF NOT EXISTS migrations, then verify the additive tables/columns remain.
     for relative in MIGRATIONS[:-5]:
         apply_one(db, relative)
+    # The latest partial index migration is safe to reapply and must remain idempotent.
+    apply_one(db, MIGRATIONS[-1])
 
 def scalar(db, sql, args=()):
     return db.execute(sql, args).fetchone()[0]
@@ -160,7 +162,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0014, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0018, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
