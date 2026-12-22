@@ -23,9 +23,9 @@ async function fixture(){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8'))
-      .replace(/^[ \\t]*--.*$/gm,'').trim();
-    const statements=sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i)
-      .map(statement=>statement.trim().replace(/;\\s*$/,'')).filter(Boolean);
+      .replace(/^[ \t]*--.*$/gm,'').trim();
+    const statements=sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i)
+      .map(statement=>statement.trim().replace(/;\s*$/,'')).filter(Boolean);
     for(const statement of statements)await db.prepare(statement).run();
   }
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active'),('admin-1','admin','admin','active'),('member-1','member','member','active'),('staff-1','staff','staff','active')").run();
