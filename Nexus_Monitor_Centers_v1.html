@@ -464,8 +464,13 @@ $('content').addEventListener('submit',async e=>{
 
 function billingPanel(){
  const expiry=billingInfo?.expires_at?new Date(billingInfo.expires_at).toLocaleString('vi-VN'):'Chưa đăng ký';
- const active=billingInfo?.plan_code==='BASIC';
- return '<div class="card section"><div class="sectionhead"><div><h3>GÓI DỊCH VỤ</h3><div class="hint">Gói hiện tại: <strong>'+esc(billingInfo?.plan_name||'FREE')+'</strong> · BASIC 2 Pi Testnet / tháng</div></div><span class="pill '+(active?'ok':'warn')+'">'+(active?'BASIC đang hoạt động':'FREE')+'</span></div><div class="hint">Ngày hết hạn: '+esc(expiry)+'</div><div class="hint">FREE và BASIC hiện dùng chung thông số: tối đa 10 ví, lưu 50 giao dịch mới nhất mỗi ví.</div><div style="margin-top:12px"><button class="primary" data-billing-buy>'+(active?'Gia hạn BASIC · 2 Pi Testnet':'Nâng cấp BASIC · 2 Pi Testnet')+'</button></div></div>';
+ const active=billingInfo?.plan_code==='BASIC',pk=billingInfo?.packages||{},free=pk.FREE||{},basic=pk.BASIC||{};
+ const price=Number(basic.price_pi??billingInfo?.price_pi??2),months=Number(basic.duration_months??billingInfo?.billing_period_months??1);
+ const freeName=free.name||'FREE',basicName=basic.name||'BASIC';
+ const freeInfo='Tối đa '+(free.wallet_limit??10)+' ví, lưu '+(free.history_limit??50)+' giao dịch mới nhất mỗi ví.';
+ const basicInfo='Tối đa '+(basic.wallet_limit??10)+' ví, lưu '+(basic.history_limit??50)+' giao dịch mới nhất mỗi ví.';
+ const canBuy=basic.enabled!==false;
+ return '<div class="card section"><div class="sectionhead"><div><h3>GÓI DỊCH VỤ</h3><div class="hint">Gói hiện tại: <strong>'+esc(billingInfo?.plan_name||freeName)+'</strong></div></div><span class="pill '+(active?'ok':'warn')+'">'+(active?esc(basicName)+' đang hoạt động':esc(freeName))+'</span></div><div class="hint">Ngày hết hạn: '+esc(expiry)+'</div><div class="grid two" style="margin-top:12px"><div class="card"><strong>'+esc(freeName)+'</strong><div class="hint">'+esc(freeInfo)+'</div></div><div class="card"><strong>'+esc(basicName)+' · '+price+' Pi Testnet / '+months+' tháng</strong><div class="hint">'+esc(basicInfo)+'</div></div></div><div style="margin-top:12px">'+(canBuy?'<button class="primary" data-billing-buy>'+(active?'Gia hạn ':'Nâng cấp ')+esc(basicName)+' · '+price+' Pi Testnet</button>':'<span class="hint">Gói BASIC hiện đang tạm ngừng đăng ký.</span>')+'</div></div>';
 }
 async function onIncompletePaymentFound(payment){
  try{
@@ -478,7 +483,7 @@ async function buyBasicMonthly(){
  if(!await piInitPromise)return toast('Pi SDK chưa sẵn sàng. Hãy tải lại trang.');
  const button=document.querySelector('[data-billing-buy]');if(button)button.disabled=true;
  try{
-  window.Pi.createPayment({amount:2,memo:'Nexus Monitor BASIC - monthly subscription',metadata:{product:'NEXUS_BASIC_MONTHLY',plan_code:'BASIC',billing_period:'monthly'}},{
+  const price=Number(billingInfo?.packages?.BASIC?.price_pi??billingInfo?.price_pi??2),months=Number(billingInfo?.packages?.BASIC?.duration_months??billingInfo?.billing_period_months??1);\n  if(billingInfo?.packages?.BASIC?.enabled===false)throw new Error('Gói BASIC hiện đang tạm ngừng.');\n  window.Pi.createPayment({amount:price,memo:'Nexus Monitor BASIC - '+months+' month(s)',metadata:{product:'NEXUS_BASIC_MONTHLY',plan_code:'BASIC',billing_period_months:months}},{
    onReadyForServerApproval:async paymentId=>{
     try{await req('/api/billing/approve',{method:'POST',body:JSON.stringify({paymentId})});}
     catch(e){toast('Không thể phê duyệt thanh toán: '+e.message);throw e;}
