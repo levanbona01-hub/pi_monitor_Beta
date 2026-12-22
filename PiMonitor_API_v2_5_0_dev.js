@@ -1850,7 +1850,7 @@ export default {
             JSON.stringify({wallet_ids:walletIds})).run();
         return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds,plan_limits:planLimits,assigned_wallet_count:walletIds.length});
       }
-      const auth = authorize(request, env); if (auth) return auth;
+      const auth = await authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
       if (url.pathname === '/api/admin/settings' && method === 'GET') {
         const r = await env.DB.prepare('SELECT setting_key,setting_value,updated_at FROM app_settings ORDER BY setting_key').all();
@@ -2920,6 +2920,23 @@ async function createPiSession(env, uid) {
     .bind(hash, uid, expiresAt).run();
   return token;
 }
+async function consumeAdminAuthFailure(env,request){
+  const ip=String(request.headers.get('CF-Connecting-IP')||'').trim();
+  // Rate-limit invalid bearer credentials on protected Center/legacy Admin routes.
+  // Use a separate hashed namespace so invalid credentials cannot consume the Pi-login bucket.
+  if(!ip||ip.length>128)return {allowed:true,skipped:true,retryAfterSeconds:0};
+  const ipHash=await sha256Hex('admin-auth:'+ip);
+  const row=await env.DB.prepare(`INSERT INTO pi_auth_login_rate_limits(ip_hash,window_started_at,attempt_count,updated_at)
+    VALUES(?,CURRENT_TIMESTAMP,1,CURRENT_TIMESTAMP)
+    ON CONFLICT(ip_hash) DO UPDATE SET
+      window_started_at=CASE WHEN pi_auth_login_rate_limits.window_started_at<=datetime('now','-10 minutes') THEN CURRENT_TIMESTAMP ELSE pi_auth_login_rate_limits.window_started_at END,
+      attempt_count=CASE WHEN pi_auth_login_rate_limits.window_started_at<=datetime('now','-10 minutes') THEN 1 ELSE pi_auth_login_rate_limits.attempt_count+1 END,
+      updated_at=CURRENT_TIMESTAMP
+    RETURNING attempt_count,window_started_at`).bind(ipHash).first();
+  const attempts=Number(row?.attempt_count||0);
+  const wait=await env.DB.prepare("SELECT MAX(1,600-(unixepoch('now')-unixepoch(?))) AS seconds").bind(row?.window_started_at||new Date().toISOString()).first();
+  return {allowed:attempts<=10,retryAfterSeconds:Math.max(1,Number(wait?.seconds||600))};
+}
 async function consumePiLoginAttempt(env,request){
   const ip=String(request.headers.get('CF-Connecting-IP')||'').trim();
   // Cloudflare always supplies CF-Connecting-IP in production. Skip only in local runtimes
@@ -2963,11 +2980,14 @@ async function readPiSession(request, env) {
   if (!token || token.length > 256) return null;
   if (isValidAdminKeyToken(token,env)) return {uid:null,username:'Quản trị ADMIN_KEY',role:'admin',status:'active',is_legacy_admin_key:true};
   const hash = await sha256Hex(token);
-  return await env.DB.prepare(`SELECT s.uid,s.expires_at,m.username,m.role,m.status
+  const session = await env.DB.prepare(`SELECT s.uid,s.expires_at,m.username,m.role,m.status
     FROM pi_auth_sessions s INNER JOIN pi_auth_members m ON m.uid=s.uid
     WHERE s.session_hash=? AND s.revoked_at IS NULL
       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
       AND m.status='active'`).bind(hash).first();
+  if (session) return session;
+  await consumeAdminAuthFailure(env,request);
+  return null;
 }
 const FEATURE_FLAG_DEFAULTS={support_tickets:true,wallet_reports:true,staff_team_management:true,scheduled_wallet_sync:true,telegram_delivery:true,web_push_delivery:false};
 async function isFeatureFlagEnabled(env,key){
@@ -2980,7 +3000,7 @@ async function isMaintenanceModeEnabled(env) {
   return ['true','1','yes'].includes(String(row?.setting_value||'').trim().toLowerCase());
 }
 function isValidAdminKeyToken(token,env){if(!env.ADMIN_KEY||token.length!==env.ADMIN_KEY.length)return false;let diff=0;for(let i=0;i<token.length;i++)diff|=token.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return diff===0;}
-function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';return isValidAdminKeyToken(v,env)?null:error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);}
+async function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(isValidAdminKeyToken(v,env))return null;if(v)await consumeAdminAuthFailure(env,req);return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);}
 async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');e.status=400;throw e;}}
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
