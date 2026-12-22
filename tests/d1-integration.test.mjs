@@ -944,4 +944,7 @@ test('Admin audit log UI exposes all filters, cursor actions and escaped record 
   assert.ok(html.includes("esc('Request ID: "));
   assert.ok(html.includes("if(user?.role==='owner')items.push(['owner-transfer','Chuyển nhượng Owner'])"), 'Owner transfer navigation must be limited to a real Pi Owner');
   assert.ok(html.includes('const personalChannelPanels=adminKey?'), 'ADMIN_KEY must not show personal Telegram/Web Push subscription controls');
+  assert.ok(html.includes('async function loadNotifications(){if(legacyAdmin||adminKey){notifications=[];return}'), 'ADMIN_KEY must not request personal in-app notifications');
+  assert.ok(html.includes("if(adminKey){telegramLinkStatus={linked:false};"), 'ADMIN_KEY must not request personal Telegram, Push, or notification-preference records');
+  assert.ok(html.includes("req('/api/center/admin/notification-templates'),req('/api/center/admin/notification-deliveries')"), 'ADMIN_KEY must retain Admin notification template and delivery access');
 });
