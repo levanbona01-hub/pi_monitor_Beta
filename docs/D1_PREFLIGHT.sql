@@ -306,3 +306,9 @@ SELECT
   (SELECT COUNT(*) FROM pi_support_ticket_messages) AS pi_support_ticket_messages,
   (SELECT COUNT(*) FROM pi_support_ticket_events) AS pi_support_ticket_events,
   (SELECT COUNT(*) FROM pi_support_ticket_sla_policies) AS pi_support_ticket_sla_policies;
+
+
+-- QUERY 14: Verify Pi login throttle storage added by migration 0016.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_auth_login_rate_limits') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_auth_login_rate_limits,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_auth_login_rate_limits_updated') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_auth_login_rate_limits_updated;
