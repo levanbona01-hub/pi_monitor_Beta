@@ -202,3 +202,14 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - UI ghi rõ Cron Trigger/WAF không thể suy ra từ health endpoint; phải kiểm tra trực tiếp trong Cloudflare Dashboard.
 - Bổ sung test `Wallet Beta UI groups role navigation and reports live Worker/D1 health without inventing Cron status` trong `tests/d1-integration.test.mjs`, đồng thời giữ test parse JavaScript inline hiện có.
 - Commit mới nhất tại checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`. Cần chờ và xác minh CI trên đúng head này.
+
+
+## Kết quả kiểm thử PR #89 — 2026-12-22 UTC
+
+- PR #89 UI Wallet Beta: branch `feature/cloudflare-beta-ui-refresh-2026-12-22`; code/test head đã kiểm tra `fd2c964e93139b4dc97cb3424b8a692a1ed131cd`.
+- Beta Wallet run `51019578300`: SUCCESS — 151/151 passed, 0 failed; migration smoke 0000–0017, indexes, foreign keys và bảo toàn Wallet/history PASS.
+- RBAC Team run `51019577955`: SUCCESS — 151/151 passed, 0 failed; migration smoke PASS.
+- GitHub Pages UI Preview `51019577935`: SUCCESS; deploy job SKIPPED theo thiết kế PR.
+- PR #89 vẫn OPEN, chưa merge; Owner giữ quyền quyết định.
+- Chưa triển khai Cloudflare, chưa chạy migration D1 thật, chưa đổi secrets/Cron/WAF và không chạm Production. Cloudflare browser acceptance còn chờ Owner thử nghiệm.
+- Giao diện có health panel cho Worker/D1 dựa trên response thật; Cron/WAF không được suy diễn từ endpoint này.
