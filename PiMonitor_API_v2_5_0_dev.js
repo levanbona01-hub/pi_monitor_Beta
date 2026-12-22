@@ -2822,12 +2822,11 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
 
 async function storeEffects(env,wallet,effects) {
   if(!effects.length) return 0;
-  const pending=[];
-  for(const e of effects) {
-    const eid=String(e.id||e.paging_token||''); if(!eid) continue;
-    const exists=await env.DB.prepare('SELECT 1 AS ok FROM wallet_history WHERE wallet_id=? AND effect_id=?').bind(wallet.id,eid).first();
-    if(!exists) pending.push(e);
-  }
+  // Do not SELECT each Effect before inserting. Both destination tables have
+  // UNIQUE(wallet_id,effect_id), so INSERT OR IGNORE is the idempotency guard.
+  // The old per-Effect SELECT caused up to PAGE_SIZE (200) D1 queries in one
+  // Worker invocation and could exceed the Workers Free D1 query limit.
+  const pending=effects.filter(e=>String(e.id||e.paging_token||''));
   if(!pending.length) return 0;
   // IMPORTANT: Do not fetch Operation/Transaction for every new Effect here.
   // That created hundreds of outbound subrequests in one Worker invocation and
