@@ -194,3 +194,11 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Commit giao diện hiện tại: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`. CI và kiểm thử trên exact head chưa được xác nhận tại thời điểm ghi mục này; sẽ cập nhật sau khi mở PR.
 - Chưa deploy Worker/UI lên Cloudflare, chưa chạy migration D1 thật, chưa đổi secrets/Cron/WAF và không thao tác Production.
 - Việc tiếp theo: kiểm tra diff và test, mở PR vào main, chờ CI xanh và Owner review/merge; sau đó Owner có thể thử nghiệm trên Cloudflare Beta theo `docs/BETA_INSTALLATION.md`.
+
+
+### Bổ sung UI health và kiểm thử hồi quy — 2026-12-22 UTC
+
+- Trang Tổng quan bổ sung kiểm tra trực tiếp `GET /api/health`; chỉ hiển thị phiên bản Worker và trạng thái D1 khi phản hồi thật xác nhận. Khi lỗi/không có phản hồi, giao diện hiển thị “Chưa xác minh”, không giả lập trạng thái hoạt động.
+- UI ghi rõ Cron Trigger/WAF không thể suy ra từ health endpoint; phải kiểm tra trực tiếp trong Cloudflare Dashboard.
+- Bổ sung test `Wallet Beta UI groups role navigation and reports live Worker/D1 health without inventing Cron status` trong `tests/d1-integration.test.mjs`, đồng thời giữ test parse JavaScript inline hiện có.
+- Commit mới nhất tại checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`. Cần chờ và xác minh CI trên đúng head này.
