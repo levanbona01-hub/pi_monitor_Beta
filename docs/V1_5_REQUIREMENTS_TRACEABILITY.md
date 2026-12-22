@@ -255,3 +255,12 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Chưa chạy Codex consolidated review; chưa triển khai Worker hoặc thực hiện migration trên D1 thật/Production. Pi Node và mục 37–38 tiếp tục nằm ngoài phạm vi Beta.
 - Việc tiếp theo: hoàn tất audit route-by-route và runtime consumers; phân loại 15 nhánh chưa đủ điều kiện; chạy owner-approved preflight cho từng nhánh ứng viên trước khi Owner quyết định xóa; chạy Codex review trên commit hoàn thiện cuối.
 
+
+
+## Cập nhật nghiệm thu chế độ bảo trì — 2026-12-22
+
+- Quy tắc đã chốt: Owner/Admin tiếp tục đăng nhập và sử dụng Admin Center khi `maintenance_mode` bật; Member/Staff bị chặn đăng nhập mới và mọi API nghiệp vụ Center. RBAC của Admin vẫn được kiểm tra như bình thường.
+- Backend áp dụng kiểm tra tập trung cho `/api/center/*`; API đăng nhập Pi từ chối Member/Staff trong thời gian bảo trì. `/api/auth/me` vẫn đọc được danh tính; session không bị thu hồi và tự hoạt động lại khi tắt bảo trì.
+- Không dừng Cron, Telegram/Web Push, health check hoặc legacy ADMIN_KEY routes.
+- Test mới: `tests/maintenance-mode-access.test.mjs`. Beta Wallet run `50973883048` và RBAC Team run `50973883032` đều PASS trên cùng commit `a4ef323db92a3bc32b2f2833f2ba48f6d02e4669`.
+- Các setting `app_name`, `default_sync_interval`, `support_url`, `notification_digest_minutes` vẫn chưa có runtime consumer; không đánh dấu hoàn tất. Không deploy Worker hoặc thay đổi D1 thật.
