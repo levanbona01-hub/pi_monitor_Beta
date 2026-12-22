@@ -546,6 +546,11 @@ export default {
         if (!walletIds.length) return error('Tài khoản chưa có Wallet nào đang bật theo dõi để đồng bộ.',400);
         const active=await env.DB.prepare("SELECT id,status FROM wallet_sync_jobs WHERE uid=? AND job_type='manual_account' AND status IN ('queued','running') ORDER BY id DESC LIMIT 1").bind(actor.uid).first();
         if (active) return error('Yêu cầu đồng bộ của tài khoản đang ở hàng đợi hoặc đang xử lý.',409);
+        const queueLockToken=crypto.randomUUID();
+        const queueLease=await env.DB.prepare(`UPDATE wallet_sync_worker_lock SET lock_token=?,locked_until=datetime('now','+2 minutes')
+          WHERE id=1 AND (lock_token IS NULL OR locked_until<=CURRENT_TIMESTAMP) RETURNING lock_token`).bind(queueLockToken).first();
+        if(!queueLease) return error('Máy chủ đang xử lý hàng đợi đồng bộ. Hãy thử lại sau ít phút.',409);
+        try {
         const walletMarks=walletIds.map(()=>'?').join(',');
         const runningItems=await env.DB.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE wallet_id IN ("+walletMarks+") AND status='running'").bind(...walletIds).first();
         if(Number(runningItems?.n||0)>0) return error('Một hoặc nhiều Wallet đang được đồng bộ. Hãy thử lại sau khi tác vụ hiện tại kết thúc.',409);
@@ -583,6 +588,9 @@ export default {
         await env.DB.prepare("UPDATE wallet_sync_jobs SET wallet_count=?,status=CASE WHEN ?=0 THEN 'success' ELSE 'queued' END,finished_at=CASE WHEN ?=0 THEN CURRENT_TIMESTAMP ELSE NULL END,detail=CASE WHEN ?=0 THEN 'Wallet của tài khoản đã có yêu cầu đồng bộ khác trong hàng đợi.' ELSE detail END WHERE id=?").bind(actualQueued,actualQueued,actualQueued,actualQueued,jobId).run();
         await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(?,?,'wallet.sync.request','wallet_account',?,'success',?)").bind(actor.uid,actor.role,actor.uid,JSON.stringify({job_id:jobId,wallet_count:walletIds.length,plan_code:planCode,cooldown_seconds:cooldownSeconds})).run();
         return json({success:true,job_id:jobId,status:actualQueued?'queued':'success',wallet_count:walletIds.length,queued_wallet_count:actualQueued,cooldown_seconds:cooldownSeconds,message:actualQueued?'Đã đưa toàn bộ Wallet chưa có tác vụ khác vào hàng đợi đồng bộ.':'Các Wallet đã có yêu cầu đồng bộ đang chờ xử lý.'},202);
+        } finally {
+          await env.DB.prepare('UPDATE wallet_sync_worker_lock SET lock_token=NULL,locked_until=NULL WHERE id=1 AND lock_token=?').bind(queueLockToken).run();
+        }
       }
       const centerWalletSyncMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync$/);
       if (centerWalletSyncMatch && method === 'POST') {
