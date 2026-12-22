@@ -46,7 +46,7 @@ async function fixture({planCode='FREE',automatic=false}={}){
   }
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status,plan_code) VALUES('member-1','member','member','active',?)").bind(planCode).run();
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active')").run();
-  if(planCode!=='FREE')await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES(?,'Test plan',1,1)").bind(planCode).run();
+  await db.prepare("INSERT INTO plans(plan_code,plan_name,wallet_limit,history_limit,is_active,is_public) VALUES(?,'Test plan',3,400,1,1)").bind(planCode).run();
   await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('maintenance_mode','false') ON CONFLICT(setting_key) DO UPDATE SET setting_value='false'").run();
   await db.prepare("UPDATE app_settings SET setting_value=? WHERE setting_key='wallet_sync_auto_enabled'").bind(String(automatic)).run();
   const token='wallet-sync-account-token',ownerToken='wallet-sync-owner-token';
