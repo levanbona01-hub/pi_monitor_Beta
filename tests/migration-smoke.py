@@ -18,15 +18,16 @@ MIGRATIONS = [
     "migrations/0012_support_ticket_message_idempotency.sql",
     "migrations/0013_support_ticket_sla.sql",
     "migrations/0014_wallet_sync_account_control.sql",
+    "migrations/0015_support_ticket_sla_pause_resume.sql",
 ]
 
 def apply_one(db, relative):
     db.executescript((ROOT / relative).read_text(encoding="utf-8"))
 
 def apply_all(db):
-    # 0013 and 0014 use ALTER TABLE ADD COLUMN and are one-time ordered migrations.
+    # 0013, 0014 and 0015 use ALTER TABLE ADD COLUMN and are one-time ordered migrations.
     # Reapply earlier IF NOT EXISTS migrations, then verify the additive tables/columns remain.
-    for relative in MIGRATIONS[:-2]:
+    for relative in MIGRATIONS[:-3]:
         apply_one(db, relative)
 
 def scalar(db, sql, args=()):
@@ -117,6 +118,7 @@ def main():
     assert len(ticket_objects) == 15 and all(value == "PRESENT" for value in ticket_objects.values()), ticket_objects
     ticket_permissions = list(db.execute(queries[10]))
     assert ticket_permissions == [("tickets.manage", "tickets", "manage"), ("tickets.view", "tickets", "view")], ticket_permissions
+    assert "sla_paused_at" in {row[1] for row in db.execute("PRAGMA table_info(pi_support_tickets)")}, "SLA pause timestamp column missing"
     sla_objects = scalar_row(db, queries[11])
     assert len(sla_objects) == 13 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
     ticket_counts = scalar_row(db, queries[12])
@@ -142,7 +144,7 @@ def main():
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0014, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0015, indexes, foreign keys, and wallet/history preservation.")
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
