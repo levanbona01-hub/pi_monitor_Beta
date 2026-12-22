@@ -246,10 +246,10 @@ async function openMember(uid){
   const memberUpdate={role,status};if(plansCanManage&&m.role==='member'&&role==='member')memberUpdate.plan_code=$('editPlanCode').value;
   if(access?.can_manage&&m.role==='member'&&role==='member'){
    const wallet_ids=[...$('modalBody').querySelectorAll('[data-member-wallet]:checked')].map(x=>Number(x.dataset.memberWallet));
-   const currentLimit=Number(access.plan_limits?.wallet_limit??1),targetCode=String(memberUpdate.plan_code||m.plan_code||'FREE').toUpperCase();
-   const targetPlan=plans.find(p=>String(p.plan_code).toUpperCase()===targetCode),targetLimit=Number(targetPlan?.wallet_limit??1);
+   const currentLimit=Number(access.plan_limits?.wallet_limit??1),currentCode=String(m.plan_code||'FREE').toUpperCase(),targetCode=String(memberUpdate.plan_code||currentCode).toUpperCase();
+   const targetPlan=plans.find(p=>String(p.plan_code).toUpperCase()===targetCode),targetLimit=Number(targetPlan?.wallet_limit??(targetCode===currentCode?currentLimit:1));
    if(wallet_ids.length>targetLimit)throw Error('Gói '+targetCode+' chỉ cho phép '+targetLimit+' Wallet. Hãy bỏ chọn Wallet vượt giới hạn.');
-   const planChanged=memberUpdate.plan_code!==undefined&&targetCode!==String(m.plan_code||'FREE').toUpperCase();
+   const planChanged=memberUpdate.plan_code!==undefined&&targetCode!==currentCode;
    const updateMember=()=>req(memberUrl,{method:'PATCH',body:JSON.stringify(memberUpdate)});
    const updateWallets=()=>req('/api/center/admin/members/'+encodeURIComponent(uid)+'/wallets',{method:'PUT',body:JSON.stringify({wallet_ids})});
    if(planChanged&&targetLimit>currentLimit){await updateMember();await updateWallets()}
