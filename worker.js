@@ -101,7 +101,13 @@ async function route(req,env){
  if(path==="/api/auth/pi"&&method==="POST"){
   const b=await body(req);if(!b?.accessToken)return fail("Thiếu Pi access token.");
   const me=await fetch(envBase(env)+"/v2/me",{headers:{Authorization:"Bearer "+b.accessToken}});
-  const profile=await me.json().catch(()=>({}));if(!me.ok||!profile.uid||!profile.username)return fail("Không xác minh được tài khoản Pi.",401);
+  const meData=await me.json().catch(()=>({}));
+  // Pi Platform API may wrap the verified Pioneer DTO in { user: {...} }.
+  const profile=meData.user||meData;
+  if(!me.ok||!profile.uid||!profile.username){
+   const detail=meData.message||meData.error||meData.error_message||("Pi API HTTP "+me.status);
+   return fail("Pi không xác minh được Access Token: "+String(detail).slice(0,240),me.status===401?401:502);
+  }
   await env.DB.prepare("INSERT INTO members(uid,username,last_login_at) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET username=excluded.username,last_login_at=excluded.last_login_at,updated_at=CURRENT_TIMESTAMP").bind(profile.uid,profile.username,now()).run();
   await env.DB.prepare("INSERT OR IGNORE INTO subscriptions(uid,plan_code) VALUES(?,'FREE')").bind(profile.uid).run();
   const session=token(32),expires=new Date(Date.now()+7*DAY*1000).toISOString();
