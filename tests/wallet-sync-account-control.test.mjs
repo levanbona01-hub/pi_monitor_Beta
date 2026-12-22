@@ -206,6 +206,23 @@ test('Owner can customize per-plan cooldowns and assign an active plan to a Memb
   }finally{await mf.dispose()}
 });
 
+test('The scheduled Wallet Sync feature flag pauses global automatic jobs without deleting queued work',async()=>{
+  const {mf,db}=await fixture({automatic:true});
+  try{
+    const globalJob=await db.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,wallet_count) VALUES(NULL,'global_automatic','feature-flag-paused-job','queued',2) RETURNING id").first();
+    await db.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,id FROM wallets WHERE enabled=1").bind(globalJob.id).run();
+    await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('feature_flag_scheduled_wallet_sync','false') ON CONFLICT(setting_key) DO UPDATE SET setting_value='false'").run();
+    const waits=[];
+    worker.scheduled({scheduledTime:Date.now(),cron:'* * * * *'},{DB:db},{waitUntil(p){waits.push(p)}});
+    await Promise.all(waits);
+    const job=await db.prepare("SELECT status,completed_count FROM wallet_sync_jobs WHERE id=?").bind(globalJob.id).first();
+    assert.equal(job.status,'queued');
+    assert.equal(job.completed_count,0);
+    const items=await db.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE job_id=? AND status='queued'").bind(globalJob.id).first();
+    assert.equal(items.n,2);
+  }finally{await mf.dispose()}
+});
+
 test('Turning global automatic Sync off skips queued global Wallets but leaves manual jobs intact',async()=>{
   const {mf,db}=await fixture();
   try{
