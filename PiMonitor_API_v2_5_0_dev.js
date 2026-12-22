@@ -1594,7 +1594,7 @@ export default {
         if (method==='PATCH') {
           if (!await centerAdminAllowed(actor,'system.configure',true)) return error('Bạn không có quyền thay đổi cấu hình hệ thống.',403);
           const b=await readJson(request),entries=Object.entries(b.settings||{});
-          if (!entries.length||entries.length>20) return error('Cần từ 1 đến 20 khóa cấu hình trong mỗi lần cập nhật.',400);
+          if (!entries.length||entries.length>50) return error('Cần từ 1 đến 50 khóa cấu hình trong mỗi lần cập nhật.',400);
           const rules={
             app_name:v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=100,
             maintenance_mode:v=>typeof v==='boolean',
