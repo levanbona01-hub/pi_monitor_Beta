@@ -45,8 +45,8 @@ export async function deactivateSupportTicketSlaPolicy(env,actor,policyId){
 async function syncTicketSlaPause(env,ticketId,fromStatus,toStatus,policyId){
   if(!policyId||fromStatus===toStatus)return;
   const policy=await env.DB.prepare('SELECT pause_on_waiting_member FROM pi_support_ticket_sla_policies WHERE id=?').bind(policyId).first();
-  if(Number(policy?.pause_on_waiting_member||0)!==1)return;
-  if(toStatus==='waiting_member'&&fromStatus!=='waiting_member'){
+  if(!policy)return;
+  if(toStatus==='waiting_member'&&fromStatus!=='waiting_member'&&Number(policy.pause_on_waiting_member||0)===1){
     await env.DB.prepare('UPDATE pi_support_tickets SET sla_paused_at=COALESCE(sla_paused_at,CURRENT_TIMESTAMP) WHERE id=?').bind(ticketId).run();
   }else if(fromStatus==='waiting_member'&&toStatus!=='waiting_member'){
     await env.DB.prepare("UPDATE pi_support_tickets SET first_response_due_at=CASE WHEN first_response_due_at IS NULL THEN NULL ELSE datetime(first_response_due_at,'+'||MAX(0,CAST((julianday(CURRENT_TIMESTAMP)-julianday(sla_paused_at))*86400 AS INTEGER))||' seconds') END,resolution_due_at=CASE WHEN resolution_due_at IS NULL THEN NULL ELSE datetime(resolution_due_at,'+'||MAX(0,CAST((julianday(CURRENT_TIMESTAMP)-julianday(sla_paused_at))*86400 AS INTEGER))||' seconds') END,sla_paused_at=NULL WHERE id=? AND sla_paused_at IS NOT NULL").bind(ticketId).run();
