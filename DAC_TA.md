@@ -183,3 +183,14 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Còn trước Beta acceptance: backup/preflight và migration D1 Beta (chỉ sau Owner approval), xác minh Cron/WAF, triển khai và smoke test Worker/UI trong Beta, independent Codex/security review, hoàn tất ma trận route RBAC/scope/deny/expiry và ghi nhận Owner acceptance.
 - Không deploy Worker, không chạy migration D1 thật, không thay secrets hoặc Cloudflare settings; không có thao tác Production.
 - Pi Node và mục 37–38 tiếp tục hoãn. Thanh toán Pi/auto subscription activation chưa hoàn tất.
+
+
+## Giao diện Wallet Beta — checkpoint 2026-12-22 UTC
+
+- PR #88 đã được Owner hợp nhất vào `main`, merge commit `990f6e454a319a1e5b8ab2ec238aae6435fead12`; PR #86 đã đóng với trạng thái không merge vì nội dung được thay thế/tích hợp trong #88.
+- Bắt đầu làm mới giao diện trên branch riêng `feature/cloudflare-beta-ui-refresh-2026-12-22`, không sửa trực tiếp `main`.
+- File giao diện: `Nexus_Monitor_Centers_v1.html`. Thay đổi hiện tại: thiết kế lại trang đăng nhập, hệ thống màu/kiểu hiển thị, header, responsive layout và điều hướng nhóm theo vai trò cho Member Center, Staff Center và Admin Center; giữ nguyên API handlers, ID form/control, RBAC và các luồng Wallet/Notification/Ticket/SLA/Reports hiện có.
+- Phạm vi hiển thị bám theo Wallet Beta; không đưa Pi Node hoặc mục 37–38 vào menu/đợt nghiệm thu này. ADMIN_KEY vẫn là Admin actor dùng chung; Owner-only controls vẫn chỉ xuất hiện cho Owner.
+- Commit giao diện hiện tại: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`. CI và kiểm thử trên exact head chưa được xác nhận tại thời điểm ghi mục này; sẽ cập nhật sau khi mở PR.
+- Chưa deploy Worker/UI lên Cloudflare, chưa chạy migration D1 thật, chưa đổi secrets/Cron/WAF và không thao tác Production.
+- Việc tiếp theo: kiểm tra diff và test, mở PR vào main, chờ CI xanh và Owner review/merge; sau đó Owner có thể thử nghiệm trên Cloudflare Beta theo `docs/BETA_INSTALLATION.md`.
