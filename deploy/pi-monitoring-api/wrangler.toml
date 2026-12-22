@@ -1,0 +1,12 @@
+name = "pi-monitoring-api"
+main = "../../worker.js"
+compatibility_date = "2026-12-22"
+
+[vars]
+PI_SANDBOX = "true"
+PI_APP_ID = "wIc7CWkDTW4eti--OVNLCZpTm0AZ6aDaONItzA-WTes"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pi-monitoring-db"
+database_id = "a5351abb-b3ad-4017-be03-904a11d24420"
