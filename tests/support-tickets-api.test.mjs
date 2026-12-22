@@ -9,7 +9,7 @@ const migrations=[
   'migrations/0000_wallet_core.sql','migrations/0001_pi_auth.sql','migrations/0002_rbac_audit.sql',
   'migrations/0003_notification_center.sql','migrations/0004_wallet_sync_progress.sql','migrations/0005_owner_transfer.sql',
   'migrations/0006_plans_settings.sql','migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
-  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql'
+  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql','migrations/0013_support_ticket_sla.sql'
 ];
 function splitSqlStatements(sql) {
   const statements = [];
@@ -388,4 +388,30 @@ test('Owner ticket-scope selector paginates beyond the first 50 tickets',async()
 test('Ticket pagination can be retried after a failed next-page request',async()=>{
   const html=await readFile(new URL('../Nexus_Monitor_Centers_v1.html',import.meta.url),'utf8');
   assert.match(html,/if\(more\)\{more\.disabled=true;try\{await loadTicketPage\(true\);renderPage\('tickets'\)\}catch\(x\)\{more\.disabled=false;toast\(x\.message\)\}return\}/);
+});
+
+
+test('Support Ticket SLA migration exposes configurable policy and due-date schema',{timeout:120000},async()=>{
+  const {mf,db}=await fixture();
+  try{
+    const columns=await db.prepare("SELECT name FROM pragma_table_info('pi_support_tickets') WHERE name IN ('first_response_due_at','resolution_due_at','sla_policy_id','sla_breached_at') ORDER BY name").all();
+    assert.deepEqual((columns.results||[]).map(row=>row.name),['first_response_due_at','resolution_due_at','sla_breached_at','sla_policy_id']);
+    const policy=await db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',30,480)").run();
+    assert.ok(Number(policy.meta.last_row_id)>0);
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_tickets(title,category,priority,sla_policy_id) VALUES('Mismatch','wallet','high',?)").bind(Number(policy.meta.last_row_id)).run());
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',60,600)").run());
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('other','urgent',0,60)").run());
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('account','low','nonsense',60)").run());
+    await assert.rejects(()=>db.prepare("INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('technical','high',1.5,60)").run());
+    await db.prepare("INSERT INTO pi_support_tickets(title,category,priority,sla_policy_id) VALUES('SLA referenced ticket','wallet','normal',?)").bind(Number(policy.meta.last_row_id)).run();
+    await assert.rejects(()=>db.prepare("UPDATE pi_support_ticket_sla_policies SET id=id+100 WHERE id=?").bind(Number(policy.meta.last_row_id)).run());
+    await assert.rejects(()=>db.prepare("INSERT OR REPLACE INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes) VALUES('wallet','normal',60,600)").run());
+    const preserved=await db.prepare("SELECT p.id,t.sla_policy_id FROM pi_support_ticket_sla_policies p JOIN pi_support_tickets t ON t.sla_policy_id=p.id WHERE p.category='wallet' AND p.priority='normal'").first();
+    assert.equal(Number(preserved.id),Number(policy.meta.last_row_id));
+    assert.equal(Number(preserved.sla_policy_id),Number(policy.meta.last_row_id));
+    const indexes=await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_pi_support_tickets_sla_due','idx_pi_support_ticket_sla_policies_active') ORDER BY name").all();
+    assert.deepEqual((indexes.results||[]).map(row=>row.name),['idx_pi_support_ticket_sla_policies_active','idx_pi_support_tickets_sla_due']);
+    const guards=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pi_support_ticket_sla_policy_%' ORDER BY name").all();
+    assert.equal((guards.results||[]).length,6);
+  } finally { await mf.dispose(); }
 });
