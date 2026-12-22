@@ -55,3 +55,15 @@ PR #83 merge commit: c581112fa69568e01a362e2f8af43e37b9b92c4a.
 ## Audit conclusion
 
 No confirmed cross-account exposure or permission bypass was identified in the reviewed code paths. The repository now has additional automated controls for login abuse, error disclosure and response caching. This is a source-level audit plus CI evidence, not a production security certification; Cloudflare configuration and live Beta tests remain mandatory.
+
+
+## ADMIN_KEY Admin Center candidate — PR #88 (not merged)
+
+- A valid Worker Secret `ADMIN_KEY` is recognized by the Pi session resolver as a dedicated Admin actor with `uid=null`, `role='admin'`, and an explicit internal marker. The key is checked server-side and is not embedded in frontend assets or written to D1.
+- The actor receives Admin-scoped permission checks across the Center. Explicit Wallet list/detail/sync/enrichment paths also recognize the key actor instead of incorrectly relying on a Pi UID or per-user permission-grant row.
+- Owner-only permission-grant administration, Owner role changes, and Owner transfer remain restricted to a real Pi Owner session. The UI hides the Owner-transfer page from Admin.
+- Because the key is shared and has no Pi UID, audit records use `actor_role='admin'` with `actor_uid=NULL`; this preserves role/action evidence but cannot identify which human holding the shared key performed an action. Use individual Pi Admin accounts when person-level attribution is required.
+- Personal Telegram/Web Push subscription controls are hidden in the shared-key session. Admin notification templates, announcements, delivery history and configuration remain available.
+- Admin feature flags are stored as non-secret `app_settings` values and checked server-side for Support Tickets, Wallet reports, staff-team management, scheduled Wallet Sync, Telegram delivery and Web Push delivery. Public config exposes only the safe flag states, never arbitrary settings or secrets.
+- Exact-head tests for candidate `b20179f9d1bb5e1547e01d4ceb3d78b1b56e2b3f`: Beta Wallet run `51012325773` SUCCESS; RBAC Team run `51012325975` SUCCESS. These runs predate the documentation-only follow-up commit; recheck CI on the final PR head before merge.
+- PR #88 remains open and unmerged. No Cloudflare Worker deployment, D1 migration, secret mutation, or Production change is included.
