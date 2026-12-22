@@ -573,6 +573,8 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     response = await api('/api/center/wallets/' + walletId, { adminKey: true });
     assert.equal(response.status, 200, await response.clone().text());
     assert.equal((await response.json()).wallet.id, walletId);
+    response = await api('/api/center/wallets/' + walletId + '/sync-status', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
     response = await api('/api/center/admin/wallets/' + walletId, {
       method: 'PATCH', adminKey: true, body: { wallet_name: 'Integration Wallet' }
     });
@@ -928,4 +930,5 @@ test('Admin audit log UI exposes all filters, cursor actions and escaped record 
   assert.ok(html.includes('Chi tiết thay đổi'));
   assert.ok(html.includes("esc('Request ID: "));
   assert.ok(html.includes("if(user?.role==='owner')items.push(['owner-transfer','Chuyển nhượng Owner'])"), 'Owner transfer navigation must be limited to a real Pi Owner');
+  assert.ok(html.includes('const personalChannelPanels=adminKey?'), 'ADMIN_KEY must not show personal Telegram/Web Push subscription controls');
 });
