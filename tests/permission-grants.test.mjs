@@ -4,10 +4,11 @@ import worker from '../PiMonitor_API_v2_5_0_dev.js';
 import { readFile } from 'node:fs/promises';
 
 class FakeD1 {
-  constructor(role, { grantExists = true, duplicate = false } = {}) {
+  constructor(role, { grantExists = true, duplicate = false, targetRole = 'member' } = {}) {
     this.role = role;
     this.grantExists = grantExists;
     this.duplicate = duplicate;
+    this.targetRole = targetRole;
     this.deletes = 0;
     this.inserts = 0;
   }
@@ -21,9 +22,11 @@ class FakeD1 {
         if (sql.includes('SELECT id,uid,permission_code,effect,scope_type,scope_id FROM pi_auth_permission_grants')) {
           return db.grantExists ? { id: Number(values[0]), uid: 'target-1', permission_code: 'wallets.manage', effect: 'allow', scope_type: 'global', scope_id: '*' } : null;
         }
-        if (sql.includes('SELECT uid,role FROM pi_auth_members WHERE uid=?')) return { uid: values[0], role: 'member' };
+        if (sql.includes('SELECT uid,role FROM pi_auth_members WHERE uid=?')) return { uid: values[0], role: db.targetRole };
         if (sql.includes('SELECT permission_code FROM pi_auth_permissions')) return { permission_code: values[0] };
         if (sql.includes('SELECT id FROM wallets WHERE id=?')) return Number(values[0]) === 1 ? { id: 1 } : null;
+        if (sql.includes('SELECT id FROM pi_auth_staff_teams WHERE id=?')) return Number(values[0]) === 1 ? { id: 1 } : null;
+        if (sql.includes('SELECT id FROM pi_support_tickets WHERE id=?')) return Number(values[0]) === 1 ? { id: 1 } : null;
         if (sql.includes('SELECT id FROM pi_auth_permission_grants WHERE uid=?')) return db.duplicate ? { id: 4 } : null;
         return null;
       },
@@ -43,13 +46,13 @@ class FakeD1 {
   }
 }
 
-async function call(role, { method = 'GET', path = '/api/center/admin/permission-grants', body, grantExists = true, duplicate = false } = {}) {
+async function call(role, { method = 'GET', path = '/api/center/admin/permission-grants', body, grantExists = true, duplicate = false, targetRole = 'member' } = {}) {
   const request = new Request('https://worker.test' + path, {
     method,
     headers: { Authorization: 'Bearer test-session', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  const DB = new FakeD1(role, { grantExists, duplicate });
+  const DB = new FakeD1(role, { grantExists, duplicate, targetRole });
   const response = await worker.fetch(request, { PI_AUTH_ENABLED: 'true', DB });
   return { response, DB };
 }
@@ -90,6 +93,17 @@ test('Permission grants validate wallet scope and reject duplicates', async () =
   assert.equal((await call('owner', { method: 'POST', body: { ...base, scope_id: 'abc' } })).response.status, 400);
   assert.equal((await call('owner', { method: 'POST', body: base, duplicate: true })).response.status, 409);
   assert.equal((await call('owner', { method: 'POST', body: base })).response.status, 201);
+});
+
+test('Owner can provision Staff ticket permissions by team and ticket scope and Admin globally', async () => {
+  const staffTeam = { uid: 'target-staff', permission_code: 'tickets.view', effect: 'allow', scope_type: 'team', scope_id: '1' };
+  for (const marker of ['grantEffect', 'grantExpiry', 'grantScopeId', 'updateGrantScopeOptions', 'data-grant-revoke', '/api/center/admin/permission-grants', "'tickets'", 'value="ticket"']) {
+  const staffTicket = { uid: 'target-staff', permission_code: 'tickets.manage', effect: 'allow', scope_type: 'ticket', scope_id: '1' };
+  assert.equal((await call('owner', { method: 'POST', body: staffTicket, targetRole: 'staff' })).response.status, 201);
+  const adminGlobal = { uid: 'target-admin', permission_code: 'tickets.view', effect: 'allow', scope_type: 'global', scope_id: '*' };
+  assert.equal((await call('owner', { method: 'POST', body: adminGlobal, targetRole: 'admin' })).response.status, 201);
+  assert.equal((await call('owner', { method: 'POST', body: { ...staffTicket, uid: 'target-admin' }, targetRole: 'admin' })).response.status, 400);
+  assert.equal((await call('owner', { method: 'POST', body: { ...staffTicket, scope_id: '999' }, targetRole: 'staff' })).response.status, 404);
 });
 
 test('Nexus Owner permission manager exposes effect, expiry, and revoke controls', async () => {

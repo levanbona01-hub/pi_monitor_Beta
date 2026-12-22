@@ -142,3 +142,8 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 ## Notification delivery and report migrations — gated candidate
 
 Migrations 0007–0010 are additive and are part of the open Notification Center integration candidate, not a claim that the user's live D1 has been upgraded. Apply them only after backup and the read-only preflight above, and only under an explicitly authorized release. The Telegram outbox is separate from the legacy `telegram_queue`; Web Push is disabled by default until explicitly configured and accepted.
+
+
+## Support Ticket migrations (0011–0012)
+
+Apply `migrations/0011_support_tickets.sql` and `migrations/0012_support_ticket_message_idempotency.sql` only after backup and read-only preflight. Then run Query 10 from `docs/D1_PREFLIGHT.sql`; confirm the Support Ticket tables, columns, indexes and triggers are present. Recheck Query 6 (`PRAGMA foreign_key_check`) and preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.

@@ -21,7 +21,8 @@ const migrations=[
   'migrations/0007_telegram_delivery.sql',
   'migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql',
-  'migrations/0010_web_push_delivery.sql'
+  'migrations/0010_web_push_delivery.sql',
+  'migrations/0011_support_tickets.sql'
 ];
 const b64u=value=>Buffer.from(value).toString('base64url');
 async function makeKeys(){
@@ -68,7 +69,7 @@ async function createDb(name){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-    for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+    for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
   }
   return {mf,db};
 }

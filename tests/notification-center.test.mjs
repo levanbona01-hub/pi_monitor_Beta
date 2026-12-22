@@ -17,7 +17,8 @@ const migrations = [
   'migrations/0007_telegram_delivery.sql',
   'migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql',
-  'migrations/0010_web_push_delivery.sql'
+  'migrations/0010_web_push_delivery.sql',
+  'migrations/0011_support_tickets.sql'
 ];
 
 test('Telegram link codes are one-time, private to the Pi session and webhook-secret protected', async () => {
@@ -32,7 +33,7 @@ test('Telegram link codes are one-time, private to the Pi session and webhook-se
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Accessible Wallet','GTEST-WALLET-1')").run();
@@ -106,7 +107,7 @@ test('Telegram outbox is idempotent, escapes template variables, and retries tra
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-1','member-one','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Selected Wallet','GTEST-WALLET-1'),('Excluded Wallet','GTEST-WALLET-2')").run();
@@ -206,7 +207,7 @@ test('daily digest preference remains independent when wallet activity notificat
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-independent','digest-independent','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Wallet A','GTEST-DIGEST-INDEPENDENT')").run();
@@ -236,7 +237,7 @@ test('oversized Telegram template expansion falls back to bounded notification c
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('message-size','message-size','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('message-size','123456')").run();
@@ -274,7 +275,7 @@ test('security alerts are private, deduplicated and eligible for opted-in Telegr
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('member-security','member','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-security','123456')").run();
