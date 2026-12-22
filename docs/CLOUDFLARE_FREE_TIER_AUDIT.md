@@ -27,13 +27,13 @@ Both `wallet_history` and `wallet_effects` declare `UNIQUE(wallet_id,effect_id)`
 
 This aggregate can become expensive as history grows. Exact rows-read cost depends on the live database, SQLite query plan, and data distribution; it must be measured with D1 metrics and `EXPLAIN QUERY PLAN` against a representative database.
 
-**Planned review:** replace repeated whole-history counting with indexed, bounded candidate selection or maintained counters, without changing enrichment eligibility/retry behavior.
+**Change made on this branch:** add migration 0018 with a partial index on eligible history rows; scheduled selection now uses the index and no longer runs the full-table COUNT/SUM query. Automatic enrichment is capped at one history row per scheduled batch. The retry/eligibility conditions are preserved.
 
 ### 3. Scheduled Wallet Sync processes up to three queued Wallets per invocation
 
 The scheduled controller calls `processWalletSyncQueue(env,3)`. Each item can invoke a full Horizon sync, including external requests and D1 writes.
 
-**Planned review:** budget each invocation by a small bounded amount of work and preserve queue fairness, manual priority, lease recovery, and retry semantics.
+**Change made on this branch:** process at most one queued Wallet per minute-level Cron invocation. Manual jobs retain priority, and queue lease/recovery semantics remain in place.
 
 ### 4. Enrichment performs separate D1 writes per processed history row
 
@@ -45,7 +45,7 @@ For each candidate row, enrichment persists updates to history/effect records. T
 
 Telegram and Web Push processing claim and update outbox rows individually. A batch size that is safe for an external provider can still be too large for D1 query/subrequest/CPU budgets.
 
-**Planned review:** cap per-invocation deliveries, batch state updates where safe, and keep retry/backoff/idempotency behavior intact.
+**Change made on this branch:** rotate Telegram and Web Push delivery into separate Cron slots and cap each scheduled drain at three items. Further batching and delivery-load tests remain pending.
 
 ### 6. Retention and database growth need an explicit policy
 
@@ -73,3 +73,9 @@ The XLSX exporter builds the workbook and ZIP output in memory and supports a bo
 - Add regression tests for idempotent Effect ingestion and bounded queue processing.
 - Verify query plans and rows read using a representative D1 database.
 - Measure real CPU time, subrequests, request counts, D1 rows read/written, and database size from the Cloudflare dashboard after a controlled test.
+
+### 8. Cron scheduling is now staggered
+
+The one-minute Cron handler now runs Wallet Sync queue control with a maximum of one Wallet per invocation. The other work rotates by UTC minute slot: history enrichment, Telegram delivery, Web Push delivery, and Support Ticket SLA evaluation each run in their own slot. Expired login-rate-limit rows are cleaned once per UTC day rather than every minute.
+
+Scheduled history enrichment and sync-time backfill are capped at one history row per batch. Telegram and Web Push scheduled drains are capped at three items each. This reduces overlapping D1 work and external Horizon/provider requests. It also means notification delivery and enrichment can be delayed by up to approximately four minutes, and Wallet Sync queues drain one Wallet per minute; verify these throughput trade-offs in staging before merging.
