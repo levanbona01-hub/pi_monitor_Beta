@@ -233,8 +233,8 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.is_legacy_admin_key) return error('ADMIN_KEY không có hồ sơ Pi cá nhân để xem trạng thái hoặc quản lý Push.',403);
         if (url.pathname === '/api/center/push/status' && method==='GET') {
+          if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có hồ sơ Pi cá nhân để xem trạng thái Push.',403);
           return json({success:true,...await getWebPushStatus(env,actor.uid)});
         }
         if (url.pathname === '/api/center/push/subscription' && method==='POST') {
