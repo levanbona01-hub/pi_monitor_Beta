@@ -572,7 +572,8 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role==='member') return error('Thành viên phải dùng nút Đồng bộ cấp tài khoản; không hỗ trợ đồng bộ riêng từng ví.',410);\n        const walletId=Number(centerWalletSyncMatch[1]);
+        if (actor.role==='member') return error('Thành viên phải dùng nút Đồng bộ cấp tài khoản; không hỗ trợ đồng bộ riêng từng ví.',410);
+        const walletId=Number(centerWalletSyncMatch[1]);
         const wallet=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
         if (!wallet.enabled) return error('Ví đang tắt theo dõi.',400);
