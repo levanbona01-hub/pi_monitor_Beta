@@ -152,7 +152,9 @@ test('Partial history mode enforces the 1,000-effect bounded initial scan limit'
   const update = await updateWallet('owner', [], { body: { history_mode: 'partial', history_limit: 1001 } });
   assert.equal(update.status, 400);
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("history_mode==='partial'&&history_limit>1000"));
+  assert.ok(html.includes("history_mode==='partial'&&history_limit!==null&&history_limit>1000"));
+  assert.ok(html.includes("legacyAdmin?400:null"), 'new authenticated Wallets should leave the limit blank for the server default');
+  assert.ok(html.includes("notification_batch_minutes_default"), 'Admin settings must use the canonical Telegram batch key');
   assert.ok(html.includes("limit.max=e.target.value==='partial'?'1000':'100000'"));
 });
 

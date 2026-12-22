@@ -30,6 +30,7 @@ on:
       - feature/notification-center-push-delivery
       - integration/notification-center-audit-log
       - integration/support-ticket-center-mainline
+      - integration/support-ticket-admin-settings-mainline
 concurrency:
   group: v2-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
