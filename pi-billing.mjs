@@ -61,10 +61,10 @@ export async function handlePiBillingRequest(request,env,actor){
   try{
    const p=await piRequest(env,'/payments/'+encodeURIComponent(paymentId)+'/complete','POST',{txid});
    if(p?.status?.developer_completed!==true||String(p?.transaction?.txid||p?.txid||'')!==txid||!validBasicPayment(p,actor.uid,cfg))return fail('Pi chưa xác nhận hoàn tất; BASIC chưa được kích hoạt.',409);
-   const current=await subscription(env,actor.uid,cfg),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=new Date(base+MONTH_MS).toISOString();
+   const current=await subscription(env,actor.uid,cfg),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=addCalendarMonths(base,cfg.basic_duration_months);
    await env.DB.prepare("UPDATE pi_billing_payments SET status='completed',txid=?,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE payment_id=? AND uid=?").bind(txid,paymentId,actor.uid).run();
    await env.DB.prepare("INSERT INTO pi_subscriptions(uid,plan_code,expires_at,last_payment_id) VALUES(?,'BASIC',?,?) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(actor.uid,expires,paymentId).run();
-   return json({success:true,subscription:await subscription(env,actor.uid)});
+   return json({success:true,subscription:await subscription(env,actor.uid,cfg)});
   }catch(e){return fail(e.message,e.status||502)}
  }
  return null;
