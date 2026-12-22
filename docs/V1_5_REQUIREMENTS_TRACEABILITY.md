@@ -376,3 +376,13 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - UI không giả định Cron Trigger/WAF hoạt động; ghi rõ hai phần này cần kiểm tra Cloudflare Dashboard.
 - Bổ sung test tự động xác nhận role navigation groups, Worker health request, D1 response binding, Beta label và không quảng bá Node trong Wallet Beta.
 - Latest branch commit tại checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`; CI exact-head đang chờ cập nhật.
+
+
+## PR #89 UI validation — 2026-12-22 UTC
+
+- Exact code/test head: `fd2c964e93139b4dc97cb3424b8a692a1ed131cd`.
+- Beta Wallet run `51019578300`: PASS, 151/151 tests, 0 failed; migrations 0000–0017 SQLite smoke, indexes, foreign keys, Wallet/history preservation PASS.
+- RBAC Team run `51019577955`: PASS, 151/151 tests, 0 failed; migration smoke PASS.
+- Pages UI Preview run `51019577935`: PASS; deploy job skipped for PR validation.
+- PR #89 remains unmerged pending Owner approval. No Cloudflare live acceptance/deployment or D1 migration has occurred.
+- Any documentation-only follow-up commit after this test head requires exact-head CI recheck before merge.
