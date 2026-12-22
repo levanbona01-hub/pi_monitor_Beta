@@ -47,6 +47,33 @@ const authOwner = async (req,env) => {
 };
 const requireMember = async (req,env) => {const u=await authMember(req,env);if(!u)throw Object.assign(new Error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn."),{status:401});return u;};
 const requireOwner = async (req,env) => {const u=await authOwner(req,env);if(!u)throw Object.assign(new Error("Cần đăng nhập Owner."),{status:401});return u;};
+const expectedPiNetwork = env => env.PI_SANDBOX==="false" ? "Pi Network" : "Pi Testnet";
+const validateBasicPayment = (pay,env,uid,basic,{requireTransaction=false}={}) => {
+ if(!pay || pay.direction!=="user_to_app") throw new Error("Payment không phải giao dịch từ người dùng đến ứng dụng.");
+ if(pay.user_uid!==uid) throw new Error("Payment không thuộc tài khoản Pi đang đăng nhập.");
+ if(pay.network!==expectedPiNetwork(env)) throw new Error("Payment thuộc sai mạng Pi.");
+ if(Number(pay.amount)!==Number(basic.price_pi)) throw new Error("Số Pi thanh toán không khớp giá gói BASIC.");
+ if(pay.metadata?.plan_code!=="BASIC" || pay.metadata?.uid!==uid) throw new Error("Thông tin gói trong Payment không hợp lệ.");
+ if(pay.status?.cancelled || pay.status?.user_cancelled) throw new Error("Payment đã bị hủy.");
+ if(requireTransaction && (!pay.transaction?.txid || pay.transaction.txid!==requireTransaction || pay.transaction.verified!==true || pay.status?.transaction_verified!==true)) throw new Error("Giao dịch blockchain chưa được Pi xác minh hoặc TxID không khớp.");
+};
+const completeBasicPayment = async (db,env,pay,txid,basic,uid) => {
+ validateBasicPayment(pay,env,uid,basic,{requireTransaction:txid});
+ const existing=await db.prepare("SELECT uid,status FROM pi_payments WHERE payment_id=?").bind(pay.identifier).first();
+ if(existing && existing.uid!==uid) throw new Error("Payment đã được liên kết với tài khoản khác.");
+ await db.prepare("INSERT OR IGNORE INTO pi_payments(payment_id,uid,plan_code,amount_pi,destination_address,billing_period_months,status) VALUES(?,?,'BASIC',?,?,?,'approved')").bind(pay.identifier,uid,String(pay.amount),String(pay.to_address||""),Number(basic.duration_months||1)).run();
+ if(!pay.status?.developer_completed){
+  await platform(env,"/v2/payments/"+encodeURIComponent(pay.identifier)+"/complete",{method:"POST",body:JSON.stringify({txid})});
+ }
+ const row=await db.prepare("SELECT uid FROM pi_payments WHERE payment_id=?").bind(pay.identifier).first();
+ if(!row || row.uid!==uid) throw new Error("Không thể xác nhận bản ghi thanh toán.");
+ const start=now(),months=Number(basic.duration_months||1),end=new Date();end.setMonth(end.getMonth()+months);
+ await db.batch([
+  db.prepare("UPDATE pi_payments SET status='completed',txid=?,completed_at=COALESCE(completed_at,?),updated_at=CURRENT_TIMESTAMP WHERE payment_id=? AND uid=?").bind(txid,start,pay.identifier,uid),
+  db.prepare("INSERT INTO subscriptions(uid,plan_code,starts_at,expires_at,last_payment_id,updated_at) VALUES(?,'BASIC',?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',starts_at=excluded.starts_at,expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(uid,start,end.toISOString(),pay.identifier)
+ ]);
+ return {success:true,status:"completed"};
+};
 const publicPlans = async db => {
  const rows=await db.prepare("SELECT plan_code,plan_name,price_pi,billing_period,duration_months,wallet_limit,transaction_limit,is_enabled FROM plans ORDER BY CASE plan_code WHEN 'FREE' THEN 0 ELSE 1 END").all();
  return rows.results||[];
@@ -68,7 +95,7 @@ async function route(req,env){
  if(method==="OPTIONS") return new Response(null,{status:204,headers:cors(req,env)});
  if(path==="/health"||path==="/api/health"){
   const db=!!env.DB; let dbOk=false;try{if(db){await env.DB.prepare("SELECT 1").first();dbOk=true;}}catch{}
-  return json({success:true,app:"Pi Wallet Basic",environment:env.PI_SANDBOX==="false"?"MAINNET":"TESTNET",ready:{database:dbOk,app_id:!!env.PI_APP_ID,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY}},200);
+  return json({success:true,app:"Pi Wallet Basic",environment:env.PI_SANDBOX==="false"?"MAINNET":"TESTNET",ready:{database:dbOk,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY},optional:{oauth_client_id_configured:!!env.PI_APP_ID}},200);
  }
  if(path==="/api/public-config"&&method==="GET") return json({success:true,app_id:env.PI_APP_ID||"",sandbox:env.PI_SANDBOX!=="false",plans:await publicPlans(env.DB)});
  if(path==="/api/auth/pi"&&method==="POST"){
@@ -125,33 +152,34 @@ async function route(req,env){
  if(path==="/api/billing/status"&&method==="GET"){const u=await requireMember(req,env),p=await planFor(env.DB,u.uid),s=await env.DB.prepare("SELECT * FROM subscriptions WHERE uid=?").bind(u.uid).first(),payments=await env.DB.prepare("SELECT payment_id,status,amount_pi,created_at,completed_at FROM pi_payments WHERE uid=? ORDER BY created_at DESC LIMIT 10").bind(u.uid).all();return json({success:true,plan:p,subscription:s,payments:payments.results||[]});}
  if(path==="/api/billing/approve"&&method==="POST"){
   const u=await requireMember(req,env),b=await body(req),id=String(b?.paymentId||"");if(!id)return fail("Thiếu paymentId.");
-  const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
   const basic=await env.DB.prepare("SELECT * FROM plans WHERE plan_code='BASIC'").first();
   if(!basic||!basic.is_enabled)return fail("Gói BASIC hiện không mở đăng ký.",409);
-  if(pay.user_uid!==u.uid||Number(pay.amount)!==Number(basic.price_pi))return fail("Payment không khớp tài khoản hoặc giá BASIC.",403);
-  const destination=await setting(env.DB,"billing_app_wallet_address","");
-  if(destination&&pay.to_address!==destination)return fail("Địa chỉ nhận payment không khớp cấu hình tham chiếu.",403);
-  await env.DB.prepare("INSERT INTO pi_payments(payment_id,uid,plan_code,amount_pi,destination_address,billing_period_months,status) VALUES(?,?,'BASIC',? ,?,?,'created') ON CONFLICT(payment_id) DO NOTHING").bind(id,u.uid,String(pay.amount),String(pay.to_address||""),Number(basic.duration_months||1)).run();
-  if(pay.status==="approved"||pay.status==="completed")return json({success:true,status:pay.status});
-  await platform(env,"/v2/payments/"+encodeURIComponent(id)+"/approve",{method:"POST",body:"{}"});
-  await env.DB.prepare("UPDATE pi_payments SET status='approved',updated_at=CURRENT_TIMESTAMP WHERE payment_id=? AND uid=?").bind(id,u.uid).run();
+  const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
+  validateBasicPayment(pay,env,u.uid,basic);
+  if(pay.status?.developer_completed)return json({success:true,status:"completed"});
+  if(!pay.status?.developer_approved)await platform(env,"/v2/payments/"+encodeURIComponent(id)+"/approve",{method:"POST",body:"{}"});
+  await env.DB.prepare("INSERT INTO pi_payments(payment_id,uid,plan_code,amount_pi,destination_address,billing_period_months,status) VALUES(?,?,'BASIC',?,?,?,'approved') ON CONFLICT(payment_id) DO UPDATE SET status=CASE WHEN pi_payments.status='completed' THEN 'completed' ELSE 'approved' END,updated_at=CURRENT_TIMESTAMP WHERE pi_payments.uid=excluded.uid").bind(id,u.uid,String(pay.amount),String(pay.to_address||""),Number(basic.duration_months||1)).run();
+  const saved=await env.DB.prepare("SELECT uid FROM pi_payments WHERE payment_id=?").bind(id).first();
+  if(!saved||saved.uid!==u.uid)return fail("Payment đã được liên kết với tài khoản khác.",409);
   return json({success:true,status:"approved"});
  }
  if(path==="/api/billing/complete"&&method==="POST"){
   const u=await requireMember(req,env),b=await body(req),id=String(b?.paymentId||""),txid=String(b?.txid||"");if(!id||!txid)return fail("Thiếu paymentId hoặc txid.");
-  const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
   const basic=await env.DB.prepare("SELECT * FROM plans WHERE plan_code='BASIC'").first();
-  if(!basic||pay.user_uid!==u.uid||Number(pay.amount)!==Number(basic.price_pi)||pay.transaction?.txid!==txid)return fail("Không xác minh được giao dịch thanh toán.",403);
-  const row=await env.DB.prepare("SELECT * FROM pi_payments WHERE payment_id=? AND uid=?").bind(id,u.uid).first();if(!row)return fail("Payment chưa được server phê duyệt.",409);
-  if(row.status!=="completed"){
-   if(pay.status!=="completed")await platform(env,"/v2/payments/"+encodeURIComponent(id)+"/complete",{method:"POST",body:JSON.stringify({txid})});
-   const start=now(),months=Number(row.billing_period_months||basic.duration_months||1),end=new Date();end.setMonth(end.getMonth()+months);const expires=end.toISOString();
-   await env.DB.batch([
-    env.DB.prepare("UPDATE pi_payments SET status='completed',txid=?,completed_at=?,updated_at=CURRENT_TIMESTAMP WHERE payment_id=?").bind(txid,start,id),
-    env.DB.prepare("INSERT INTO subscriptions(uid,plan_code,starts_at,expires_at,last_payment_id,updated_at) VALUES(?,'BASIC',?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',starts_at=excluded.starts_at,expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(u.uid,start,expires,id)
-   ]);
-  }
-  return json({success:true,status:"completed"});
+  if(!basic)return fail("Không tìm thấy gói BASIC.",404);
+  const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
+  return json(await completeBasicPayment(env.DB,env,pay,txid,basic,u.uid));
+ }
+ if(path==="/api/billing/recover"&&method==="POST"){
+  const b=await body(req),id=String(b?.paymentId||"");if(!id)return fail("Thiếu paymentId.");
+  const basic=await env.DB.prepare("SELECT * FROM plans WHERE plan_code='BASIC'").first();
+  if(!basic)return fail("Không tìm thấy gói BASIC.",404);
+  const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
+  const uid=String(pay?.user_uid||"");
+  if(!uid)return fail("Không xác định được chủ sở hữu Payment.",403);
+  const txid=String(pay.transaction?.txid||"");
+  if(!txid)return fail("Payment chưa có giao dịch blockchain để khôi phục.",409);
+  return json(await completeBasicPayment(env.DB,env,pay,txid,basic,uid));
  }
  if(path==="/api/owner/login"&&method==="POST"){
   const b=await body(req);if(!env.OWNER_ADMIN_KEY||!safeEq(b?.key,env.OWNER_ADMIN_KEY))return fail("Owner key không hợp lệ.",401);
