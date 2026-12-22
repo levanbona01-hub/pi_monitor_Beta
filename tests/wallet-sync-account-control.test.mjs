@@ -78,6 +78,14 @@ test('Account Sync queues all enabled Wallets once and rejects per-Wallet sync',
     assert.equal(initial.can_sync,true);
     assert.equal(initial.enabled_wallet_count,2);
 
+    const jobsBefore=await db.prepare('SELECT COUNT(*) AS n FROM wallet_sync_jobs').first();
+    const refresh=await api('/api/center/wallets');
+    assert.equal(refresh.status,200);
+    const jobsAfter=await db.prepare('SELECT COUNT(*) AS n FROM wallet_sync_jobs').first();
+    const cooldownBefore=await db.prepare("SELECT last_manual_sync_at FROM wallet_sync_account_state WHERE uid='member-1'").first();
+    assert.equal(jobsAfter.n,jobsBefore.n);
+    assert.equal(cooldownBefore,null);
+
     const response=await api('/api/center/wallet-sync',{method:'POST'});
     assert.equal(response.status,202);
     const payload=await response.json();
