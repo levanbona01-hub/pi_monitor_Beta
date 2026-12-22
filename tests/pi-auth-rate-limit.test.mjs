@@ -74,6 +74,26 @@ test('Pi login limiter does not trust caller-supplied X-Forwarded-For when Cloud
   }finally{await mf.dispose()}
 });
 
+test('Public health endpoint confirms availability without exposing database table names',async()=>{
+  const {mf}=await fixture();
+  try{
+    const response=await mf.dispatchFetch('https://pi-monitor-auth.local/api/health');
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('Cache-Control'),'no-store');
+    const body=await response.json();
+    assert.equal(body.database_status,'connected');
+    assert.equal(Object.prototype.hasOwnProperty.call(body,'tables'),false);
+  }finally{await mf.dispose()}
+});
+
+test('Malformed JSON is reported as a client error',async()=>{
+  const {mf}=await fixture();
+  try{
+    const response=await mf.dispatchFetch('https://pi-monitor-auth.local/api/auth/pi',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.88'},body:'{'});
+    assert.equal(response.status,400);
+  }finally{await mf.dispose()}
+});
+
 test('Unexpected server errors do not expose internal database details to API clients',async()=>{
   const {mf,db}=await fixture();
   try{
