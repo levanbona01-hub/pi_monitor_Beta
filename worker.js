@@ -187,7 +187,7 @@ async function route(req,env){
 }
 function clampInt(v,min,max,fallback){const n=Number(v);return Number.isInteger(n)?Math.max(min,Math.min(max,n)):fallback;}
 async function syncWallet(db,env,w){
- const base=env.PI_SANDBOX==="false"?"https://horizon.stellar.org":"https://api.testnet.minepi.com";
+ const base=env.PI_SANDBOX==="false"?"https://api.mainnet.minepi.com":"https://api.testnet.minepi.com";
  const ar=await fetch(base+"/accounts/"+encodeURIComponent(w.address));const account=await ar.json().catch(()=>({}));if(!ar.ok)throw new Error(account.detail||"Không đọc được tài khoản từ Pi Horizon.");
  const native=(account.balances||[]).find(x=>x.asset_type==="native"),available=native?.balance||"0";
  const locked="0",total=String(Number(available)+Number(locked));
