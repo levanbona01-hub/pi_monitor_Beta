@@ -19,6 +19,12 @@ If the Worker is deployed under another hostname, update this value before publi
 
 ## 2. Cloudflare Worker setup
 
+> **Cloudflare Dashboard Editor entry-point mapping (2026-12-22):** The repository now also contains `worker.js`, an exact copy of `PiMonitor_API_v2_5_0_dev.js`, for the Dashboard Editor's default entry filename. When using the Editor, use `worker.js` as the entry-point file and keep these four modules as separate files in the same Worker bundle, at the same directory level and with the exact lowercase filenames:
+> `notification-center.mjs`, `web-push.mjs`, `report-export.mjs`, and `support-tickets.mjs`.
+> The imports in `worker.js` must remain relative (for example `./notification-center.mjs`). Do not paste the entry point into a single-file Worker or put the modules in a subfolder. If the Editor still reports `file:///bundle/notification-center.mjs` missing, remove the incorrectly named module tab/file and add it again with the exact filename `notification-center.mjs`; then confirm the tab is present before deploying. Keep `worker.js` synchronized with `PiMonitor_API_v2_5_0_dev.js` whenever the API entry point changes.
+
+
+
 1. Open Cloudflare Dashboard → Workers & Pages.
 2. Create or open the Worker used for the Pi Monitor API.
 3. Publish the Worker as an **ES module with all local modules**, not as a single pasted file. The entry point is `PiMonitor_API_v2_5_0_dev.js`; it imports these sibling modules from the repository root:
