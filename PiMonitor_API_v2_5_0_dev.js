@@ -54,6 +54,8 @@ export default {
       // Pi Auth endpoints are feature-gated and independent of legacy ADMIN_KEY routes.
       if (url.pathname === '/api/auth/pi' && method === 'POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.', 404);
+        const loginLimit=await consumePiLoginAttempt(env,request);
+        if(!loginLimit.allowed)return json({success:false,error:'Quá nhiều lần thử đăng nhập. Vui lòng chờ trước khi thử lại.',retry_after_seconds:loginLimit.retryAfterSeconds},429);
         const b = await readJson(request);
         const accessToken = String(b.access_token || '').trim();
         if (!accessToken || accessToken.length > 4096) return error('Pi access token không hợp lệ.', 400);
@@ -2086,11 +2088,16 @@ export default {
         return json({success:true,logs:rows.results||[]});
       }
       return error('Không tìm thấy API endpoint.',404);
-    } catch(e) { return error(String(e?.message || e || 'Unknown error'),Number(e?.status)||500); }
+    } catch(e) {
+      const status=Number(e?.status)||500;
+      if(status>=500){console.error('[PiMonitor API] request failed',{method,path:url.pathname,message:String(e?.message||e||'Unknown error').slice(0,500)});return error('Lỗi máy chủ. Vui lòng thử lại sau.',500);}
+      return error(String(e?.message||e||'Yêu cầu không hợp lệ.'),status);
+    }
   },
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(env.DB.prepare("DELETE FROM pi_auth_login_rate_limits WHERE updated_at < datetime('now','-1 day')").run());
     ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => { console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error)); throw error; }));
     ctx.waitUntil(runScheduledWalletSyncControl(env).catch(error => {
       console.error('[PiMonitor Cron] wallet sync control failed', {
@@ -2847,6 +2854,23 @@ async function createPiSession(env, uid) {
   await env.DB.prepare('INSERT INTO pi_auth_sessions(session_hash,uid,expires_at,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)')
     .bind(hash, uid, expiresAt).run();
   return token;
+}
+async function consumePiLoginAttempt(env,request){
+  const ip=String(request.headers.get('CF-Connecting-IP')||'').trim();
+  // Cloudflare always supplies CF-Connecting-IP in production. Skip only in local runtimes
+  // where no trusted edge address is available; never trust X-Forwarded-For from clients.
+  if(!ip||ip.length>128)return {allowed:true,skipped:true,retryAfterSeconds:0};
+  const ipHash=await sha256Hex(ip);
+  const row=await env.DB.prepare(`INSERT INTO pi_auth_login_rate_limits(ip_hash,window_started_at,attempt_count,updated_at)
+    VALUES(?,CURRENT_TIMESTAMP,1,CURRENT_TIMESTAMP)
+    ON CONFLICT(ip_hash) DO UPDATE SET
+      window_started_at=CASE WHEN pi_auth_login_rate_limits.window_started_at<=datetime('now','-10 minutes') THEN CURRENT_TIMESTAMP ELSE pi_auth_login_rate_limits.window_started_at END,
+      attempt_count=CASE WHEN pi_auth_login_rate_limits.window_started_at<=datetime('now','-10 minutes') THEN 1 ELSE pi_auth_login_rate_limits.attempt_count+1 END,
+      updated_at=CURRENT_TIMESTAMP
+    RETURNING attempt_count,window_started_at`).bind(ipHash).first();
+  const attempts=Number(row?.attempt_count||0);
+  const wait=await env.DB.prepare("SELECT MAX(1,600-(unixepoch('now')-unixepoch(?))) AS seconds").bind(row?.window_started_at||new Date().toISOString()).first();
+  return {allowed:attempts<=10,retryAfterSeconds:Math.max(1,Number(wait?.seconds||600))};
 }
 async function readPiSession(request, env) {
   const token = bearerToken(request);
