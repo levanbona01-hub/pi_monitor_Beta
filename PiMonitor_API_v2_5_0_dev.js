@@ -546,6 +546,23 @@ export default {
         if (!walletIds.length) return error('Tài khoản chưa có Wallet nào đang bật theo dõi để đồng bộ.',400);
         const active=await env.DB.prepare("SELECT id,status FROM wallet_sync_jobs WHERE uid=? AND job_type='manual_account' AND status IN ('queued','running') ORDER BY id DESC LIMIT 1").bind(actor.uid).first();
         if (active) return error('Yêu cầu đồng bộ của tài khoản đang ở hàng đợi hoặc đang xử lý.',409);
+        const walletMarks=walletIds.map(()=>'?').join(',');
+        const runningItems=await env.DB.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE wallet_id IN ("+walletMarks+") AND status='running'").bind(...walletIds).first();
+        if(Number(runningItems?.n||0)>0) return error('Một hoặc nhiều Wallet đang được đồng bộ. Hãy thử lại sau khi tác vụ hiện tại kết thúc.',409);
+        const otherAccountQueue=await env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_sync_job_items i JOIN wallet_sync_jobs j ON j.id=i.job_id
+          WHERE i.wallet_id IN (${walletMarks}) AND i.status='queued' AND j.job_type='manual_account' AND j.uid<>?`).bind(...walletIds,actor.uid).first();
+        if(Number(otherAccountQueue?.n||0)>0) return error('Một hoặc nhiều Wallet đang nằm trong yêu cầu đồng bộ của tài khoản khác.',409);
+        await env.DB.prepare(`UPDATE wallet_sync_job_items SET status='skipped',finished_at=CURRENT_TIMESTAMP,
+          detail='Được thay thế bởi yêu cầu Sync thủ công cấp tài khoản.'
+          WHERE wallet_id IN (${walletMarks}) AND status='queued'
+            AND job_id IN (SELECT id FROM wallet_sync_jobs WHERE job_type='global_automatic' AND status IN ('queued','running'))`).bind(...walletIds).run();
+        await env.DB.prepare(`UPDATE wallet_sync_jobs SET
+          completed_count=(SELECT COUNT(*) FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('success','skipped')),
+          failed_count=(SELECT COUNT(*) FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status='failed'),
+          status=CASE WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('queued','running')) THEN 'running'
+            WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status='failed') THEN 'partial' ELSE 'success' END,
+          finished_at=CASE WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('queued','running')) THEN NULL ELSE CURRENT_TIMESTAMP END
+          WHERE job_type='global_automatic' AND status IN ('queued','running')`).run();
         const cooldownClaim=await env.DB.prepare(`INSERT INTO wallet_sync_account_state(uid,last_manual_sync_at,updated_at)
           VALUES(?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
           ON CONFLICT(uid) DO UPDATE SET last_manual_sync_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
