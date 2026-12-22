@@ -71,8 +71,11 @@ async function fixture({planCode='FREE',automatic=false}={}){
 test('Account Sync queues all enabled Wallets once and rejects per-Wallet sync',async()=>{
   const {mf,db,api}=await fixture();
   try{
+    const maintenance=await db.prepare("SELECT setting_value FROM app_settings WHERE setting_key='maintenance_mode'").first();
+    assert.equal(maintenance?.setting_value,'false');
     const status=await api('/api/center/wallet-sync/status');
-    assert.equal(status.status,200);
+    const statusBody=await status.clone().json();
+    assert.equal(status.status,200,JSON.stringify(statusBody));
     const initial=await status.json();
     assert.equal(initial.plan_code,'FREE');
     assert.equal(initial.cooldown_seconds,60);
