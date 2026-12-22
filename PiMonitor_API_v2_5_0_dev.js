@@ -1486,6 +1486,8 @@ export default {
               !Number.isSafeInteger(historyLimit)||historyLimit<1||historyLimit>1000000||
               !Number.isSafeInteger(sortOrder)||sortOrder<0||sortOrder>100000) return error('Giới hạn hoặc thứ tự gói không hợp lệ.',400);
           if (!features||typeof features!=='object'||Array.isArray(features)||JSON.stringify(features).length>8000) return error('Quyền lợi gói phải là object JSON hợp lệ và tối đa 8 KB.',400);
+          const overLimitMembers=await getPlanWalletOverLimitMembers(env,code,walletLimit);
+          if(overLimitMembers.length)return json({success:false,error:'Không thể tạo gói với giới hạn Wallet thấp hơn số Wallet đang gán cho Member thuộc mã gói này.',over_limit_members:overLimitMembers},409);
           const after={plan_code:code,plan_name:name,price_amount:price,price_currency:currency,billing_period:period,wallet_limit:walletLimit,node_limit:0,history_limit:historyLimit,is_active:b.is_active===true,is_public:b.is_public===true,sort_order:sortOrder};
           try {
             const created=await env.DB.batch([
@@ -1521,6 +1523,8 @@ export default {
               !Number.isSafeInteger(historyLimit)||historyLimit<1||historyLimit>1000000||
               !Number.isSafeInteger(sortOrder)||sortOrder<0||sortOrder>100000) return error('Giới hạn hoặc thứ tự gói không hợp lệ.',400);
           if (b.features!==undefined&&(!b.features||typeof b.features!=='object'||Array.isArray(b.features)||featuresJson.length>8000)) return error('Quyền lợi gói phải là object JSON hợp lệ và tối đa 8 KB.',400);
+          const overLimitMembers=await getPlanWalletOverLimitMembers(env,old.plan_code,walletLimit);
+          if(overLimitMembers.length)return json({success:false,error:'Không thể giảm wallet_limit thấp hơn số Wallet đang gán cho Member của gói này. Hãy gỡ bớt quyền truy cập Wallet trước.',over_limit_members:overLimitMembers},409);
           const isActive=b.is_active===undefined?Number(old.is_active):b.is_active===true?1:0;
           const isPublic=b.is_public===undefined?Number(old.is_public):b.is_public===true?1:0;
           const after={plan_code:old.plan_code,plan_name:name,price_amount:price,price_currency:currency,billing_period:period,wallet_limit:walletLimit,node_limit:Number(old.node_limit||0),history_limit:historyLimit,is_active:isActive===1,is_public:isPublic===1,sort_order:sortOrder};
