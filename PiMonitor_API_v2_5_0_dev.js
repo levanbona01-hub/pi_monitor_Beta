@@ -42,8 +42,8 @@ export default {
       if (url.pathname === '/api/telegram/webhook' && method === 'POST') return handleTelegramWebhook(request,env);
       if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Nexus Monitor API', version: '2.5.0', message: 'Worker is running. Use /api/health.' });
       if (url.pathname === '/api/health' && method === 'GET') {
-        const r = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
-        return json({ success: true, version: '2.5.0', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
+        await env.DB.prepare('SELECT 1 AS connected').first();
+        return json({ success: true, version: '2.5.0', database: 'pi-monitoring-db', database_status: 'connected' });
       }
       // Public branding/help settings only; never expose arbitrary app_settings or secrets.
       if (url.pathname === '/api/public/config' && method === 'GET') {
@@ -54,6 +54,8 @@ export default {
       // Pi Auth endpoints are feature-gated and independent of legacy ADMIN_KEY routes.
       if (url.pathname === '/api/auth/pi' && method === 'POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.', 404);
+        const loginLimit=await consumePiLoginAttempt(env,request);
+        if(!loginLimit.allowed)return json({success:false,error:'Quá nhiều lần thử đăng nhập. Vui lòng chờ trước khi thử lại.',retry_after_seconds:loginLimit.retryAfterSeconds},429);
         const b = await readJson(request);
         const accessToken = String(b.access_token || '').trim();
         if (!accessToken || accessToken.length > 4096) return error('Pi access token không hợp lệ.', 400);
@@ -2086,11 +2088,16 @@ export default {
         return json({success:true,logs:rows.results||[]});
       }
       return error('Không tìm thấy API endpoint.',404);
-    } catch(e) { return error(String(e?.message || e || 'Unknown error'),Number(e?.status)||500); }
+    } catch(e) {
+      const status=Number(e?.status)||500;
+      if(status>=500){console.error('[PiMonitor API] request failed',{method,path:url.pathname,message:String(e?.message||e||'Unknown error').slice(0,500)});return error('Lỗi máy chủ. Vui lòng thử lại sau.',500);}
+      return error(String(e?.message||e||'Yêu cầu không hợp lệ.'),status);
+    }
   },
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(env.DB.prepare("DELETE FROM pi_auth_login_rate_limits WHERE updated_at < datetime('now','-1 day')").run());
     ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => { console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error)); throw error; }));
     ctx.waitUntil(runScheduledWalletSyncControl(env).catch(error => {
       console.error('[PiMonitor Cron] wallet sync control failed', {
@@ -2848,6 +2855,23 @@ async function createPiSession(env, uid) {
     .bind(hash, uid, expiresAt).run();
   return token;
 }
+async function consumePiLoginAttempt(env,request){
+  const ip=String(request.headers.get('CF-Connecting-IP')||'').trim();
+  // Cloudflare always supplies CF-Connecting-IP in production. Skip only in local runtimes
+  // where no trusted edge address is available; never trust X-Forwarded-For from clients.
+  if(!ip||ip.length>128)return {allowed:true,skipped:true,retryAfterSeconds:0};
+  const ipHash=await sha256Hex(ip);
+  const row=await env.DB.prepare(`INSERT INTO pi_auth_login_rate_limits(ip_hash,window_started_at,attempt_count,updated_at)
+    VALUES(?,CURRENT_TIMESTAMP,1,CURRENT_TIMESTAMP)
+    ON CONFLICT(ip_hash) DO UPDATE SET
+      window_started_at=CASE WHEN pi_auth_login_rate_limits.window_started_at<=datetime('now','-10 minutes') THEN CURRENT_TIMESTAMP ELSE pi_auth_login_rate_limits.window_started_at END,
+      attempt_count=CASE WHEN pi_auth_login_rate_limits.window_started_at<=datetime('now','-10 minutes') THEN 1 ELSE pi_auth_login_rate_limits.attempt_count+1 END,
+      updated_at=CURRENT_TIMESTAMP
+    RETURNING attempt_count,window_started_at`).bind(ipHash).first();
+  const attempts=Number(row?.attempt_count||0);
+  const wait=await env.DB.prepare("SELECT MAX(1,600-(unixepoch('now')-unixepoch(?))) AS seconds").bind(row?.window_started_at||new Date().toISOString()).first();
+  return {allowed:attempts<=10,retryAfterSeconds:Math.max(1,Number(wait?.seconds||600))};
+}
 async function readPiSession(request, env) {
   const token = bearerToken(request);
   if (!token || token.length > 256) return null;
@@ -2863,7 +2887,7 @@ async function isMaintenanceModeEnabled(env) {
   return ['true','1','yes'].includes(String(row?.setting_value||'').trim().toLowerCase());
 }
 function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(v.length!==env.ADMIN_KEY.length)return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);let d=0;for(let i=0;i<v.length;i++)d|=v.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return d?error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401):null;}
-async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{throw new Error('Nội dung yêu cầu phải là JSON hợp lệ.');}}
+async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');e.status=400;throw e;}}
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
 function historyMode(v){return String(v||'').toLowerCase()==='partial'?'partial':'all';}
@@ -2879,6 +2903,6 @@ function signedAmount(e){const n=Number(e.amount??e.starting_balance??0);if(e.ty
 function effectLabel(t){return ({account_credited:'Nhận tài sản',account_debited:'Chuyển tài sản',account_created:'Khởi tạo ví',claimable_balance_created:'Tạo khoản khóa',claimable_balance_claimed:'Nhận khoản khóa',trade:'Giao dịch',offer_created:'Tạo lệnh',offer_removed:'Xóa lệnh',offer_updated:'Cập nhật lệnh'})[t]||t||'Biến động';}
 function compareToken(a,b){a=String(a||'');b=String(b||'');if(/^\d+$/.test(a)&&/^\d+$/.test(b)){a=a.replace(/^0+(?=\d)/,'');b=b.replace(/^0+(?=\d)/,'');return a.length===b.length?(a===b?0:a<b?-1:1):a.length<b.length?-1:1;}return a.localeCompare(b);}
 function vnTime(s){const d=new Date(s);if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(d).replace(',','');}
-function cors(){return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,Idempotency-Key','Content-Type':'application/json; charset=utf-8'};}
+function cors(){return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,Idempotency-Key','Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};}
 function json(x,status=200){return new Response(JSON.stringify(x,null,2),{status,headers:cors()});}
 function error(s,status=400){return json({success:false,error:String(s).slice(0,1800)},status);}
