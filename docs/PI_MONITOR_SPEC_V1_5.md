@@ -846,9 +846,9 @@ liệu phải được thiết kế nền tảng từ đầu để tránh phải
 - Nút Sync của tài khoản tạo một yêu cầu cho toàn bộ địa chỉ ví thuộc tài khoản đó. Server phải kiểm tra quyền lợi gói, trạng thái Wallet, cooldown, rate limit, hàng đợi, concurrency và chống tạo job trùng.
 
 ### Cooldown theo tài khoản và cấu hình riêng từng gói
-- Owner/Admin thiết lập giá trị cooldown N (phút) riêng cho từng gói thành viên trong trang quản trị; không dùng một N chung cho tất cả gói.
-- Cooldown được áp dụng **theo tài khoản**: một tài khoản chỉ được gửi yêu cầu Sync tiếp theo khi đã hết N phút của gói mà tài khoản đang sử dụng. Không áp dụng riêng từng ví.
-- Khi một tài khoản nhấn Sync, server xác định gói/quyền lợi hiện hành ở phía server, lấy N tương ứng từ cấu hình quản trị và kiểm tra/cập nhật thời điểm yêu cầu gần nhất theo cách atomic để chặn yêu cầu đồng thời hoặc lặp.
+- Owner/Admin thiết lập giá trị cooldown N **theo giây** riêng cho từng gói trong trang quản trị; mỗi gói có giá trị độc lập, có thể tùy chỉnh và được lưu trong D1. Giá trị mặc định: **FREE = 60 giây, BASIC = 30 giây, PREMIUM = 15 giây**. Đây là giá trị khởi tạo, không phải giới hạn cố định.
+- Cooldown được áp dụng **theo tài khoản**: một tài khoản chỉ được gửi yêu cầu Sync tiếp theo khi đã hết N giây của gói mà tài khoản đang sử dụng. Không áp dụng riêng từng ví.
+- Khi một tài khoản nhấn Sync, server xác định gói/quyền lợi hiện hành ở phía server, lấy N giây tương ứng từ cấu hình quản trị (fallback theo mặc định của gói nếu cần khởi tạo) và kiểm tra/cập nhật thời điểm yêu cầu gần nhất theo cách atomic để chặn yêu cầu đồng thời hoặc lặp.
 - Thay đổi gói hoặc cấu hình N không được làm mất dấu thời điểm Sync gần nhất; mọi quyết định cho phép/từ chối phải dựa trên gói và cấu hình hiện hành tại thời điểm yêu cầu.
 - UI hiển thị thời gian còn lại, trạng thái hàng đợi/đang chạy, lần đồng bộ gần nhất và kết quả gần nhất; không hiển thị dữ liệu giả hoặc coi yêu cầu được xếp hàng là đã đồng bộ thành công.
 
