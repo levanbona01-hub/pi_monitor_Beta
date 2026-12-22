@@ -114,10 +114,12 @@ test('Global automatic mode blocks Free Sync and permits active paid plans with 
     assert.equal(payload.cooldown_seconds,30);
 
     await paid.db.prepare("INSERT INTO wallet_sync_account_state(uid,last_manual_sync_at) VALUES('member-1',CURRENT_TIMESTAMP)").run();
-    const limited=await paid.api('/api/center/wallet-sync',{method:'POST'});
-    assert.equal(limited.status,429);
     const globalJob=await paid.db.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,wallet_count) VALUES(NULL,'global_automatic','test-global-job','queued',2) RETURNING id").first();
     await paid.db.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,id FROM wallets WHERE enabled=1").bind(globalJob.id).run();
+    const limited=await paid.api('/api/center/wallet-sync',{method:'POST'});
+    assert.equal(limited.status,429);
+    const retained=await paid.db.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE job_id=? AND status='queued'").bind(globalJob.id).first();
+    assert.equal(retained.n,2);
     await paid.db.prepare("UPDATE wallet_sync_account_state SET last_manual_sync_at=datetime('now','-31 seconds') WHERE uid='member-1'").run();
     const accepted=await paid.api('/api/center/wallet-sync',{method:'POST'});
     assert.equal(accepted.status,202);
