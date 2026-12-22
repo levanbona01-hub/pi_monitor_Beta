@@ -16,4 +16,4 @@ After deployment, open:
 
 Expected: app `Pi Wallet Basic`, environment `TESTNET`, and database / Pi API key / owner key all ready.
 
-The login verification endpoint in this source calls `GET https://api.minepi.com/v2/me` with `Authorization: Bearer <accessToken>`.
+The login verification endpoint calls `GET https://api.minepi.com/v2/me` with `Authorization: Bearer <accessToken>`. The Testnet setting in `PI_SANDBOX` selects the app's Pi network; it is not the Pi SDK Sandbox flag.
