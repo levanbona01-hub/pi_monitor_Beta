@@ -11,6 +11,24 @@ const migrations=[
   'migrations/0006_plans_settings.sql','migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql'
 ];
+function splitSqlStatements(sql) {
+  const statements = [];
+  let current = '', inTrigger = false;
+  for (const line of sql.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!inTrigger && /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\b/i.test(trimmed)) inTrigger = true;
+    current += line + '\n';
+    if (trimmed.endsWith(';') && (!inTrigger || /\bEND;\s*$/i.test(trimmed))) {
+      const statement = current.trim().replace(/;\s*$/, '');
+      if (statement) statements.push(statement);
+      current = '';
+      inTrigger = false;
+    }
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
+}
+
 async function fixture(){
   const mf=new Miniflare({
     modules:true,scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
@@ -20,7 +38,7 @@ async function fixture(){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-    for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+    for(const statement of splitSqlStatements(sql)) await db.prepare(statement).run();
   }
   return {mf,db};
 }
