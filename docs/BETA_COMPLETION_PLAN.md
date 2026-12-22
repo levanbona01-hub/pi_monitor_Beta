@@ -253,6 +253,6 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Sync là nút cấp tài khoản, đồng bộ tất cả Wallet thuộc tài khoản; không đặt nút riêng từng ví.
 - Owner/Admin có công tắc Global Automatic Wallet Sync và chu kỳ tự động chung cho toàn bộ Wallet enabled.
 - Global ON: Free chỉ Refresh; paid có Sync thủ công. Global OFF: mọi gói có Sync thủ công, không có lịch tự động.
-- Cooldown N được cấu hình riêng cho từng gói trong trang Admin và áp dụng theo tài khoản. Server xác định gói hiện hành, enforce cooldown atomic, rate limit, queue/concurrency và chống job trùng.
+- Cooldown N giây được cấu hình riêng cho từng gói trong trang Admin và áp dụng theo tài khoản. Mặc định: FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây; Owner/Admin có thể tùy chỉnh từng gói. Server xác định gói hiện hành, enforce cooldown atomic, rate limit, queue/concurrency và chống job trùng.
 - Cần xác minh định nghĩa paid/free trong dữ liệu subscription hiện có trước khi code; không tự suy đoán entitlement.
 - Acceptance phải bao gồm kiểm thử API/server và giao diện; CI PASS không thay thế review bảo mật độc lập. Không chạy migration D1 thật hoặc deploy Worker khi chưa có Owner approval.
