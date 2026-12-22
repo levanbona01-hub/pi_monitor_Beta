@@ -1,7 +1,7 @@
 # API Security Audit — Nexus Monitor Beta
 
 **Date:** 2026-12-22 UTC  
-**Scope:** Pi Auth, Admin Center, Wallet/Wallet Sync, Member/Staff access, notifications, Web Push, reports, Support Tickets/SLA, legacy ADMIN_KEY routes.  
+**Scope:** Pi Auth, Admin Center, Wallet/Wallet Sync, Member/Staff access, notifications, Web Push, reports, Support Tickets/SLA, legacy ADMIN_KEY routes and shared ADMIN_KEY Admin Center actor.  
 **Status:** Static route-by-route review and automated CI checks completed. Cloudflare runtime validation and independent penetration review remain pending.
 
 ## Security controls verified in source
@@ -60,10 +60,18 @@ No confirmed cross-account exposure or permission bypass was identified in the r
 ## ADMIN_KEY Admin Center candidate — PR #88 (not merged)
 
 - A valid Worker Secret `ADMIN_KEY` is recognized by the Pi session resolver as a dedicated Admin actor with `uid=null`, `role='admin'`, and an explicit internal marker. The key is checked server-side and is not embedded in frontend assets or written to D1.
-- The actor receives Admin-scoped permission checks across the Center. Explicit Wallet list/detail/sync/enrichment paths also recognize the key actor instead of incorrectly relying on a Pi UID or per-user permission-grant row.
+- The actor receives Admin-scoped permission checks across the Center. Explicit Wallet list/detail/sync/enrichment paths also recognize the key actor instead of incorrectly relying on a Pi UID or per-user permission-grant row. The UI skips personal notification/Telegram/Push reads for this actor while retaining Admin template and delivery-history access.
 - Owner-only permission-grant administration, Owner role changes, and Owner transfer remain restricted to a real Pi Owner session. The UI hides the Owner-transfer page from Admin.
 - Because the key is shared and has no Pi UID, audit records use `actor_role='admin'` with `actor_uid=NULL`; this preserves role/action evidence but cannot identify which human holding the shared key performed an action. Use individual Pi Admin accounts when person-level attribution is required.
 - Personal Telegram/Web Push subscription controls are hidden in the shared-key session. Admin notification templates, announcements, delivery history and configuration remain available.
 - Admin feature flags are stored as non-secret `app_settings` values and checked server-side for Support Tickets, Wallet reports, staff-team management, scheduled Wallet Sync, Telegram delivery and Web Push delivery. Public config exposes only the safe flag states, never arbitrary settings or secrets.
-- Exact-head tests for candidate `b20179f9d1bb5e1547e01d4ceb3d78b1b56e2b3f`: Beta Wallet run `51012325773` SUCCESS; RBAC Team run `51012325975` SUCCESS. These runs predate the documentation-only follow-up commit; recheck CI on the final PR head before merge.
+- Exact-head tests for candidate `b85d9713fa2a88037b01da2f9992b1c10d4395bc`: Beta Wallet run `51013511620` SUCCESS; RBAC Team run `51013511563` SUCCESS; Pages validate run `51013511572` SUCCESS. The deployment job was skipped for this PR validation. UI personal-channel request isolation is additionally covered by inline UI regression assertions. Recheck CI on the final PR head after the current changes.
 - PR #88 remains open and unmerged. No Cloudflare Worker deployment, D1 migration, secret mutation, or Production change is included.
+
+
+### ADMIN_KEY identity and UI request isolation
+
+- ADMIN_KEY is a shared administrative identity with `uid=NULL`. All Admin Center authorization must branch on the explicit server-generated marker, not infer a UID or fabricate a Pi member record.
+- The UI now avoids personal in-app notification, Telegram link-status, notification-preference, personal schedule, Push subscription/status and daily-report requests when using ADMIN_KEY. It still loads the Admin-only notification template and delivery-history endpoints.
+- Personal test-send/linking remains blocked for ADMIN_KEY. A real Pi Admin account is required for personal channels and per-person audit attribution.
+- This is still source-level + automated CI evidence; live Cloudflare configuration and independent penetration review remain pending.
