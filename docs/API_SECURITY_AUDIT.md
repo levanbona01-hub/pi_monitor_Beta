@@ -31,7 +31,7 @@ PR #83 merge commit: c581112fa69568e01a362e2f8af43e37b9b92c4a.
 - Malformed JSON is a 400 client error.
 - Public /api/health no longer returns internal database table names.
 - JSON responses include Cache-Control: no-store, X-Content-Type-Options: nosniff, and Referrer-Policy: no-referrer.
-- D1 preflight QUERY 14 checks migration 0016 table/index presence; QUERY 15 reports Members exceeding plan wallet_limit.
+- D1 preflight QUERY 14 checks migration 0016 table/index presence; QUERY 15 reports Members exceeding plan wallet_limit; QUERY 16 verifies all five D1 entitlement triggers.
 - Member Wallet assignment and account Sync reject over-limit accounts; plan downgrades and plan wallet_limit reductions are rejected until excess Wallet links are removed. Member history responses are capped by plan history_limit; underlying history rows are never deleted. D1 triggers backstop concurrent and legacy writes.
 
 ## Automated evidence
