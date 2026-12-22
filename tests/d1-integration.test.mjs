@@ -615,6 +615,15 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       method: 'PATCH', adminKey: true, body: { wallet_name: 'Integration Wallet' }
     });
     assert.equal(response.status, 200, await response.clone().text());
+    const adminCreatedAddress='G'+'C'.repeat(55);
+    response = await api('/api/center/admin/wallets', {
+      method: 'POST', adminKey: true, body: {
+        wallet_name: 'ADMIN_KEY Created Wallet', address: adminCreatedAddress, history_mode: 'all', history_limit: 400
+      }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const adminCreatedWallet = await db.prepare('SELECT id FROM wallets WHERE address=?').bind(adminCreatedAddress).first();
+    assert.ok(Number(adminCreatedWallet?.id)>0, 'ADMIN_KEY must create a Wallet through the Admin API');
     response = await api('/api/center/admin/members/member-1/wallets', {
       method: 'PUT', adminKey: true, body: { wallet_ids: [walletId] }
     });
