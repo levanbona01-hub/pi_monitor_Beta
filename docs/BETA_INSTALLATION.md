@@ -61,19 +61,21 @@ Before applying migrations to an existing database:
    - `migrations/0014_wallet_sync_account_control.sql` (adds account plan code, per-plan cooldowns, account sync queue and worker lease)
    - `migrations/0015_support_ticket_sla_pause_resume.sql` (adds the additive SLA pause timestamp; does not rewrite existing tickets)
    - `migrations/0016_pi_auth_login_rate_limit.sql` (adds hashed trusted-edge-IP Pi login rate-limit state and cleanup index)
+   - `migrations/0017_enforce_member_plan_wallet_limits.sql` (adds D1 triggers that enforce Member Wallet entitlements and block over-limit plan downgrades without deleting access rows)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. After migrations 0007–0008, run Query 8 and confirm the Telegram delivery, preferences and report objects are present.
 9. After migration 0010, run Query 9 and confirm all Web Push settings, subscription and outbox objects are present. Push remains disabled by default.
 10. After migrations 0013–0015, run Query 12 and confirm SLA policy, due-date and pause fields are present. Do not invent or seed SLA targets; Owner/Admin configures them in Center.
 11. After migration 0016, run Query 14 and confirm the rate-limit table, all four columns and its index are PRESENT.
-12. Run Query 6 (`PRAGMA foreign_key_check`) after the complete migration sequence and confirm it returns no rows.
-13. Verify `/api/health` returns `database_status: connected`; it intentionally no longer exposes internal table names.
-14. Keep the backup until the first Beta acceptance test succeeds.
+12. After migration 0017, run Query 15 and confirm it returns zero Member accounts whose assigned Wallet count exceeds the plan wallet_limit.
+13. Run Query 6 (`PRAGMA foreign_key_check`) after the complete migration sequence and confirm it returns no rows.
+14. Verify `/api/health` returns `database_status: connected`; it intentionally no longer exposes internal table names.
+15. Keep the backup until the first Beta acceptance test succeeds.
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0016; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6, Query 8–9, Query 12 and Query 14 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0017; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6, Query 8–9, Query 12, Query 14 and Query 15 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
@@ -139,6 +141,7 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - [ ] Maintenance ON blocks Member/Staff while Owner/Admin can still sign in and turn maintenance OFF.
 - [ ] Wallet Sync auto mode ON/OFF follows the Owner/Admin setting; Member Refresh reads stored data only; manual Sync enforces plan cooldown.
 - [ ] Owner/Admin can create a category/priority SLA policy; deadlines appear on new tickets; waiting_member pauses and a Member reply resumes the clock.
+- [ ] Member Wallet assignment is rejected when it exceeds plan wallet_limit; reducing a plan limit or downgrading a Member is blocked until excess Wallet access is removed; plan history_limit caps Member history without deleting stored rows.
 - [ ] Pi login returns HTTP 429 after more than 10 attempts from the same trusted edge IP inside 10 minutes.
 - [ ] Unexpected server errors return a generic message; API responses are no-store.
 
