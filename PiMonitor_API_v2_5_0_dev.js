@@ -170,6 +170,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor = await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (actor.is_legacy_admin_key && method==='PATCH') return error('ADMIN_KEY không có hồ sơ Pi cá nhân để thay đổi tùy chọn thông báo.',403);
         if (method === 'PATCH') {
           const body=await readJson(request);
           for (const channel of ['in_app','telegram']) if (body[channel] !== undefined) {
@@ -234,12 +235,14 @@ export default {
         }
         if (url.pathname === '/api/center/push/subscription' && method==='POST') {
           if(!await isFeatureFlagEnabled(env,'web_push_delivery'))return error('Tính năng gửi Web Push đang tắt.',404);
+          if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có hồ sơ Pi cá nhân để liên kết Web Push.',403);
           const body=await readJson(request);
           const result=await saveWebPushSubscription(env,actor.uid,body,request.headers.get('User-Agent')||'');
           if (result.error) return error(result.error,result.status||400);
           return json(result,201);
         }
         if (url.pathname === '/api/center/push/subscription' && method==='DELETE') {
+          if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có hồ sơ Pi cá nhân để quản lý Web Push.',403);
           let body={};try{body=await readJson(request)}catch{}
           const result=await removeWebPushSubscription(env,actor.uid,body.endpoint||'');
           if (result.error) return error(result.error,result.status||400);
@@ -459,6 +462,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (method==='GET') return json({success:true,...await getNotificationSettings(env,actor.uid)});
+        if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có hồ sơ Pi cá nhân để thay đổi lịch nhận thông báo.',403);
         const body=await readJson(request);
         const result=await saveNotificationSettings(env,actor.uid,body);
         if (result.error) return error(result.error,result.status||400);
@@ -469,6 +473,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có hồ sơ Pi cá nhân để liên kết Telegram.',403);
         if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) return error('Telegram Bot chưa được cấu hình đầy đủ ở phía máy chủ.',503);
         const result=await createTelegramLinkCode(env,actor.uid);
         if (result.error) return error(result.error,result.status||400);
@@ -486,6 +491,7 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có hồ sơ Pi cá nhân để quản lý liên kết Telegram.',403);
         return json(await unlinkTelegram(env,actor.uid));
       }
       if (url.pathname === '/api/center/admin/notification-templates/preview' && method==='POST') {
