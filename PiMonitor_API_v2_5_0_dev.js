@@ -515,7 +515,7 @@ export default {
             JSON.stringify({recipients:result.recipients})).run();
         return json({success:true,...result,message:'Đã phát hành thông báo hệ thống.'},201);
       }
-      if (url.pathname === '/api/center/wallet-sync' && (method==='GET' || method==='POST')) {
+      if ((url.pathname === '/api/center/wallet-sync/status' && method==='GET') || (url.pathname === '/api/center/wallet-sync' && method==='POST')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
