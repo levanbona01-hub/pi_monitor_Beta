@@ -39,3 +39,13 @@ WHEN NEW.role='member'
 BEGIN
   SELECT RAISE(ABORT,'MEMBER_PLAN_WALLET_LIMIT_EXCEEDED');
 END;
+
+CREATE TRIGGER IF NOT EXISTS trg_member_wallet_limit_update
+BEFORE UPDATE OF uid,wallet_id ON pi_member_wallet_access
+WHEN (SELECT role FROM pi_auth_members WHERE uid=NEW.uid)='member'
+ AND (SELECT COUNT(*) FROM pi_member_wallet_access
+      WHERE uid=NEW.uid AND NOT (uid=OLD.uid AND wallet_id=OLD.wallet_id)) >=
+     COALESCE((SELECT wallet_limit FROM plans WHERE plan_code=(SELECT plan_code FROM pi_auth_members WHERE uid=NEW.uid)),1)
+BEGIN
+  SELECT RAISE(ABORT,'MEMBER_WALLET_LIMIT_EXCEEDED');
+END;
