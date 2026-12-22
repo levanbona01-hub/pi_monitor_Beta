@@ -104,6 +104,7 @@ export async function createSupportTicket(env,actor,input,idempotencyKey=''){
   return {success:true,duplicate:Number(batch[0]?.meta?.changes||0)===0,ticket:await getSupportTicket(env,ticket.id)};
 }
 export async function addSupportTicketMessage(env,actor,ticketId,input,{internal=false,idempotencyKey=''}={}){
+  await evaluateSupportTicketSla(env);
   const body=cleanText(input?.body,5001);
   if(!body)return {error:'Nội dung phản hồi không được để trống.',status:400};
   if(body.length>5000)return {error:'Phản hồi vượt quá 5.000 ký tự.',status:400};
