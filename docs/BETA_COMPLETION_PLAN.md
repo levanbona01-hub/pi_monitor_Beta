@@ -244,3 +244,15 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Không dừng Cron, Telegram/Web Push, health check hoặc legacy ADMIN_KEY routes.
 - Test mới: `tests/maintenance-mode-access.test.mjs`. Beta Wallet run `50973883048` và RBAC Team run `50973883032` đều PASS trên cùng commit `a4ef323db92a3bc32b2f2833f2ba48f6d02e4669`.
 - Các setting `app_name`, `default_sync_interval`, `support_url`, `notification_digest_minutes` vẫn chưa có runtime consumer; không đánh dấu hoàn tất. Không deploy Worker hoặc thay đổi D1 thật.
+
+
+## Wallet Sync — yêu cầu Owner xác nhận ngày 2026-12-22
+
+Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature:
+- Refresh chỉ đọc dữ liệu Wallet/history hiện có trong D1; tuyệt đối không gọi Pi API, tạo sync job hoặc tiêu thụ cooldown. Không polling/auto-refresh mỗi 15 giây khi thành viên đăng nhập.
+- Sync là nút cấp tài khoản, đồng bộ tất cả Wallet thuộc tài khoản; không đặt nút riêng từng ví.
+- Owner/Admin có công tắc Global Automatic Wallet Sync và chu kỳ tự động chung cho toàn bộ Wallet enabled.
+- Global ON: Free chỉ Refresh; paid có Sync thủ công. Global OFF: mọi gói có Sync thủ công, không có lịch tự động.
+- Cooldown N được cấu hình riêng cho từng gói trong trang Admin và áp dụng theo tài khoản. Server xác định gói hiện hành, enforce cooldown atomic, rate limit, queue/concurrency và chống job trùng.
+- Cần xác minh định nghĩa paid/free trong dữ liệu subscription hiện có trước khi code; không tự suy đoán entitlement.
+- Acceptance phải bao gồm kiểm thử API/server và giao diện; CI PASS không thay thế review bảo mật độc lập. Không chạy migration D1 thật hoặc deploy Worker khi chưa có Owner approval.
