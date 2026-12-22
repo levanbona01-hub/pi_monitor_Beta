@@ -697,6 +697,18 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       method: 'PATCH', adminKey: true, body: { settings: { feature_flag_staff_team_management: true } }
     });
     assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_telegram_delivery: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/telegram/link-code', { method: 'POST', adminKey: true })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_telegram_delivery: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const pushConfig = await (await api('/api/center/push/config', { adminKey: true })).json();
+    assert.equal(pushConfig.feature_enabled, false);
+    assert.equal((await api('/api/center/push/subscription', { method: 'POST', adminKey: true, body: {} })).status, 404);
 
     // Owner-only permission administration remains unavailable to ADMIN_KEY.
     response = await api('/api/center/admin/permission-grants', { adminKey: true });
