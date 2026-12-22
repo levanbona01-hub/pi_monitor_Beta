@@ -757,7 +757,9 @@ export default {
             ORDER BY w.id DESC`).bind(actor.uid,actor.uid).all();
         }
         const canManage=await centerAdminAllowed(actor,'wallets.manage');
-        return json({success:true,wallets:rows.results||[],can_manage:canManage});
+        const planLimits=actor.role==='member'?await getMemberPlanLimits(env,actor.uid):null;
+        const assignedWalletCount=actor.role==='member'?Number((await getMemberWalletAssignmentCount(env,actor.uid))||0):null;
+        return json({success:true,wallets:rows.results||[],can_manage:canManage,plan_limits:planLimits,assigned_wallet_count:assignedWalletCount,over_limit_count:planLimits?Math.max(0,assignedWalletCount-Number(planLimits.wallet_limit)):0});
       }
       const centerWalletStatusMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync-status$/);
       if (centerWalletStatusMatch && method==='GET') {
