@@ -21,7 +21,12 @@ If the Worker is deployed under another hostname, update this value before publi
 
 1. Open Cloudflare Dashboard → Workers & Pages.
 2. Create or open the Worker used for the Pi Monitor API.
-3. Publish the contents of `PiMonitor_API_v2_5_0_dev.js` as an ES module Worker.
+3. Publish the Worker as an **ES module with all local modules**, not as a single pasted file. The entry point is `PiMonitor_API_v2_5_0_dev.js`; it imports these sibling modules from the repository root:
+   - `notification-center.mjs`
+   - `web-push.mjs`
+   - `report-export.mjs`
+   - `support-tickets.mjs`
+   Keep the exact filenames and relative import paths. In the Cloudflare Dashboard code editor, add each imported file as a separate module in the same Worker before saving/deploying. If using a CLI-based deployment, upload the entry point and all four modules together as one Worker project. **Do not deploy only the entry-point file**: unresolved imports will prevent the Worker from starting.
 4. In Worker Settings → Bindings, add a D1 database binding:
    - Variable name: `DB`
    - Database: the existing Pi Monitor database (the Worker header currently documents `pi-monitoring-db`).
@@ -189,3 +194,18 @@ Apply `migrations/0011_support_tickets.sql` and `migrations/0012_support_ticket_
 - The key is a shared Admin identity with no individual Pi UID. Audit entries record the Admin role and null actor UID; use individual Pi Admin sessions where person-level attribution is required.
 - Owner-only permission grants, Admin-role promotion/demotion and Owner transfer require a real Pi Owner session. Personal Telegram/Web Push channels and personal notification preferences are excluded.
 - Keep the key only in Cloudflare Worker Secrets. Never paste it into GitHub, frontend source, D1 settings, or logs.
+
+
+### Worker module inventory and deployment integrity
+
+The API entry point is not standalone. Before any Beta deployment, verify that the Worker editor/project contains all five source modules and that each import resolves:
+
+| File | Role |
+|---|---|
+| `PiMonitor_API_v2_5_0_dev.js` | ES module Worker entry point; routes, auth/RBAC, Wallet Sync and scheduled handler |
+| `notification-center.mjs` | Telegram, notification preferences/templates, announcements and delivery outbox |
+| `web-push.mjs` | VAPID, subscription management and Web Push delivery outbox |
+| `report-export.mjs` | Time-zone-aware CSV/XLSX generation |
+| `support-tickets.mjs` | Support Ticket and SLA business logic |
+
+The repository currently does not include a Wrangler deployment configuration with the real Cloudflare D1 database ID. Do not invent a database ID or run a CLI deploy with a placeholder. For the first controlled Beta setup, use the Cloudflare Dashboard to bind the existing Beta D1 by its actual ID and add the five files above. A reproducible Wrangler config can be added once the target database ID and deployment environment are confirmed.
