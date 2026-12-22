@@ -106,4 +106,5 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Global ON: Free chỉ có Refresh; paid có thêm Sync thủ công. Global OFF: tất cả gói có Sync thủ công; không chạy đồng bộ tự động.
 - Cooldown N giây được Owner/Admin thiết lập riêng theo từng gói trong trang quản trị; mặc định FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây và có thể tùy chỉnh. Giới hạn áp dụng theo tài khoản, lấy N theo gói hiện hành; không áp dụng riêng từng ví.
 - Bắt buộc kiểm soát ở server: gói/quyền lợi, cooldown atomic, rate limit, hàng đợi, concurrency và chống tác vụ trùng. Không xem việc ẩn nút trên giao diện là kiểm soát quyền.
-- Đây là yêu cầu đã thống nhất, chưa phải xác nhận đã triển khai; cần code, migration, test và nghiệm thu trước khi đánh dấu hoàn tất.
+- **Trạng thái:** Đang triển khai trên nhánh `feature/admin-runtime-settings-sla-2026-12-22`; migration 0014, API account-sync/cooldown, queue worker, Admin settings và Member controls đã được thêm. Test/CI, review bảo mật, xác minh Cron Trigger và nghiệm thu vẫn đang chờ. Chưa merge, chưa deploy Worker và chưa chạy migration D1 thật.
+- `plan_code` của thành viên mặc định FREE; Owner/Admin có thể gán gói đang active. Thanh toán Pi và tự động kích hoạt thuê bao chưa được triển khai.
