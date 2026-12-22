@@ -21,12 +21,12 @@ const migrations=[
 ];
 function splitSqlStatements(sql){
   const statements=[];let current='',inTrigger=false;
-  for(const line of sql.split(/\\r?\\n/)){
+  for(const line of sql.split(/\r?\n/)){
     const trimmed=line.trim();
-    if(!inTrigger&&/^CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?TRIGGER\\b/i.test(trimmed))inTrigger=true;
-    current+=line+'\\n';
-    if(trimmed.endsWith(';')&&(!inTrigger||/\\bEND;\\s*$/i.test(trimmed))){
-      const statement=current.trim().replace(/;\\s*$/,'');if(statement)statements.push(statement);
+    if(!inTrigger&&/^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\b/i.test(trimmed))inTrigger=true;
+    current+=line+'\n';
+    if(trimmed.endsWith(';')&&(!inTrigger||/\bEND;\s*$/i.test(trimmed))){
+      const statement=current.trim().replace(/;\s*$/,'');if(statement)statements.push(statement);
       current='';inTrigger=false;
     }
   }
