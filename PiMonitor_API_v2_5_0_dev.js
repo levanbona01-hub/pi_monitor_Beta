@@ -855,7 +855,7 @@ export default {
             next_cursor:hasMore&&last?{time_utc:last.time_utc,id:last.id}:null}});
       }
       async function centerWalletViewAllowed(actor,walletId) {
-        if (actor.role==='owner') return true;
+        if (actor.is_legacy_admin_key || actor.role==='owner') return true;
         if (actor.role==='member') {
           const link=await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
           return !!link;
@@ -939,6 +939,7 @@ export default {
         return !!grant;
       }
       async function centerAdminReportPermissionAllowed(actor,permission,walletId) {
+        if(actor.is_legacy_admin_key)return true;
         if(actor.role!=='admin')return false;
         const deny=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants
           WHERE uid=? AND permission_code=? AND effect='deny'
@@ -1060,7 +1061,7 @@ export default {
           }
           return false;
         };
-        if (actor.role === 'owner') return true;
+        if (actor.is_legacy_admin_key || actor.role === 'owner') return true;
         if (actor.role !== 'admin') return deny();
         const grant = await env.DB.prepare("SELECT 1 AS ok FROM pi_auth_permission_grants g WHERE g.uid=? AND g.permission_code=? AND g.effect='allow' AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP) AND g.scope_type='global' AND g.scope_id='*' AND NOT EXISTS (SELECT 1 FROM pi_auth_permission_grants d WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny' AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP) AND d.scope_type='global' AND d.scope_id='*') LIMIT 1").bind(actor.uid,permission).first();
         return grant ? true : deny();
@@ -2926,6 +2927,7 @@ async function getPlanWalletOverLimitMembers(env,planCode,walletLimit){
 async function readPiSession(request, env) {
   const token = bearerToken(request);
   if (!token || token.length > 256) return null;
+  if (isValidAdminKeyToken(token,env)) return {uid:null,username:'Quản trị ADMIN_KEY',role:'admin',status:'active',is_legacy_admin_key:true};
   const hash = await sha256Hex(token);
   return await env.DB.prepare(`SELECT s.uid,s.expires_at,m.username,m.role,m.status
     FROM pi_auth_sessions s INNER JOIN pi_auth_members m ON m.uid=s.uid
@@ -2937,7 +2939,8 @@ async function isMaintenanceModeEnabled(env) {
   const row = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='maintenance_mode'").first();
   return ['true','1','yes'].includes(String(row?.setting_value||'').trim().toLowerCase());
 }
-function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(v.length!==env.ADMIN_KEY.length)return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);let d=0;for(let i=0;i<v.length;i++)d|=v.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return d?error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401):null;}
+function isValidAdminKeyToken(token,env){if(!env.ADMIN_KEY||token.length!==env.ADMIN_KEY.length)return false;let diff=0;for(let i=0;i<token.length;i++)diff|=token.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return diff===0;}
+function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';return isValidAdminKeyToken(v,env)?null:error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);}
 async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');e.status=400;throw e;}}
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
