@@ -91,6 +91,7 @@ Before applying migrations to an existing database:
    - `migrations/0015_support_ticket_sla_pause_resume.sql` (adds the additive SLA pause timestamp; does not rewrite existing tickets)
    - `migrations/0016_pi_auth_login_rate_limit.sql` (adds hashed trusted-edge-IP Pi login rate-limit state and cleanup index)
    - `migrations/0017_enforce_member_plan_wallet_limits.sql` (adds D1 triggers that enforce Member Wallet entitlements and block over-limit plan downgrades without deleting access rows)
+   - `migrations/0018_wallet_history_enrichment_index.sql` (adds an index for bounded scheduled history-enrichment candidate selection)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. After migrations 0007–0008, run Query 8 and confirm the Telegram delivery, preferences and report objects are present.
@@ -107,7 +108,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0017; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run all read-only Queries 3–16 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0018; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run all read-only Queries 3–16 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
@@ -182,7 +183,7 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 
 ## 10. Known release blockers / limitations
 
-- The baseline migration has a SQLite smoke test and a read-only Cloudflare D1 preflight script at `docs/D1_PREFLIGHT.sql`, but migrations 0000–0017 have not yet been applied to a real Cloudflare D1 database. Run the preflight against the intended Beta test database before applying migrations.
+- The baseline migration has a SQLite smoke test and a read-only Cloudflare D1 preflight script at `docs/D1_PREFLIGHT.sql`, but migrations 0000–0018 have not yet been applied to a real Cloudflare D1 database. Run the preflight against the intended Beta test database before applying migrations.
 - The current Pi SDK sandbox flag and Mainnet Horizon setting must be verified as the intended Beta network combination.
 - The legacy `ADMIN_KEY` wallet DELETE route is disabled and returns HTTP 405. Wallets must be disabled for tracking instead; existing history and related records are retained.
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
@@ -192,11 +193,11 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 
 ## Notification delivery, Web Push and reports — migrations 0007–0010
 
-These features are merged into `main` and are included in the required migration sequence 0000–0017. Migration 0007 adds the separate Telegram outbox; migration 0008 adds member delivery settings/preferences and report snapshots; migration 0009 seeds safe templates; migration 0010 adds Web Push subscriptions/outbox (Push defaults OFF). Run Query 8 and Query 9 after applying the full sequence. This describes repository schema only; the user's live Cloudflare D1 has not been upgraded.
+These features are merged into `main` and are included in the required migration sequence 0000–0018. Migration 0007 adds the separate Telegram outbox; migration 0008 adds member delivery settings/preferences and report snapshots; migration 0009 seeds safe templates; migration 0010 adds Web Push subscriptions/outbox (Push defaults OFF). Run Query 8 and Query 9 after applying the full sequence. This describes repository schema only; the user's live Cloudflare D1 has not been upgraded.
 
 ## Support Ticket and SLA schema — migrations 0011–0015
 
-These features are merged into `main` and are included in the required migration sequence 0000–0017. Migrations 0011–0013 add tickets, message idempotency and SLA policy/deadline data; migration 0015 adds SLA pause/resume. Migration 0014 adds account-level Wallet Sync controls. Run Query 10 and Query 12 for ticket/SLA schema, Query 6 for foreign-key integrity, and Queries 15–16 for Member plan-limit triggers. Preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
+These features are merged into `main` and are included in the required migration sequence 0000–0018. Migrations 0011–0013 add tickets, message idempotency and SLA policy/deadline data; migration 0015 adds SLA pause/resume. Migration 0014 adds account-level Wallet Sync controls. Run Query 10 and Query 12 for ticket/SLA schema, Query 6 for foreign-key integrity, and Queries 15–16 for Member plan-limit triggers. Preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
 
 
 ### Shared ADMIN_KEY Admin session
