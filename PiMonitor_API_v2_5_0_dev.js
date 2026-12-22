@@ -1163,7 +1163,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (!await centerAdminAllowed(actor,'members.view',true)) return error('Bạn không có quyền xem danh sách thành viên.',403);
-        const rows=await env.DB.prepare(`SELECT uid,username,role,status,created_at,updated_at,last_login_at
+        const rows=await env.DB.prepare(`SELECT uid,username,role,status,plan_code,created_at,updated_at,last_login_at
           FROM pi_auth_members ORDER BY created_at DESC LIMIT 500`).all();
         return json({success:true,members:rows.results||[]});
       }
@@ -1174,15 +1174,16 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (!await centerAdminAllowed(actor,'members.manage',true)) return error('Bạn không có quyền quản lý thành viên.',403);
         const uid=decodeURIComponent(centerMemberMatch[1]), body=await readJson(request);
-        const current=await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(uid).first();
+        const current=await env.DB.prepare('SELECT uid,username,role,status,plan_code FROM pi_auth_members WHERE uid=?').bind(uid).first();
         if (!current) return error('Không tìm thấy thành viên.',404);
         if (current.role==='owner' || uid===actor.uid) return error('Không thể thay đổi Owner hoặc tự thay đổi tài khoản qua API này.',403);
-        const role=body.role===undefined?current.role:String(body.role), status=body.status===undefined?current.status:String(body.status);
-        if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status)) return error('Vai trò hoặc trạng thái không hợp lệ.',400);
+        const role=body.role===undefined?current.role:String(body.role), status=body.status===undefined?current.status:String(body.status),planCode=body.plan_code===undefined?String(current.plan_code||'FREE').toUpperCase():String(body.plan_code).trim().toUpperCase();
+        if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status) || !/^[A-Z0-9_-]{2,24}$/.test(planCode)) return error('Vai trò, trạng thái hoặc mã gói không hợp lệ.',400);
+        if (body.plan_code!==undefined) { if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền thay đổi gói thành viên.',403); if (planCode!=='FREE') { const activePlan=await env.DB.prepare('SELECT 1 AS ok FROM plans WHERE plan_code=? AND is_active=1').bind(planCode).first(); if (!activePlan) return error('Gói được chọn không tồn tại hoặc chưa được kích hoạt.',400); } }
         if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) { await centerOwnerAllowed(actor,'members.admin_role'); return error('Chỉ Owner được thay đổi vai trò Admin.',403); }
-        await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,uid).run();
+        await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,plan_code=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,planCode,uid).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
-          VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status})).run();
+          VALUES(?,?,'member.update','member',?,'success',?,?)`).bind(actor.uid,actor.role,uid,JSON.stringify(current),JSON.stringify({role,status,plan_code:planCode})).run();
         if(role!==current.role||status!==current.status){
           const details=[];
           if(role!==current.role)details.push('Vai trò đã thay đổi thành '+role+'.');
@@ -1195,7 +1196,7 @@ export default {
             data:{event:'member.update',role,status}
           });
         }
-        return json({success:true,member:{uid,role,status}});
+        return json({success:true,member:{uid,role,status,plan_code:planCode}});
       }
       if (url.pathname === '/api/center/admin/staff-directory' && method === 'GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
