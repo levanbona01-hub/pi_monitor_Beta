@@ -61,6 +61,9 @@ export default {
         if (!member || member.status !== 'active') {
           return json({success:false,account_status:member?.status||'pending',message:'Tài khoản đã được xác minh với Pi nhưng đang chờ Quản trị viên kích hoạt.'},403);
         }
+        if (await isMaintenanceModeEnabled(env) && !['owner','admin'].includes(String(member.role||'').toLowerCase())) {
+          return json({success:false,code:'MAINTENANCE_MODE',message:'Hệ thống đang bảo trì. Chỉ Owner và Admin được phép truy cập trong thời gian này.'},503);
+        }
         const sessionToken = await createPiSession(env, member.uid);
         await env.DB.prepare('UPDATE pi_auth_members SET last_login_at=CURRENT_TIMESTAMP WHERE uid=?').bind(member.uid).run();
         return json({success:true,session_token:sessionToken,token_type:'Bearer',user:member});
@@ -77,6 +80,14 @@ export default {
         if (token) await env.DB.prepare('UPDATE pi_auth_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE session_hash=? AND revoked_at IS NULL')
           .bind(await sha256Hex(token)).run();
         return json({success:true,message:'Đã đăng xuất phiên hiện tại.'});
+      }
+      // Maintenance mode is enforced server-side for every authenticated Center API.
+      // Owner and Admin retain access; Member and Staff sessions are denied.
+      if (url.pathname.startsWith('/api/center/') && await isMaintenanceModeEnabled(env)) {
+        const actor = await readPiSession(request, env);
+        if (actor && !['owner','admin'].includes(String(actor.role||'').toLowerCase())) {
+          return json({success:false,code:'MAINTENANCE_MODE',message:'Hệ thống đang bảo trì. Chỉ Owner và Admin được phép truy cập trong thời gian này.'},503);
+        }
       }
       // Personal in-app Notification Center. Each query is strictly bound to the authenticated UID.
       if (url.pathname === '/api/center/notifications' && method === 'GET') {
@@ -2632,6 +2643,10 @@ async function readPiSession(request, env) {
     WHERE s.session_hash=? AND s.revoked_at IS NULL
       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
       AND m.status='active'`).bind(hash).first();
+}
+async function isMaintenanceModeEnabled(env) {
+  const row = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='maintenance_mode'").first();
+  return ['true','1','yes'].includes(String(row?.setting_value||'').trim().toLowerCase());
 }
 function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(v.length!==env.ADMIN_KEY.length)return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);let d=0;for(let i=0;i<v.length;i++)d|=v.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return d?error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401):null;}
 async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{throw new Error('Nội dung yêu cầu phải là JSON hợp lệ.');}}
