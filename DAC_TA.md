@@ -41,3 +41,33 @@
 - Phân biệt rõ: đã lập trình, đã kiểm thử và đã được Owner nghiệm thu.
 
 **Chỉ dẫn:** Khi người thực hiện quên yêu cầu, hãy mở file `DAC_TA.md` này và làm theo các tài liệu được liên kết. Đây là điểm vào nhanh, không thay thế nội dung chi tiết của đặc tả v1.5.
+
+
+## Trạng thái repository đã xác minh — 2026-12-22 (sau PR #75)
+
+Snapshot này thay thế các mô tả trạng thái PR/nhánh cũ ở những mục snapshot trước ngày 2026-12-22. Nội dung đặc tả chức năng và phạm vi Wallet Beta không thay đổi.
+
+- `main` HEAD: `cd5d205c355c6a7d3d14a59d37511d559ffabb41` (PR #75 đã merge).
+- PR #66, #72, #76, #78 và #75 đã merge vào main. Các workflow Beta Wallet/RBAC exact-head đã PASS cho #66, #72, #76, #78 theo các run đã ghi trong nhật ký GPT #54 và Developer #58.
+- Không có Pull Request đang mở tại thời điểm truy vấn ngày 2026-12-22.
+- GitHub trả về 66 nhánh. Đây mới là số lượng nhánh, chưa phải kết quả phân loại hoàn chỉnh từng nhánh.
+- So sánh một nhóm nhánh tích hợp/feature với main cho thấy nhiều nhánh đã diverged hoặc behind; không được merge lại nguyên trạng. Cần tiếp tục đối chiếu từng nhánh với PR/commit và xác định phần thay đổi độc nhất.
+- Hai cặp nhánh có cùng HEAD SHA, do đó nội dung hiện tại giống nhau: `feature/staff-team-rbac-ui-v1` / `feature/staff-team-rbac-v1`; `fix/admin-settings-runtime-consumers-2026-12-13` / `fix/admin-settings-runtime-consumers-v2-2026-12-21`. Đây là ứng viên trùng cần xác nhận trước khi xóa, chưa có nhánh nào bị xóa.
+- `main` có thuộc tính GitHub branch `protected=false`. Quyền connector không đọc được Branch Protection/Rulesets chi tiết (API trả 403); vì vậy chưa kết luận được có ruleset tương đương hay không. Cần Owner kiểm tra Settings trực tiếp trước khi coi main đã được bảo vệ.
+- Run #12 của workflow Owner-approved repository maintenance trên main đã được Owner phê duyệt; cả hai jobs đều completed/success. Workflow chỉ chạy preflight, không merge PR hoặc xóa nhánh.
+- Check-runs truy vấn trên HEAD main hiện có hai check runs thuộc Run #12, cả hai SUCCESS. Chưa có bằng chứng rằng các workflow Beta Wallet/RBAC được chạy lại trực tiếp trên chính HEAD #75; các PASS của PR #66/#72/#76/#78 là kết quả exact-head trước/sát thời điểm merge tương ứng, không thay thế kiểm tra mới trên HEAD hiện tại.
+- Codex final consolidated code/security review vẫn PENDING; không ghi nhận Codex PASS.
+- Không có bằng chứng mới về Cloudflare Worker deployment, live/Production D1 migration hoặc mutation, Pi Browser acceptance, secret changes hay Pi Network operation. Không thực hiện các thao tác này trong lần rà soát.
+
+### Các việc còn mở — Wallet Beta
+
+1. Chạy Beta Wallet và RBAC Team workflows trên đúng HEAD hiện tại của main và lưu run URL/SHA.
+2. Hoàn tất inventory 66 nhánh: phân loại merged/superseded/duplicate/unique-ahead/stale; xác định PR/commit nguồn và phần diff độc nhất. Chỉ xóa nhánh sau khi xác nhận Owner.
+3. Đồng bộ các phần checklist và completion plan còn chứa snapshot cũ (#51/#55/#56/#62/#63/#66 đang mở) với thực tế hiện tại; các snapshot cũ được giữ như lịch sử, không dùng làm trạng thái hiện hành.
+4. Rà soát route-by-route authentication/authorization, role/scope/deny/expiry; kiểm tra bảo mật và dữ liệu nhạy cảm.
+5. Xác nhận runtime consumers cho các Admin settings, Support Ticket SLA và các giới hạn cấu hình.
+6. Hoàn tất D1 migration/schema reconciliation và backup/rollback preflight. Không chạy migration trên D1 thật nếu chưa có backup và Owner approval.
+7. Hoàn tất browser/Pi Browser và target Cloudflare acceptance; chỉ sau đó mới đánh giá Beta release readiness.
+8. Nhận Codex consolidated review trên đúng commit cuối cùng; không coi CI PASS là thay thế independent code/security review.
+
+Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết định Owner; không tính vào tiến độ hoặc blocker của Wallet Beta.
