@@ -156,7 +156,7 @@ test('Owner can customize per-plan cooldowns and assign an active plan to a Memb
     await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES('BASIC','Basic',1,1),('VIP','VIP',1,1)").run();
     const saved=await ownerApi('/api/center/admin/settings',{method:'PATCH',body:{settings:{
       wallet_sync_auto_enabled:true,
-      default_sync_interval:600,
+      wallet_sync_global_interval_minutes:10,
       wallet_sync_cooldown_free_seconds:75,
       wallet_sync_cooldown_basic_seconds:25,
       wallet_sync_cooldown_premium_seconds:12,
