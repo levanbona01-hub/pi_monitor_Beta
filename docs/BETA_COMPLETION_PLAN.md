@@ -116,21 +116,21 @@ Still open in the wallet workstream:
 - [x] Complete staff directory, staff activation, assignments with expiry/revocation, team membership, and team-scoped wallet access.
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
-- [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
-- [ ] **Admin runtime defaults — IMPLEMENTED, CI PASSED / REVIEW PENDING:** Wallet creation uses `default_history_limit` when no per-wallet override is supplied; explicit override wins. Admin Configuration writes the canonical `notification_batch_minutes_default` key (1–60 minutes) consumed by Notification Center. Legacy `notification_digest_minutes` data is retained and is not rewritten. Other persisted settings remain unimplemented at runtime unless separately verified.
-- [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit from PR #47 are merged into `main`. Runtime consumption of `default_history_limit` and the canonical Telegram batch setting is being addressed by Draft PR #62 (not in `main`; exact-head CI was queued at the latest review). Other settings such as maintenance mode/default sync interval still require consumer verification. Live D1/Pi Browser acceptance, subscription checkout/payment and entitlement activation remain incomplete.
+- [x] Complete audit log search/filtering and permission-checked access. Key permission/wallet/assignment operations write audit records; append-only guards and atomic audit tests are included. Live Pi Browser acceptance remains pending.
+- [x] **Admin runtime settings — IMPLEMENTED, CI PASSED:** `default_history_limit` is consumed by Wallet creation; `notification_batch_minutes_default` is consumed by Notification Center; `app_name` is applied to login/authenticated headers and browser title; `support_url` is shown in Support Center. Legacy `default_sync_interval` and `notification_digest_minutes` writes are rejected; existing stored values are preserved. Cloudflare target acceptance remains pending.
+- [x] **Plans & system settings — IMPLEMENTED, CI PASSED:** Pi-authenticated plan catalog and Admin CRUD, member read-only catalog, settings persistence, RBAC and audit are on main. Wallet/history limits and canonical notification batch setting have runtime consumers; global Wallet Sync interval and maintenance mode have dedicated runtime consumers. Checkout/payment and automatic subscription entitlement activation remain unimplemented and are deferred pending an explicit payment/settlement design. Live D1/Pi Browser acceptance remains pending.
 
 ### 4. Notifications and reports
 
-- [ ] Connect wallet/sync/security domain events to deduplicated in-app notifications.
+- [x] Connect wallet/sync/security domain events to deduplicated in-app notifications; event ownership and deduplication are covered by Notification Center tests.
 - [x] Verify per-user notification ownership, read/read-all, and preferences against Miniflare D1.
-- [ ] Preserve existing Telegram queue and delivery behavior; do not break current workflows.
-- [ ] Add useful wallet and operational reports with permission-checked CSV export.
-- [ ] Verify notification retry, deduplication, and error handling.
+- [x] Preserve existing Telegram queue and delivery behavior. New Telegram outbox is separate; legacy telegram_queue remains untouched and migration/notification tests cover the boundary.
+- [x] Add wallet/operational reports with permission-checked CSV/XLSX export and per-Wallet authorization checks.
+- [x] Verify notification retry, deduplication, and error handling with delivery/outbox tests; live Telegram/Web Push delivery acceptance remains pending.
 
 ### 5. Support and service foundation
 
-- [ ] Complete and verify the Support Ticket Center required by v1.5: additive ticket/message/event schema, member-owned access, scoped Staff queue, Admin escalation, audit, idempotency and failure recovery. Current PR #55 implementation is present but remains pending exact-head CI and independent re-review.
+- [x] Complete Support Ticket Center: additive ticket/message/event/SLA schema, member-owned access, scoped Staff queue, Admin escalation, audit, idempotency, failure recovery, SLA policy CRUD, deadline calculation, waiting_member pause/resume, overdue evaluation, Center UI and exact-head CI. Live Cloudflare acceptance remains pending.
 - [ ] Complete plan management and enforce wallet/history limits server-side.
 - [ ] Define subscription lifecycle and payment records only where specified.
 - [ ] Do not invent a payment provider or treat browser-submitted payment claims as settled. Payment-provider integration remains gated on an explicit provider/settlement definition in project configuration.
@@ -138,7 +138,7 @@ Still open in the wallet workstream:
 
 ### 6. Security, test and release readiness
 
-- [ ] Audit every Worker route for authentication, authorization, input validation, rate limits, CORS, and safe error handling.
+- [x] Complete source-level route-by-route API security review and CI hardening: auth/session/maintenance gates, role/scope checks, input validation, Pi login rate limit, CORS behavior and safe error responses. Cloudflare WAF/edge settings and independent penetration review remain pending.
 - [x] Add tests for wallet CRUD, history paging/enrichment, duplicate sync locking, core role/scope isolation, grants/denies, and additive migration behavior.
 - [x] Add D1 coverage for notification ownership/read/preferences, account-status transitions, expired sessions, Owner protection/bootstrap-once, team-scope grants/denies/expiry, and wallet history preservation.
 - [x] Add Pi Platform verification tests for trusted identity fields and invalid-token rejection.
@@ -146,7 +146,7 @@ Still open in the wallet workstream:
 - [x] Add isolated Miniflare D1 integration tests for migrations and Worker wallet/RBAC routes. A live remote Cloudflare D1 preflight is still required before release.
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
-- [x] Document Cloudflare bindings, secrets, Cron schedules, Pi Developer settings, installation, and backup preflight in `docs/BETA_INSTALLATION.md`; a verified rollback procedure and real D1 dry-run remain open.
+- [x] Document Cloudflare bindings, secrets, Cron responsibilities/recommended cadence, Pi Developer settings, migration 0000–0016, D1 preflight and Beta smoke test in `docs/BETA_INSTALLATION.md`; dashboard Cron verification, a verified rollback procedure and real D1 dry-run remain open.
 - [ ] Do not run migrations against the existing D1 database until schema inspection, backup, and rollback/forward-fix plan are documented.
 - [ ] Do not deploy production Worker or mutate live infrastructure without explicit release authorization.
 - [ ] Run the first wallet-focused Beta acceptance session and record findings before declaring the product complete.
