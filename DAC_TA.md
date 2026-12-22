@@ -110,3 +110,15 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Exact-head CI: Beta Wallet run `50989277069` PASS (134/134 tests); RBAC Team run `50989277179` PASS (134/134 tests). Cả hai chạy trên exact head `b8e0ca6c78120e338709029f54b0aef081abb8d1`; migration smoke 0000–0014, indexes, foreign keys và bảo toàn Wallet/history đều PASS.
 - Independent security review và xác minh Cron Trigger vẫn pending. Chưa merge, chưa deploy Worker và chưa chạy migration D1 thật.
 - `plan_code` của thành viên mặc định FREE; Owner/Admin có thể gán gói đang active. Thanh toán Pi và tự động kích hoạt thuê bao chưa được triển khai.
+
+
+## Trạng thái repository đã xác minh sau tích hợp PR #79 và #80 — 2026-12-22 UTC
+
+- PR #79 (kiểm thử Pi login trong maintenance) đã squash-merge: `1f1b78c1de5e49a3b0e537f49faee48804b1d791`.
+- PR #80 (account-level Wallet Sync, plan cooldown, global scheduler, migration 0014) đã được xử lý xung đột với #79 bằng cách giữ bộ test maintenance mới nhất trên main và bổ sung migration fixtures 0013–0014; commit sửa trên branch là `de74ea28e0b054d167c93b7f03b07c5fc4b9230a`.
+- PR #80 đã squash-merge: `2713172c204b8bdfdcb6abd53c157e4cbe539bae`.
+- Exact-head CI trên commit PR #80 `de74ea28e0b054d167c93b7f03b07c5fc4b9230a`: Beta Wallet run `50990575302` PASS; RBAC Team run `50990575351` PASS. Cả hai hoàn tất cú pháp Worker/Web Push, automated tests, isolated Miniflare D1, migration smoke 0000–0014 và scope checks.
+- GPT đã rà soát tĩnh các đường chính của Wallet Sync: Pi session + member role guard, entitlement từ active plan, cooldown UPSERT có điều kiện, shared D1 lease, chặn per-Wallet member Sync, queue xử lý tối đa 3 items mỗi Cron invocation và migration additive. Đây là GPT static review, không phải Codex review độc lập.
+- Chưa có bằng chứng Codex consolidated review PASS. Cron Trigger trên Cloudflare chưa được xác minh; migration 0014 chưa chạy trên D1 thật; Worker chưa deploy. Không thực hiện thao tác production.
+- Các hạng mục vẫn mở: runtime consumers cho `app_name` và `support_url`; quyết định chuẩn hóa/xóa cấu hình legacy `default_sync_interval` và `notification_digest_minutes`; hoàn thiện Support Ticket SLA (policy CRUD/API, deadline, pause/resume, overdue, UI và tests); audit bảo mật route-by-route; Cloudflare Beta test và Owner acceptance.
+- Không dispatch GitHub Agent/Codex vì không có công cụ dispatch khả dụng trong phiên này; không ghi nhận giả rằng Agent đã nhận task.
