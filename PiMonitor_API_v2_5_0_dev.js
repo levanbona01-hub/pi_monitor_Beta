@@ -515,12 +515,59 @@ export default {
             JSON.stringify({recipients:result.recipients})).run();
         return json({success:true,...result,message:'Đã phát hành thông báo hệ thống.'},201);
       }
+      if (url.pathname === '/api/center/wallet-sync' && (method==='GET' || method==='POST')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if (actor.role!=='member') return error('Đồng bộ cấp tài khoản hiện chỉ dành cho thành viên.',403);
+        const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND status='active'").bind(actor.uid).first();
+        if (!member) return error('Tài khoản thành viên không hoạt động.',403);
+        const planCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+        const planSetting=await env.DB.prepare('SELECT cooldown_seconds FROM wallet_sync_plan_settings WHERE plan_code=?').bind(planCode).first();
+        const fallbackCooldown={FREE:60,BASIC:30,PREMIUM:15};
+        const cooldownSeconds=Math.max(1,Math.min(86400,Number(planSetting?.cooldown_seconds)||fallbackCooldown[planCode]||60));
+        const settings=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','default_sync_interval')").all();
+        const settingMap=Object.fromEntries((settings.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
+        const autoEnabled=['true','1','yes'].includes(String(settingMap.wallet_sync_auto_enabled||'false').toLowerCase());
+        const canSync=!autoEnabled||planCode!=='FREE';
+        if (method==='GET') {
+          const [state,job,walletCount]=await Promise.all([
+            env.DB.prepare("SELECT last_manual_sync_at,MAX(0,unixepoch(last_manual_sync_at)+? - unixepoch('now')) AS cooldown_remaining_seconds FROM wallet_sync_account_state WHERE uid=?").bind(cooldownSeconds,actor.uid).first(),
+            env.DB.prepare("SELECT id,status,wallet_count,completed_count,failed_count,created_at,started_at,finished_at,detail FROM wallet_sync_jobs WHERE uid=? AND job_type='manual_account' ORDER BY id DESC LIMIT 1").bind(actor.uid).first(),
+            env.DB.prepare("SELECT COUNT(*) AS count FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1").bind(actor.uid).first()
+          ]);
+          return json({success:true,plan_code:planCode,automatic_sync_enabled:autoEnabled,can_sync:canSync,cooldown_seconds:cooldownSeconds,cooldown_remaining_seconds:Number(state?.cooldown_remaining_seconds||0),last_manual_sync_at:state?.last_manual_sync_at||null,enabled_wallet_count:Number(walletCount?.count||0),job:job||null});
+        }
+        if (!canSync) return error('Gói FREE chỉ được làm mới dữ liệu đã lưu khi đồng bộ tự động toàn hệ thống đang bật.',403);
+        const wallets=await env.DB.prepare("SELECT w.id FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1 ORDER BY w.id").bind(actor.uid).all();
+        const walletIds=(wallets.results||[]).map(x=>Number(x.id)).filter(Number.isSafeInteger);
+        if (!walletIds.length) return error('Tài khoản chưa có Wallet nào đang bật theo dõi để đồng bộ.',400);
+        const active=await env.DB.prepare("SELECT id,status FROM wallet_sync_jobs WHERE uid=? AND job_type='manual_account' AND status IN ('queued','running') ORDER BY id DESC LIMIT 1").bind(actor.uid).first();
+        if (active) return error('Yêu cầu đồng bộ của tài khoản đang ở hàng đợi hoặc đang xử lý.',409);
+        const cooldownClaim=await env.DB.prepare(`INSERT INTO wallet_sync_account_state(uid,last_manual_sync_at,updated_at)
+          VALUES(?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+          ON CONFLICT(uid) DO UPDATE SET last_manual_sync_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+          WHERE wallet_sync_account_state.last_manual_sync_at IS NULL
+             OR wallet_sync_account_state.last_manual_sync_at<=datetime('now','-' || ? || ' seconds')
+          RETURNING last_manual_sync_at`).bind(actor.uid,cooldownSeconds).first();
+        if (!cooldownClaim) {
+          const remaining=await env.DB.prepare("SELECT MAX(0,unixepoch(last_manual_sync_at)+? - unixepoch('now')) AS seconds FROM wallet_sync_account_state WHERE uid=?").bind(cooldownSeconds,actor.uid).first();
+          return json({success:false,error:'Tài khoản chưa hết thời gian chờ đồng bộ.',cooldown_remaining_seconds:Number(remaining?.seconds||0),cooldown_seconds:cooldownSeconds},429);
+        }
+        const idempotencyKey='manual-account:'+actor.uid+':'+crypto.randomUUID();
+        const created=await env.DB.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,wallet_count,detail) VALUES(?,'manual_account',?,'queued',?,'Yêu cầu đồng bộ toàn bộ Wallet đang bật của tài khoản.') RETURNING id").bind(actor.uid,idempotencyKey,walletIds.length).first();
+        const jobId=Number(created?.id||0);
+        if (!jobId) return error('Không thể tạo yêu cầu đồng bộ.',500);
+        await env.DB.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,w.id FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1").bind(jobId,actor.uid).run();
+        await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(?,?,'wallet.sync.request','wallet_account',?,'success',?)").bind(actor.uid,actor.role,actor.uid,JSON.stringify({job_id:jobId,wallet_count:walletIds.length,plan_code:planCode,cooldown_seconds:cooldownSeconds})).run();
+        return json({success:true,job_id:jobId,status:'queued',wallet_count:walletIds.length,cooldown_seconds:cooldownSeconds,message:'Đã đưa toàn bộ Wallet đang bật của tài khoản vào hàng đợi đồng bộ.'},202);
+      }
       const centerWalletSyncMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync$/);
       if (centerWalletSyncMatch && method === 'POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        const walletId=Number(centerWalletSyncMatch[1]);
+        if (actor.role==='member') return error('Thành viên phải dùng nút Đồng bộ cấp tài khoản; không hỗ trợ đồng bộ riêng từng ví.',410);\n        const walletId=Number(centerWalletSyncMatch[1]);
         const wallet=await env.DB.prepare('SELECT * FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
         if (!wallet.enabled) return error('Ví đang tắt theo dõi.',400);
@@ -1971,6 +2018,12 @@ export default {
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runScheduledWalletSyncControl(env).catch(error => {
+      console.error('[PiMonitor Cron] wallet sync control failed', {
+        message: String(error?.message || error || 'Unknown error').slice(0,300)
+      });
+      throw error;
+    }));
     ctx.waitUntil(runScheduledEnrichment(env).catch(error => {
       console.error('[PiMonitor Cron] scheduled enrichment failed', {
         message: String(error?.message || error || 'Unknown error')
@@ -2266,6 +2319,65 @@ async function syncWallet(env,wallet) {
     throw e;
   }
 }
+async function runScheduledWalletSyncControl(env) {
+  const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','default_sync_interval')").all();
+  const settings=Object.fromEntries((rows.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
+  const enabled=['true','1','yes'].includes(String(settings.wallet_sync_auto_enabled||'false').toLowerCase());
+  if (enabled) {
+    const interval=Math.max(60,Math.min(86400,Math.floor(Number(settings.default_sync_interval)||300)));
+    const due=await env.DB.prepare(`UPDATE wallet_sync_scheduler_state
+      SET next_run_at=datetime('now','+' || ? || ' seconds'),last_enqueued_at=CURRENT_TIMESTAMP
+      WHERE id=1 AND next_run_at<=CURRENT_TIMESTAMP
+        AND NOT EXISTS (SELECT 1 FROM wallet_sync_jobs WHERE job_type='global_automatic' AND status IN ('queued','running'))
+      RETURNING last_enqueued_at`).bind(interval).first();
+    if (due) {
+      const created=await env.DB.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,detail) VALUES(NULL,'global_automatic',?,'queued','Đồng bộ tự động toàn bộ Wallet đang bật.') RETURNING id").bind('global:'+String(due.last_enqueued_at)).first();
+      const jobId=Number(created?.id||0);
+      if (jobId) {
+        await env.DB.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,id FROM wallets WHERE enabled=1").bind(jobId).run();
+        const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE job_id=?").bind(jobId).first();
+        const n=Number(count?.n||0);
+        await env.DB.prepare("UPDATE wallet_sync_jobs SET wallet_count=?,status=CASE WHEN ?=0 THEN 'success' ELSE 'queued' END,finished_at=CASE WHEN ?=0 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(n,n,n,jobId).run();
+      }
+    }
+  }
+  await processWalletSyncQueue(env,1);
+}
+
+async function processWalletSyncQueue(env, maxItems=1) {
+  const limit=Math.max(1,Math.min(3,Math.floor(Number(maxItems)||1)));
+  for (let i=0;i<limit;i++) {
+    const item=await env.DB.prepare(`UPDATE wallet_sync_job_items
+      SET status='running',started_at=CURRENT_TIMESTAMP
+      WHERE id=(SELECT id FROM wallet_sync_job_items WHERE status='queued' ORDER BY id LIMIT 1)
+        AND status='queued'
+      RETURNING id,job_id,wallet_id`).first();
+    if (!item) break;
+    await env.DB.prepare("UPDATE wallet_sync_jobs SET status='running',started_at=COALESCE(started_at,CURRENT_TIMESTAMP) WHERE id=? AND status IN ('queued','running')").bind(item.job_id).run();
+    try {
+      const wallet=await env.DB.prepare("SELECT * FROM wallets WHERE id=?").bind(item.wallet_id).first();
+      if (!wallet || !Number(wallet.enabled)) {
+        await env.DB.prepare("UPDATE wallet_sync_job_items SET status='skipped',finished_at=CURRENT_TIMESTAMP,detail='Wallet đã tắt hoặc không còn tồn tại.' WHERE id=?").bind(item.id).run();
+      } else {
+        await syncWallet(env,wallet);
+        await env.DB.prepare("UPDATE wallet_sync_job_items SET status='success',finished_at=CURRENT_TIMESTAMP,detail='Đồng bộ thành công.' WHERE id=?").bind(item.id).run();
+      }
+    } catch (e) {
+      const message=String(e?.message||e||'Wallet sync failed').slice(0,500);
+      await env.DB.prepare("UPDATE wallet_sync_job_items SET status='failed',finished_at=CURRENT_TIMESTAMP,detail=? WHERE id=?").bind(message,item.id).run();
+    }
+    await env.DB.prepare(`UPDATE wallet_sync_jobs SET
+      completed_count=(SELECT COUNT(*) FROM wallet_sync_job_items WHERE job_id=? AND status IN ('success','skipped')),
+      failed_count=(SELECT COUNT(*) FROM wallet_sync_job_items WHERE job_id=? AND status='failed'),
+      status=CASE
+        WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=? AND status IN ('queued','running')) THEN 'running'
+        WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=? AND status='failed') THEN 'partial'
+        ELSE 'success' END,
+      finished_at=CASE WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=? AND status IN ('queued','running')) THEN NULL ELSE CURRENT_TIMESTAMP END
+      WHERE id=?`).bind(item.job_id,item.job_id,item.job_id,item.job_id,item.job_id,item.job_id).run();
+  }
+}
+
 async function syncEffectsPage(env,wallet) {
   const id=wallet.id, mode=historyMode(wallet.history_mode), limit=historyLimit(wallet.history_limit);
   if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)throw new Error('Giới hạn lịch sử của ví đang vượt mức an toàn 1.000 biến động cho chế độ quét giới hạn. Hãy chỉnh cấu hình ví hoặc chọn Toàn bộ lịch sử.');
