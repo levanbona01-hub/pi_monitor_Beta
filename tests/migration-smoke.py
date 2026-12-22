@@ -30,7 +30,7 @@ def apply_one(db, relative):
 def apply_all(db):
     # 0013–0015 are one-time schema migrations; 0016 creates login throttle storage; 0017 installs D1 entitlement triggers.
     # Reapply earlier IF NOT EXISTS migrations, then verify the additive tables/columns remain.
-    for relative in MIGRATIONS[:-5]:
+    for relative in MIGRATIONS[:-6]:
         apply_one(db, relative)
     # The latest partial index migration is safe to reapply and must remain idempotent.
     apply_one(db, MIGRATIONS[-1])
