@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { Miniflare, createFetchMock } from 'miniflare';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 
 const migrations=[
   'migrations/0000_wallet_core.sql','migrations/0001_pi_auth.sql','migrations/0002_rbac_audit.sql',
@@ -133,4 +134,15 @@ test('Concurrent account Sync requests cannot bypass the per-account cooldown',a
     const jobs=await db.prepare("SELECT COUNT(*) AS n FROM wallet_sync_jobs WHERE uid='member-1' AND job_type='manual_account'").first();
     assert.equal(jobs.n,1);
   }finally{await mf.dispose()}
+});
+
+test('Member Center inline JavaScript remains syntactically valid',async()=>{
+  const html=await readFile(new URL('../Nexus_Monitor_Centers_v1.html',import.meta.url),'utf8');
+  const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  assert.ok(scripts.length>0,'expected an inline application script');
+  const applicationScript=scripts.at(-1)[1];
+  assert.ok(applicationScript.includes('data-wallet-refresh'));
+  assert.ok(applicationScript.includes('data-account-sync'));
+  assert.ok(!applicationScript.includes('setInterval('),'Member Center must not poll Wallet state in the browser');
+  assert.doesNotThrow(()=>new Script(applicationScript));
 });
