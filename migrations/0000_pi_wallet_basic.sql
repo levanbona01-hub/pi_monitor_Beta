@@ -1,6 +1,5 @@
 -- Pi Wallet Basic clean D1 schema. Apply ONLY this file; never run legacy migrations 0000-0019.
 -- No Pi access tokens, private keys, passphrases, or API secrets are stored.
-PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS members(uid TEXT PRIMARY KEY,username TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active' CHECK(status IN('active','suspended')),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,last_login_at TEXT);
 CREATE TABLE IF NOT EXISTS member_sessions(session_hash TEXT PRIMARY KEY,uid TEXT NOT NULL,expires_at TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,last_seen_at TEXT,revoked_at TEXT,FOREIGN KEY(uid) REFERENCES members(uid) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS idx_member_sessions_uid ON member_sessions(uid);
