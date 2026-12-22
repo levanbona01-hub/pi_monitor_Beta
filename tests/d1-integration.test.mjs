@@ -661,6 +661,13 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     // Owner-only ownership transfer remains protected from ADMIN_KEY.
     response = await api('/api/center/admin/owner-transfer', { method: 'POST', adminKey: true, body: { target_uid: 'member-2' } });
     assert.equal(response.status, 403);
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', adminKey: true, body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 403);
+    const keyOwnerDenials = await db.prepare(`SELECT COUNT(*) AS n FROM pi_auth_audit_log
+      WHERE actor_uid IS NULL AND actor_role='admin' AND action='permission.denied'
+        AND target_id='owner_transfer.create' AND scope_id='/api/center/admin/owner-transfer'
+        AND created_at>=datetime('now','-5 minutes')`).first();
+    assert.equal(Number(keyOwnerDenials.n), 1, 'ADMIN_KEY Owner-only denials must be deduplicated even when actor_uid is NULL');
 
     response = await api('/api/center/admin/plans', { method: 'POST', body: {
       plan_code: 'BASIC', plan_name: 'BASIC', description: 'Wallet Beta package',
