@@ -109,7 +109,7 @@ Still open in the wallet workstream:
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
-- [ ] Remove legacy ADMIN_KEY UI access only after Pi-authenticated Admin flows and regression tests pass.
+- [x] **ADMIN_KEY Admin Center — IMPLEMENTED / TESTED on PR #88 candidate:** valid Worker Secret resolves to a shared Admin actor (`uid=null`) with Admin-scoped Center access; Owner-only permission grants/Owner transfer remain Pi Owner-only; personal Telegram/Web Push linking and personal notification preferences are not available to the shared key. Exact-head CI must remain green after final changes; merge and Cloudflare Beta acceptance are separate gates.
 
 ### 3. Staff and Admin Center
 
@@ -146,7 +146,7 @@ Still open in the wallet workstream:
 - [x] Add isolated Miniflare D1 integration tests for migrations and Worker wallet/RBAC routes. A live remote Cloudflare D1 preflight is still required before release.
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
-- [x] Document Cloudflare bindings, secrets, Cron responsibilities/recommended cadence, Pi Developer settings, migration 0000–0016, D1 preflight and Beta smoke test in `docs/BETA_INSTALLATION.md`; dashboard Cron verification, a verified rollback procedure and real D1 dry-run remain open.
+- [x] Document Cloudflare bindings, secrets, Cron responsibilities/recommended cadence, Pi Developer settings, migration 0000–0017, D1 preflight and Beta smoke test in `docs/BETA_INSTALLATION.md`; dashboard Cron verification, a verified rollback procedure and real D1 dry-run remain open.
 - [ ] Do not run migrations against the existing D1 database until schema inspection, backup, and rollback/forward-fix plan are documented.
 - [ ] Do not deploy production Worker or mutate live infrastructure without explicit release authorization.
 - [ ] Run the first wallet-focused Beta acceptance session and record findings before declaring the product complete.
@@ -345,3 +345,13 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Đã bổ sung feature flags server-side trong `app_settings`: `support_tickets`, `wallet_reports`, `staff_team_management`, `scheduled_wallet_sync`, `telegram_delivery`, `web_push_delivery`. Giá trị mặc định và hành vi gate được mô tả trong `docs/BETA_INSTALLATION.md`; thay đổi được ghi audit. Không cần migration mới.
 - D1 integration mở rộng để kiểm thử quyền ADMIN_KEY trên các nhóm API, Owner-only boundary, Wallet, plan assignment, team/assignment, SLA, notification, reports, feature flags và audit deduplication. UI inline JavaScript được parse trong test.
 - PR chưa được merge. Không deploy Worker, không chạy migration trên Cloudflare D1, không thay secrets/config Cloudflare, không tác động Production. Chờ Pages Preview hoàn tất và Owner tự quyết định merge.
+
+
+## ADMIN_KEY Admin Center and server-side feature flags — PR #88 candidate (2026-12-22)
+
+- The ADMIN_KEY candidate provides Admin-scoped access to plans, settings, members, Member Wallet assignment, Wallet management/sync status/sync/enrichment, Staff directory/assignments/teams, Support Tickets/SLA, notification templates/announcements/delivery history, audit and Wallet CSV/XLSX reports.
+- The shared key actor has no Pi UID. Audit records preserve `actor_role='admin'` and `actor_uid=NULL`; this cannot provide person-level attribution. Prefer individual Pi Admin accounts when that attribution is required.
+- Owner-only permission grants, Admin-role promotion/demotion and Owner transfer remain unavailable to ADMIN_KEY. Personal Telegram/Web Push subscriptions and personal notification preferences are not available to this shared identity.
+- Feature flags are stored in `app_settings` and enforced server-side for Support Tickets, Wallet reports, Staff team management, scheduled global Wallet Sync, Telegram delivery and Web Push delivery. Defaults and effects are documented in `docs/BETA_INSTALLATION.md`; Web Push defaults OFF.
+- PR #88 current candidate HEAD at this checkpoint: `b85d9713fa2a88037b01da2f9992b1c10d4395bc`. Exact-head Beta Wallet run `51013511620` PASS; RBAC run `51013511563` PASS; Pages validate run `51013511572` PASS; deployment job `51013511572` skipped because this is a PR validation workflow. These checks are CI evidence only; the PR is not merged and no Cloudflare deployment/D1 migration occurred.
+- The UI avoids issuing per-user notification/Telegram/Push requests from the shared-key session while continuing to load Admin notification templates and delivery history. Regression assertions are included in the UI integration test.
