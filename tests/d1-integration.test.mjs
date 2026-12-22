@@ -767,6 +767,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal((await api('/api/center/telegram/link-code', { method: 'POST', adminKey: true })).status, 403);
     assert.equal((await api('/api/center/notification-preferences', { method: 'PATCH', adminKey: true, body: { telegram: true } })).status, 403);
     assert.equal((await api('/api/center/notification-settings', { method: 'PATCH', adminKey: true, body: { delivery_mode: 'instant' } })).status, 403);
+    assert.equal((await api('/api/center/notifications', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notifications/read-all', { method: 'POST', adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notifications/1/read', { method: 'POST', adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notification-preferences', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notification-settings', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/reports/daily', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/telegram/link-status', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/push/status', { adminKey: true })).status, 403);
     response = await api('/api/center/admin/settings', {
       method: 'PATCH', adminKey: true, body: { settings: { feature_flag_web_push_delivery: true } }
     });
