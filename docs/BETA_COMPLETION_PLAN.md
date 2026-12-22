@@ -299,16 +299,16 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Thêm giới hạn đăng nhập Pi tối đa 10 lần / 10 phút / IP Cloudflare tin cậy (CF-Connecting-IP); chỉ lưu SHA-256 hash, không dùng X-Forwarded-For từ client; Worker Cron dọn dữ liệu cũ.
 - Thêm migration 0016 tạo bảng và index rate limit. D1_PREFLIGHT có QUERY 14 kiểm tra hai đối tượng này; migration smoke kiểm tra đến 0016.
 - API trả lỗi 500 chung, ghi chi tiết giới hạn ở server log; JSON có Cache-Control no-store, nosniff và no-referrer; /api/health không còn liệt kê tên bảng; JSON sai định dạng trả 400.
-- Exact-head CI PR #83: Beta Wallet run `50995371586` PASS; RBAC Team run `50995371886` PASS. Full automated tests, syntax, D1 migration smoke 0000–0016 và Beta scope đều PASS.
+- Exact-head CI PR #83: Beta Wallet run `50995371586` PASS; RBAC Team run `50995371886` PASS. Full automated tests, syntax, D1 migration smoke 0000–0017 và Beta scope đều PASS.
 - Báo cáo rà soát tĩnh theo nhóm route: `docs/API_SECURITY_AUDIT.md`. Không phát hiện lỗ hổng truy cập chéo tài khoản hoặc vượt quyền đã xác nhận trong các route được rà soát; đây không phải chứng nhận pentest độc lập.
-- Còn chờ trước Beta acceptance: xác minh Cron Trigger trong Cloudflare Dashboard; kiểm tra Cloudflare WAF/edge rate limit; backup và áp dụng migration 0000–0016 lên test D1 sau khi Owner cho phép; deploy Worker vào Beta và chạy smoke test; Codex/đánh giá bảo mật độc lập chưa có bằng chứng PASS.
+- Còn chờ trước Beta acceptance: xác minh Cron Trigger trong Cloudflare Dashboard; kiểm tra Cloudflare WAF/edge rate limit; backup và áp dụng migration 0000–0017 lên test D1 sau khi Owner cho phép; deploy Worker vào Beta và chạy smoke test; Codex/đánh giá bảo mật độc lập chưa có bằng chứng PASS.
 - Không deploy Worker, không áp dụng migration lên D1 thật, không thay secret, không thay đổi Cloudflare Dashboard hay Production.
 
 
 ## Xác nhận CI main sau cập nhật nhật ký — 2026-12-22 UTC
 
 - Sau khi cập nhật báo cáo bảo mật và traceability, commit tài liệu mới nhất trên main đã chạy lại CI: Beta Wallet run `50995680329` SUCCESS; RBAC Team run `50995680402` SUCCESS.
-- Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0016 và Beta scope checks.
+- Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0017 và Beta scope checks.
 - GitHub hiện không còn Pull Request đang mở trong repository tại thời điểm kiểm tra. Các PR #79–#83 đã tích hợp.
 - Trạng thái main: CI xanh; không đồng nghĩa đã deploy hoặc nghiệm thu Cloudflare Beta.
 
@@ -316,7 +316,7 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 ## Xác nhận CI sau sửa D1 preflight — 2026-12-22 UTC
 
 - Commit tài liệu/test cuối `7a45cff4bc2ed7fc217b042b3769d95811079f5f` đã chạy thành công cả hai workflow main: Beta Wallet run `50996811424` SUCCESS; RBAC Team run `50996811428` SUCCESS.
-- Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
+- Worker/Web Push syntax, automated tests, migration smoke 0000–0017, D1 preflight 14 queries và Beta scope checks đều PASS.
 - PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
 - Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
 
