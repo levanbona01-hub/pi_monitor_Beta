@@ -12,6 +12,45 @@ const TRANSITIONS={
   escalated:new Set(['in_progress','waiting_member','waiting_staff','resolved','closed','open']),
   closed:new Set()
 };
+const SLA_CATEGORIES=new Set(['account','wallet','transaction','technical','other']);
+const SLA_MAX_TARGET_MINUTES=525600;
+export async function listSupportTicketSlaPolicies(env){
+  const rows=await env.DB.prepare("SELECT p.*,m.username AS updated_by_username FROM pi_support_ticket_sla_policies p LEFT JOIN pi_auth_members m ON m.uid=p.updated_by_uid ORDER BY p.category,p.priority").all();
+  return rows.results||[];
+}
+export async function saveSupportTicketSlaPolicy(env,actor,input,policyId=null){
+  const category=String(input?.category||''),priority=String(input?.priority||'');
+  const first=Number(input?.first_response_target_minutes),resolution=Number(input?.resolution_target_minutes);
+  const pause=input?.pause_on_waiting_member===false?0:input?.pause_on_waiting_member===true?1:null;
+  const active=input?.is_active===false?0:1;
+  if(!SLA_CATEGORIES.has(category)||!TICKET_PRIORITIES.has(priority)||!Number.isSafeInteger(first)||first<1||first>SLA_MAX_TARGET_MINUTES||!Number.isSafeInteger(resolution)||resolution<1||resolution>SLA_MAX_TARGET_MINUTES||pause===null)return {error:'Cấu hình SLA không hợp lệ. Thời hạn phải từ 1 đến 525.600 phút.',status:400};
+  let policyIdValue=policyId;
+  if(policyIdValue){
+    const old=await env.DB.prepare('SELECT * FROM pi_support_ticket_sla_policies WHERE id=?').bind(policyIdValue).first();
+    if(!old)return {error:'Không tìm thấy chính sách SLA.',status:404};
+    if(old.category!==category||old.priority!==priority)return {error:'Không thể đổi nhóm hoặc mức ưu tiên của chính sách đã tạo.',status:409};
+    await env.DB.prepare('UPDATE pi_support_ticket_sla_policies SET first_response_target_minutes=?,resolution_target_minutes=?,pause_on_waiting_member=?,is_active=?,updated_by_uid=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(first,resolution,pause,active,actor.uid,policyIdValue).run();
+  }else{
+    try{const ins=await env.DB.prepare('INSERT INTO pi_support_ticket_sla_policies(category,priority,first_response_target_minutes,resolution_target_minutes,pause_on_waiting_member,is_active,created_by_uid,updated_by_uid) VALUES(?,?,?,?,?,?,?,?)').bind(category,priority,first,resolution,pause,active,actor.uid,actor.uid).run();policyIdValue=Number(ins.meta?.last_row_id||0);}
+    catch(error){if(String(error?.message||error).includes('UNIQUE'))return {error:'Đã có chính sách cho nhóm và mức ưu tiên này.',status:409};throw error;}
+  }
+  await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(?,?,'ticket.sla_policy.save','ticket_sla_policy',?,'success',?)").bind(actor.uid,actor.role,String(policyIdValue),JSON.stringify({category,priority,first_response_target_minutes:first,resolution_target_minutes:resolution,pause_on_waiting_member:pause,is_active:active})).run();
+  return {success:true,policy:await env.DB.prepare('SELECT * FROM pi_support_ticket_sla_policies WHERE id=?').bind(policyIdValue).first()};
+}
+export async function deactivateSupportTicketSlaPolicy(env,actor,policyId){
+  const old=await env.DB.prepare('SELECT * FROM pi_support_ticket_sla_policies WHERE id=?').bind(policyId).first();if(!old)return {error:'Không tìm thấy chính sách SLA.',status:404};
+  await env.DB.prepare('UPDATE pi_support_ticket_sla_policies SET is_active=0,updated_by_uid=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(actor.uid,policyId).run();
+  await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json) VALUES(?,?,'ticket.sla_policy.deactivate','ticket_sla_policy',?,'success',?,?)").bind(actor.uid,actor.role,String(policyId),JSON.stringify(old),JSON.stringify({is_active:0})).run();return {success:true};
+}
+async function applyTicketSlaPolicy(env,ticketId,category,priority,paused=false){
+  const policy=await env.DB.prepare('SELECT * FROM pi_support_ticket_sla_policies WHERE category=? AND priority=? AND is_active=1').bind(category,priority).first();
+  if(!policy){await env.DB.prepare('UPDATE pi_support_tickets SET sla_policy_id=NULL,first_response_due_at=NULL,resolution_due_at=NULL,sla_paused_at=NULL,sla_breached_at=NULL WHERE id=?').bind(ticketId).run();return null;}
+  await env.DB.prepare("UPDATE pi_support_tickets SET sla_policy_id=?,first_response_due_at=CASE WHEN first_response_at IS NULL THEN datetime(CURRENT_TIMESTAMP,'+'||?||' minutes') ELSE NULL END,resolution_due_at=datetime(CURRENT_TIMESTAMP,'+'||?||' minutes'),sla_breached_at=NULL,sla_paused_at=CASE WHEN ?=1 AND status='waiting_member' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(policy.id,policy.first_response_target_minutes,policy.resolution_target_minutes,paused?1:0,ticketId).run();return policy;
+}
+export async function evaluateSupportTicketSla(env){
+  const result=await env.DB.prepare("UPDATE pi_support_tickets SET sla_breached_at=COALESCE(sla_breached_at,CURRENT_TIMESTAMP) WHERE status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated') AND sla_policy_id IS NOT NULL AND sla_paused_at IS NULL AND ((first_response_at IS NULL AND first_response_due_at IS NOT NULL AND first_response_due_at<=CURRENT_TIMESTAMP) OR (resolution_due_at IS NOT NULL AND resolution_due_at<=CURRENT_TIMESTAMP))").run();
+  return {evaluated:true,breached:Number(result.meta?.changes||0)};
+}
 const cleanText=(value,max)=>String(value??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,'').trim().slice(0,max);
 async function getIdempotentTicket(env,uid,key){
   return await env.DB.prepare('SELECT t.id,t.title,t.category,m.body AS initial_body FROM pi_support_tickets t LEFT JOIN pi_support_ticket_messages m ON m.ticket_id=t.id AND m.author_uid=t.requester_uid AND m.idempotency_key=t.idempotency_key WHERE t.requester_uid=? AND t.idempotency_key=?').bind(uid,key).first();
