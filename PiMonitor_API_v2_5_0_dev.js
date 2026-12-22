@@ -249,7 +249,7 @@ export default {
         if(method==='POST'){const body=await readJson(request),result=await saveSupportTicketSlaPolicy(env,actor,body);if(result.error)return error(result.error,result.status||400);return json(result,201);}
         return error('Phương thức không được hỗ trợ cho chính sách SLA.',405);
       }
-      const slaPolicyRoute=url.pathname.match(/^\\/api\\/center\\/admin\\/ticket-sla-policies\\/(\\d+)$/);
+      const slaPolicyRoute=url.pathname.match(/^\/api\/center\/admin\/ticket-sla-policies\/(\d+)$/);
       if(slaPolicyRoute){
         if(env.PI_AUTH_ENABLED!=='true')return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);if(!actor)return error('Phiên đăng nhập không hợp lệ.',401);
