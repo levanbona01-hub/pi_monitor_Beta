@@ -660,6 +660,43 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     response = await api('/api/center/reports/export-options', { adminKey: true });
     assert.equal(response.status, 200, await response.clone().text());
     assert.ok((await response.json()).wallets.some(wallet => Number(wallet.id) === walletId));
+    const betaFlags = (await (await api('/api/public/config')).json()).feature_flags;
+    assert.equal(betaFlags.support_tickets, true);
+    assert.equal(betaFlags.wallet_reports, true);
+    assert.equal(betaFlags.staff_team_management, true);
+    assert.equal(betaFlags.web_push_delivery, false);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_support_tickets: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/tickets', { adminKey: true })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_support_tickets: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_wallet_reports: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/reports/export-options', { adminKey: true })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_wallet_reports: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_staff_team_management: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const disabledTeams = await (await api('/api/center/admin/staff-teams', { adminKey: true })).json();
+    assert.equal(disabledTeams.permissions.enabled, false);
+    assert.equal(disabledTeams.teams.length, 0);
+    assert.equal((await api('/api/center/admin/staff-teams', {
+      method: 'POST', adminKey: true, body: { team_code: 'DISABLED', team_name: 'Disabled Team' }
+    })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_staff_team_management: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
 
     // Owner-only permission administration remains unavailable to ADMIN_KEY.
     response = await api('/api/center/admin/permission-grants', { adminKey: true });
