@@ -2,7 +2,62 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#091426"><title>Pi Wallet Basic</title>
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
 <style>
-:root{color-scheme:dark;--bg:#091426;--panel:#12223a;--line:#263c5b;--text:#eef5ff;--muted:#9aacc6;--blue:#568df0;--green:#49d5a5;--red:#ff8294}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0,#1b3b69,transparent 42%),var(--bg);color:var(--text);font:14px/1.55 system-ui,sans-serif}.wrap{max-width:1050px;margin:auto;padding:28px 18px 60px}header,.head,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#83b6ff,#405ed0);display:grid;place-items:center;font-size:25px;font-weight:900}.muted,small{color:var(--muted)}h1{font-size:19px;margin:0}h2{font-size:25px;margin:26px 0 4px}h3{margin:0 0 12px}.card{background:linear-gradient(145deg,#172b48,#101d31);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:16px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat strong{display:block;font-size:22px;margin-top:6px}button,input{font:inherit;border-radius:10px;padding:10px 13px}button{cursor:pointer;border:1px solid var(--line);background:#1b3150;color:var(--text)}button.primary{background:linear-gradient(135deg,#3979e8,#619cff);border:0;font-weight:700}button:disabled{opacity:.5;cursor:wait}input{width:100%;background:#091629;border:1px solid var(--line);color:var(--text);margin:6px 0 12px}.row{display:grid;grid-template-columns:1fr 2fr auto;gap:9px;align-items:end}.wallet{padding:13px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center}.wallet:first-child{border:0}.address{font:11px ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}.pill{display:inline-block;background:#203958;padding:3px 9px;border-radius:20px;font-size:11px}.green{color:var(--green)}.red{color:var(--red)}.notice{padding:12px;border-radius:10px;background:#172b45;color:#c7d7ea;margin-top:12px}.hidden{display:none!important}table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{color:var(--muted)}#msg{margin-top:12px;min-height:20px;color:#f4ce82}@media(max-width:650px){.wrap{padding:18px 12px}.stats{grid-template-columns:1fr}.row{grid-template-columns:1fr}.head,header{align-items:flex-start;flex-direction:column}.wallet{align-items:flex-start;flex-direction:column}}
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a2d;--panel2:#172239;--line:#263550;--text:#edf3ff;--muted:#91a0bb;--blue:#6d9eff;--cyan:#57d4df;--green:#38c995;--red:#ff7185;--amber:#f2bd62}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 15% -10%,#1b3156 0,transparent 42%),var(--bg);color:var(--text);font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--text);background:#1a2943;transition:filter .15s,transform .15s}
+button:hover{filter:brightness(1.14)}button:active{transform:translateY(1px)}
+button.primary{background:linear-gradient(135deg,#3978e8,#5a9cff);border:0;color:white;font-weight:700;box-shadow:0 7px 18px #3978e833}
+button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#0d1628;color:var(--text);outline:none}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #6d9eff22}
+.wrap{max-width:1240px;margin:auto;padding:28px 22px 50px}
+header,.head,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:20px;border-bottom:1px solid #26355088}
+.brand{display:flex;align-items:center;gap:13px}
+.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#6b9cff,#3c5bd5);display:grid;place-items:center;font-weight:900;font-size:22px;box-shadow:0 8px 24px #4777e644}
+h1{font-size:19px;margin:0;letter-spacing:.2px}h2{font-size:27px;margin:5px 0 4px}h3{font-size:16px;margin:0}
+.brand small{display:block;margin-top:2px;color:var(--muted);font-size:12px}
+.muted,small{color:var(--muted)}
+#login{max-width:470px;margin:9vh auto;padding:28px;background:linear-gradient(160deg,#17243b,#111a2b);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 55px #0004}
+#login h2{font-size:23px}#login p{font-size:13px;line-height:1.65}
+#loginBtn{min-width:190px}
+#msg{margin-top:12px;min-height:20px;color:var(--amber);font-size:12px}
+#app>.head{align-items:flex-end;margin:28px 0 18px}
+#app>.head h2{font-size:27px}
+#app>.head .muted{font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:linear-gradient(160deg,#17243b,#111a2b);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:15px;box-shadow:0 10px 30px #0002}
+.stat{min-height:112px;margin:0}
+.stat small{font-size:12px}
+.stat strong{display:block;font-size:25px;font-weight:750;margin-top:8px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.card>.head{margin-bottom:12px}
+.card>.head h3{font-size:16px}
+.card>.head .muted{font-size:11px}
+.row{display:grid;grid-template-columns:1fr 2fr auto;gap:10px;align-items:end}
+label{display:block;margin:5px 0;color:#b9c8df;font-size:12px;font-weight:650}
+input{margin:5px 0 0}
+.wallet{padding:15px 2px;border-top:1px solid #263550;display:flex;justify-content:space-between;gap:14px;align-items:center}
+.wallet:first-child{border-top:0}
+.wallet b{font-size:14px}
+.address{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;color:#9eb1d1;overflow-wrap:anywhere;margin-top:5px}
+.wallet small{display:block;margin-top:5px;font-size:11px}
+.wallet .actions{flex-wrap:wrap;justify-content:flex-end}
+.wallet .actions button{padding:7px 10px;font-size:11px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 9px;font-size:11px;background:#233047;color:#b8c9e6}
+.green{color:var(--green)}.red{color:var(--red)}
+.notice{padding:12px 14px;border:1px solid #314969;background:#17263d;border-radius:12px;color:#c7d7ea;margin-top:13px;font-size:12px;white-space:pre-line}
+#billingMsg,#syncMsg{line-height:1.6}
+#history{overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:500px;font-size:12px}
+td,th{text-align:left;padding:12px 13px;border-bottom:1px solid #263550;overflow-wrap:anywhere}
+th{color:#8fa2c1;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;background:#152139}
+.hidden{display:none!important}
+#buyBtn{margin-top:3px}
+@media(max-width:850px){.wrap{padding:22px 17px 42px}.stats{gap:10px}.card{padding:16px}}
+@media(max-width:650px){.wrap{padding:18px 13px 36px}.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{min-height:96px}.stat strong{font-size:21px}.row{grid-template-columns:1fr}.head,header{align-items:flex-start}.head{flex-direction:column}.wallet{align-items:flex-start;flex-direction:column}.wallet .actions{justify-content:flex-start}.card{padding:15px}#app>.head h2{font-size:23px}}
+@media(max-width:390px){.stats{grid-template-columns:1fr}.top-actions{align-items:flex-start}}
 </style></head><body><main class="wrap">
 <header><div class="brand"><div class="logo">π</div><div><h1>Pi Wallet Basic</h1><small>Quản lý ví công khai Pi Network</small></div></div><span id="env" class="pill">Đang tải cấu hình</span></header>
 <section id="login" class="card"><h2 style="margin-top:0">Đăng nhập Pi</h2><p class="muted">Sử dụng tài khoản Pi Network để truy cập ví và gói dịch vụ.</p><button class="primary" id="loginBtn" disabled>Đăng nhập bằng Pi</button><div id="msg"></div></section>
