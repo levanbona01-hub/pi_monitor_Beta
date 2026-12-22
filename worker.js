@@ -95,7 +95,7 @@ async function route(req,env){
  if(method==="OPTIONS") return new Response(null,{status:204,headers:cors(req,env)});
  if(path==="/health"||path==="/api/health"){
   const db=!!env.DB; let dbOk=false;try{if(db){await env.DB.prepare("SELECT 1").first();dbOk=true;}}catch{}
-  return json({success:true,app:"Pi Wallet Basic",environment:env.PI_SANDBOX==="false"?"MAINNET":"TESTNET",ready:{database:dbOk,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY},optional:{oauth_client_id_configured:!!env.PI_APP_ID}},200);
+  return json({success:true,app:"Pi Wallet Basic",version:"2026-12-22-owner-key",environment:env.PI_SANDBOX==="false"?"MAINNET":"TESTNET",ready:{database:dbOk,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY},optional:{oauth_client_id_configured:!!env.PI_APP_ID}},200);
  }
  if(path==="/api/public-config"&&method==="GET") return json({success:true,app_id:env.PI_APP_ID||"",sandbox:env.PI_SANDBOX!=="false",plans:await publicPlans(env.DB)});
  if(path==="/api/auth/pi"&&method==="POST"){
