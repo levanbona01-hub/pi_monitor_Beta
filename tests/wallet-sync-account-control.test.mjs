@@ -44,24 +44,27 @@ async function fixture({planCode='FREE',automatic=false}={}){
     for(const statement of splitSqlStatements(sql))await db.prepare(statement).run();
   }
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status,plan_code) VALUES('member-1','member','member','active',?)").bind(planCode).run();
+  await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active')").run();
   if(planCode!=='FREE')await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES(?,'Test plan',1,1)").bind(planCode).run();
   await db.prepare("UPDATE app_settings SET setting_value=? WHERE setting_key='wallet_sync_auto_enabled'").bind(String(automatic)).run();
-  const token='wallet-sync-account-token';
-  const hash=createHash('sha256').update(token).digest('hex');
-  await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,'member-1').run();
+  const token='wallet-sync-account-token',ownerToken='wallet-sync-owner-token';
+  const hash=createHash('sha256').update(token).digest('hex'),ownerHash=createHash('sha256').update(ownerToken).digest('hex');
+  await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?,'2099-01-01T00:00:00.000Z'),(?,?,'2099-01-01T00:00:00.000Z')").bind(hash,'member-1',ownerHash,'owner-1').run();
   const addresses=['G'+'A'.repeat(55),'G'+'B'.repeat(55),'G'+'C'.repeat(55)];
   for(let i=0;i<addresses.length;i++){
     await db.prepare("INSERT INTO wallets(wallet_name,address,enabled) VALUES(?,?,?)").bind('Wallet '+(i+1),addresses[i],i===2?0:1).run();
     const row=await db.prepare('SELECT id FROM wallets WHERE address=?').bind(addresses[i]).first();
     await db.prepare('INSERT INTO pi_member_wallet_access(uid,wallet_id) VALUES(?,?)').bind('member-1',row.id).run();
   }
-  async function api(path,{method='GET',body}={}){
+  async function apiWithToken(path,{method='GET',body,authToken=token}={}){
     return mf.dispatchFetch('https://pi-monitor-wallet-sync.local'+path,{
-      method,headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},
+      method,headers:{Authorization:'Bearer '+authToken,...(body===undefined?{}:{'Content-Type':'application/json'})},
       body:body===undefined?undefined:JSON.stringify(body)
     });
   }
-  return {mf,db,api};
+  async function api(path,options={}){return apiWithToken(path,options)}
+  async function ownerApi(path,options={}){return apiWithToken(path,{...options,authToken:ownerToken})}
+  return {mf,db,api,ownerApi};
 }
 
 test('Account Sync queues all enabled Wallets once and rejects per-Wallet sync',async()=>{
@@ -145,4 +148,36 @@ test('Member Center inline JavaScript remains syntactically valid',async()=>{
   assert.ok(applicationScript.includes('data-account-sync'));
   assert.ok(!applicationScript.includes('setInterval('),'Member Center must not poll Wallet state in the browser');
   assert.doesNotThrow(()=>new Script(applicationScript));
+});
+
+test('Owner can customize per-plan cooldowns and assign an active plan to a Member',async()=>{
+  const {mf,db,api,ownerApi}=await fixture();
+  try{
+    await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES('BASIC','Basic',1,1),('VIP','VIP',1,1)").run();
+    const saved=await ownerApi('/api/center/admin/settings',{method:'PATCH',body:{settings:{
+      wallet_sync_auto_enabled:true,
+      default_sync_interval:600,
+      wallet_sync_cooldown_free_seconds:75,
+      wallet_sync_cooldown_basic_seconds:25,
+      wallet_sync_cooldown_premium_seconds:12,
+      wallet_sync_cooldown_vip_seconds:8
+    }}});
+    assert.equal(saved.status,200);
+    const settings=await ownerApi('/api/center/admin/settings');
+    const data=await settings.json();
+    const cooldowns=Object.fromEntries((data.wallet_sync_plan_settings||[]).map(x=>[x.plan_code,Number(x.cooldown_seconds)]));
+    assert.equal(cooldowns.FREE,75);
+    assert.equal(cooldowns.BASIC,25);
+    assert.equal(cooldowns.PREMIUM,12);
+    assert.equal(cooldowns.VIP,8);
+
+    const assigned=await ownerApi('/api/center/admin/members/member-1',{method:'PATCH',body:{plan_code:'BASIC'}});
+    assert.equal(assigned.status,200);
+    const status=await api('/api/center/wallet-sync/status');
+    const memberStatus=await status.json();
+    assert.equal(memberStatus.plan_code,'BASIC');
+    assert.equal(memberStatus.cooldown_seconds,25);
+    assert.equal(memberStatus.automatic_sync_enabled,true);
+    assert.equal(memberStatus.can_sync,true);
+  }finally{await mf.dispose()}
 });
