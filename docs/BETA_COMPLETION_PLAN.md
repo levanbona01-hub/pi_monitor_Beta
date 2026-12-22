@@ -373,3 +373,12 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Thêm runtime health panel ở Overview; dùng `GET /api/health` không gửi session/ADMIN_KEY, chỉ phản ánh Worker version và D1 connectivity thực tế. Không hiển thị trạng thái Cron/WAF giả định.
 - Thêm UI regression test cho role navigation, health endpoint, D1 status và Wallet Beta scope.
 - Latest commit: `c8ec206499a8b159737ca1573dab959953a358ff`; chờ CI exact-head.
+
+
+### Kết quả CI UI Wallet Beta — 2026-12-22 UTC
+
+- PR #89 code/test head `fd2c964e93139b4dc97cb3424b8a692a1ed131cd` đã PASS Beta Wallet run `51019578300` (151/151), RBAC Team run `51019577955` (151/151) và Pages UI Preview run `51019577935`.
+- SQLite migration smoke 0000–0017, indexes, foreign keys và bảo toàn Wallet/history PASS trong Beta Wallet; RBAC migration smoke PASS.
+- Pages deployment job được SKIPPED đúng thiết kế PR; không có Cloudflare deployment.
+- PR #89 vẫn chờ Owner review/merge. Cloudflare Worker/D1/Cron/WAF chưa được xác minh live; không có thao tác Production.
+- Nếu có commit tài liệu sau exact-head này, phải kiểm tra lại CI trên head cuối cùng trước khi merge.
