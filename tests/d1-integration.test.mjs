@@ -1003,3 +1003,18 @@ test('Admin audit log UI exposes all filters, cursor actions and escaped record 
   assert.ok(html.includes("if(adminKey){telegramLinkStatus={linked:false};"), 'ADMIN_KEY must not request personal Telegram, Push, or notification-preference records');
   assert.ok(html.includes("req('/api/center/admin/notification-templates'),req('/api/center/admin/notification-deliveries')"), 'ADMIN_KEY must retain Admin notification template and delivery access');
 });
+
+
+test('Wallet Beta UI groups role navigation and reports live Worker/D1 health without inventing Cron status', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('function buildNav(){'), 'expected grouped role-based navigation');
+  for (const group of ['Tổng quan','Con người & phân quyền','Vận hành','Quản trị hệ thống','Tài khoản']) {
+    assert.ok(html.includes(group), 'missing navigation group: '+group);
+  }
+  assert.ok(html.includes('async function loadServiceHealth(){'), 'overview must request actual Worker health');
+  assert.ok(html.includes("fetch(API+'/api/health',{cache:'no-store'})"), 'health check must call the configured Worker API');
+  assert.ok(html.includes("serviceHealth.database_status==='connected'"), 'D1 status must use the real health response');
+  assert.ok(html.includes('Trạng thái Cron Trigger và WAF cần xác minh trong Cloudflare Dashboard.'), 'UI must not claim Cron/WAF status from the health endpoint');
+  assert.ok(html.includes('WALLET MONITOR · ACCOUNT · NOTIFICATIONS'), 'Wallet Beta login must not advertise deferred Node functionality');
+  assert.ok(html.includes('<span class="pill warn">BETA</span>'), 'application header must identify the Beta environment');
+});
