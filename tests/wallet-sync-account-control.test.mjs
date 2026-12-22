@@ -12,7 +12,7 @@ const migrations=[
   'migrations/0003_notification_center.sql','migrations/0004_wallet_sync_progress.sql','migrations/0005_owner_transfer.sql',
   'migrations/0006_plans_settings.sql','migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql',
-  'migrations/0012_support_ticket_message_idempotency.sql','migrations/0013_support_ticket_sla.sql','migrations/0014_wallet_sync_account_control.sql','migrations/0015_support_ticket_sla_pause_resume.sql','migrations/0016_pi_auth_login_rate_limit.sql'
+  'migrations/0012_support_ticket_message_idempotency.sql','migrations/0013_support_ticket_sla.sql','migrations/0014_wallet_sync_account_control.sql','migrations/0015_support_ticket_sla_pause_resume.sql','migrations/0016_pi_auth_login_rate_limit.sql','migrations/0017_enforce_member_plan_wallet_limits.sql'
 ];
 
 function splitSqlStatements(sql){
@@ -46,7 +46,7 @@ async function fixture({planCode='FREE',automatic=false}={}){
   }
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status,plan_code) VALUES('member-1','member','member','active',?)").bind(planCode).run();
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active')").run();
-  if(planCode!=='FREE')await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES(?,'Test plan',1,1)").bind(planCode).run();
+  await db.prepare("INSERT INTO plans(plan_code,plan_name,wallet_limit,history_limit,is_active,is_public) VALUES(?,'Test plan',3,400,1,1)").bind(planCode).run();
   await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('maintenance_mode','false') ON CONFLICT(setting_key) DO UPDATE SET setting_value='false'").run();
   await db.prepare("UPDATE app_settings SET setting_value=? WHERE setting_key='wallet_sync_auto_enabled'").bind(String(automatic)).run();
   const token='wallet-sync-account-token',ownerToken='wallet-sync-owner-token';
@@ -173,7 +173,7 @@ test('Member Center inline JavaScript remains syntactically valid',async()=>{
 test('Owner can customize per-plan cooldowns and assign an active plan to a Member',async()=>{
   const {mf,db,api,ownerApi}=await fixture();
   try{
-    await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES('BASIC','Basic',1,1),('VIP','VIP',1,1)").run();
+    await db.prepare("INSERT INTO plans(plan_code,plan_name,wallet_limit,history_limit,is_active,is_public) VALUES('BASIC','Basic',3,400,1,1),('VIP','VIP',3,400,1,1)").run();
     const saved=await ownerApi('/api/center/admin/settings',{method:'PATCH',body:{settings:{
       wallet_sync_auto_enabled:true,
       wallet_sync_global_interval_minutes:10,
@@ -199,6 +199,10 @@ test('Owner can customize per-plan cooldowns and assign an active plan to a Memb
     assert.equal(memberStatus.cooldown_seconds,25);
     assert.equal(memberStatus.automatic_sync_enabled,true);
     assert.equal(memberStatus.can_sync,true);
+    await db.prepare("UPDATE plans SET is_active=0 WHERE plan_code='BASIC'").run();
+    const retainedPlan=await (await api('/api/center/wallet-sync/status')).json();
+    assert.equal(retainedPlan.plan_code,'BASIC'); // Deactivation stops new assignments, not existing Member entitlements.
+    assert.equal(retainedPlan.plan_limits.wallet_limit,3);
   }finally{await mf.dispose()}
 });
 

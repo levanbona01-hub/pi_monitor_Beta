@@ -20,15 +20,16 @@ MIGRATIONS = [
     "migrations/0014_wallet_sync_account_control.sql",
     "migrations/0015_support_ticket_sla_pause_resume.sql",
     "migrations/0016_pi_auth_login_rate_limit.sql",
+    "migrations/0017_enforce_member_plan_wallet_limits.sql",
 ]
 
 def apply_one(db, relative):
     db.executescript((ROOT / relative).read_text(encoding="utf-8"))
 
 def apply_all(db):
-    # 0013, 0014 and 0015 use ALTER TABLE ADD COLUMN; 0016 creates the login throttle table.
+    # 0013–0015 are one-time schema migrations; 0016 creates login throttle storage; 0017 installs D1 entitlement triggers.
     # Reapply earlier IF NOT EXISTS migrations, then verify the additive tables/columns remain.
-    for relative in MIGRATIONS[:-4]:
+    for relative in MIGRATIONS[:-5]:
         apply_one(db, relative)
 
 def scalar(db, sql, args=()):
@@ -48,7 +49,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 14, f"Expected 14 read-only D1 preflight query blocks, found {len(queries)}"
+    assert len(queries) == 16, f"Expected 16 read-only D1 preflight query blocks, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -122,8 +123,13 @@ def main():
     assert "sla_paused_at" in {row[1] for row in db.execute("PRAGMA table_info(pi_support_tickets)")}, "SLA pause timestamp column missing"
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='pi_auth_login_rate_limits'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_pi_auth_login_rate_limits_updated'") == 1
+    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_member_wallet_limit_insert','trg_member_wallet_limit_update','trg_plan_wallet_limit_insert','trg_plan_wallet_limit_update','trg_member_plan_wallet_limit_update')") == 5
     rate_limit_preflight = scalar_row(db, queries[13])
     assert all(value == 'PRESENT' for value in rate_limit_preflight.values()), rate_limit_preflight
+    plan_overages = db.execute(queries[14]).fetchall()
+    assert len(plan_overages) == 0, plan_overages
+    plan_trigger_preflight = scalar_row(db, queries[15])
+    assert all(value == 'PRESENT' for value in plan_trigger_preflight.values()), plan_trigger_preflight
     sla_objects = scalar_row(db, queries[11])
     assert len(sla_objects) == 14 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
     ticket_counts = scalar_row(db, queries[12])
@@ -149,7 +155,7 @@ def main():
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0016, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0017, indexes, foreign keys, and wallet/history preservation.")
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"

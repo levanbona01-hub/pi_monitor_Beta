@@ -11,7 +11,7 @@ const migrations=[
   'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql',
   'migrations/0012_support_ticket_message_idempotency.sql','migrations/0013_support_ticket_sla.sql',
   'migrations/0014_wallet_sync_account_control.sql','migrations/0015_support_ticket_sla_pause_resume.sql',
-  'migrations/0016_pi_auth_login_rate_limit.sql'
+  'migrations/0016_pi_auth_login_rate_limit.sql','migrations/0017_enforce_member_plan_wallet_limits.sql'
 ];
 function splitSqlStatements(sql){
   const statements=[];let current='',inTrigger=false;

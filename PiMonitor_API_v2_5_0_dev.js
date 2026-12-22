@@ -553,8 +553,10 @@ export default {
         const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND status='active'").bind(actor.uid).first();
         if (!member) return error('Tài khoản thành viên không hoạt động.',403);
         const requestedPlanCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
-        const activePlan=requestedPlanCode==='FREE'?null:await env.DB.prepare('SELECT is_active FROM plans WHERE plan_code=?').bind(requestedPlanCode).first();
-        const planCode=requestedPlanCode==='FREE'||Number(activePlan?.is_active)===1?requestedPlanCode:'FREE';
+        const memberPlanLimits=await getMemberPlanLimits(env,actor.uid),assignedWalletCount=await getMemberWalletAssignmentCount(env,actor.uid);
+        const configuredPlan=requestedPlanCode==='FREE'?null:await env.DB.prepare('SELECT plan_code FROM plans WHERE plan_code=?').bind(requestedPlanCode).first();
+        // is_active controls whether a plan can be newly assigned; existing assigned Members retain their current entitlement.
+        const planCode=requestedPlanCode==='FREE'||configuredPlan?requestedPlanCode:'FREE';
         const planSetting=await env.DB.prepare('SELECT cooldown_seconds FROM wallet_sync_plan_settings WHERE plan_code=?').bind(planCode).first();
         const fallbackCooldown={FREE:60,BASIC:30,PREMIUM:15};
         const cooldownSeconds=Math.max(1,Math.min(86400,Number(planSetting?.cooldown_seconds)||fallbackCooldown[planCode]||60));
@@ -568,9 +570,10 @@ export default {
             env.DB.prepare("SELECT id,status,wallet_count,completed_count,failed_count,created_at,started_at,finished_at,detail FROM wallet_sync_jobs WHERE uid=? AND job_type='manual_account' ORDER BY id DESC LIMIT 1").bind(actor.uid).first(),
             env.DB.prepare("SELECT COUNT(*) AS count FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1").bind(actor.uid).first()
           ]);
-          return json({success:true,plan_code:planCode,automatic_sync_enabled:autoEnabled,can_sync:canSync,cooldown_seconds:cooldownSeconds,cooldown_remaining_seconds:Number(state?.cooldown_remaining_seconds||0),last_manual_sync_at:state?.last_manual_sync_at||null,enabled_wallet_count:Number(walletCount?.count||0),job:job||null});
+          return json({success:true,plan_code:planCode,plan_limits:memberPlanLimits,assigned_wallet_count:assignedWalletCount,over_limit_count:Math.max(0,assignedWalletCount-Number(memberPlanLimits?.wallet_limit||0)),automatic_sync_enabled:autoEnabled,can_sync:canSync,cooldown_seconds:cooldownSeconds,cooldown_remaining_seconds:Number(state?.cooldown_remaining_seconds||0),last_manual_sync_at:state?.last_manual_sync_at||null,enabled_wallet_count:Number(walletCount?.count||0),job:job||null});
         }
         if (!canSync) return error('Gói FREE chỉ được làm mới dữ liệu đã lưu khi đồng bộ tự động toàn hệ thống đang bật.',403);
+        if(assignedWalletCount>Number(memberPlanLimits?.wallet_limit||0))return json({success:false,error:'Tài khoản đang có '+assignedWalletCount+' Wallet, vượt giới hạn '+Number(memberPlanLimits?.wallet_limit||0)+' của gói '+planCode+'. Hãy liên hệ Admin để điều chỉnh quyền truy cập trước khi đồng bộ.',plan_limits:memberPlanLimits,assigned_wallet_count:assignedWalletCount},409);
         const wallets=await env.DB.prepare("SELECT w.id FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1 ORDER BY w.id").bind(actor.uid).all();
         const walletIds=(wallets.results||[]).map(x=>Number(x.id)).filter(Number.isSafeInteger);
         if (!walletIds.length) return error('Tài khoản chưa có Wallet nào đang bật theo dõi để đồng bộ.',400);
@@ -757,7 +760,9 @@ export default {
             ORDER BY w.id DESC`).bind(actor.uid,actor.uid).all();
         }
         const canManage=await centerAdminAllowed(actor,'wallets.manage');
-        return json({success:true,wallets:rows.results||[],can_manage:canManage});
+        const planLimits=actor.role==='member'?await getMemberPlanLimits(env,actor.uid):null;
+        const assignedWalletCount=actor.role==='member'?Number((await getMemberWalletAssignmentCount(env,actor.uid))||0):null;
+        return json({success:true,wallets:rows.results||[],can_manage:canManage,plan_limits:planLimits,assigned_wallet_count:assignedWalletCount,over_limit_count:planLimits?Math.max(0,assignedWalletCount-Number(planLimits.wallet_limit)):0});
       }
       const centerWalletStatusMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync-status$/);
       if (centerWalletStatusMatch && method==='GET') {
@@ -810,22 +815,34 @@ export default {
         if (!allowed) { await centerScopedPermissionDenied(actor,'wallets.view','wallet',walletId); return error('Bạn không có quyền truy cập ví này.',403); }
         const wallet = await env.DB.prepare('SELECT id,wallet_name,address,history_mode,history_limit,enabled,created_at,updated_at FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
-        const limit = Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit')||50))));
+        const memberPlanLimits=actor.role==='member'?await getMemberPlanLimits(env,actor.uid):null;
+        const historyCap=memberPlanLimits?Math.max(1,Number(memberPlanLimits.history_limit||400)):null;
+        const limit = Math.max(1,Math.min(100,memberPlanLimits?historyCap:100,Math.floor(Number(url.searchParams.get('limit')||50))));
         const beforeTime=clean(url.searchParams.get('before_time'),64);
         const beforeId=Math.max(0,Math.floor(Number(url.searchParams.get('before_id')||0)));
         const typeFilter=clean(url.searchParams.get('type'),80);
         const assetFilter=clean(url.searchParams.get('asset'),20);
+        const historySql=memberPlanLimits
+          ? `SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
+             FROM (SELECT * FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?) h
+             WHERE (?='' OR change_type=? OR effect_type=?)
+               AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
+               AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
+             ORDER BY time_utc DESC,id DESC LIMIT ?`
+          : `SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
+             FROM wallet_history WHERE wallet_id=?
+               AND (?='' OR change_type=? OR effect_type=?)
+               AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
+               AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
+             ORDER BY time_utc DESC,id DESC LIMIT ?`;
+        const historyParams=memberPlanLimits
+          ? [walletId,historyCap,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1]
+          : [walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1];
         const [account,tokens,claimables,history,logs,state,progress] = await Promise.all([
           env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(walletId).all(),
           env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 100').bind(walletId).all(),
-          env.DB.prepare(`SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
-            FROM wallet_history WHERE wallet_id=?
-              AND (?='' OR change_type=? OR effect_type=?)
-              AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
-              AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
-            ORDER BY time_utc DESC,id DESC LIMIT ?`)
-            .bind(walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1).all(),
+          env.DB.prepare(historySql).bind(...historyParams).all(),
           env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
           env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT progress,stage,message,started_at,updated_at FROM wallet_sync_progress WHERE wallet_id=?').bind(walletId).first()
@@ -834,7 +851,7 @@ export default {
         const hasMore=(history.results||[]).length>limit;
         const last=historyRows[historyRows.length-1];
         return json({success:true,wallet,account:account||null,tokens:tokens.results||[],claimables:claimables.results||[],
-          history:historyRows,logs:logs.results||[],sync_state:state||null,sync_progress:progress||null,history_page:{limit,has_more:hasMore,
+          history:historyRows,logs:logs.results||[],sync_state:state||null,sync_progress:progress||null,plan_limits:memberPlanLimits,history_page:{limit,total_cap:historyCap,has_more:hasMore,
             next_cursor:hasMore&&last?{time_utc:last.time_utc,id:last.id}:null}});
       }
       async function centerWalletViewAllowed(actor,walletId) {
@@ -1240,7 +1257,7 @@ export default {
         if (current.role==='owner' || uid===actor.uid) return error('Không thể thay đổi Owner hoặc tự thay đổi tài khoản qua API này.',403);
         const role=body.role===undefined?current.role:String(body.role), status=body.status===undefined?current.status:String(body.status),planCode=body.plan_code===undefined?String(current.plan_code||'FREE').toUpperCase():String(body.plan_code).trim().toUpperCase();
         if (!['member','staff','admin'].includes(role) || !['pending','active','suspended'].includes(status) || !/^[A-Z0-9_-]{2,24}$/.test(planCode)) return error('Vai trò, trạng thái hoặc mã gói không hợp lệ.',400);
-        if (body.plan_code!==undefined) { if (current.role!=='member'||role!=='member') return error('Chỉ có thể gán gói dịch vụ cho tài khoản Member.',400); if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền thay đổi gói thành viên.',403); if (planCode!=='FREE') { const activePlan=await env.DB.prepare('SELECT 1 AS ok FROM plans WHERE plan_code=? AND is_active=1').bind(planCode).first(); if (!activePlan) return error('Gói được chọn không tồn tại hoặc chưa được kích hoạt.',400); } }
+        if (body.plan_code!==undefined) { if (current.role!=='member'||role!=='member') return error('Chỉ có thể gán gói dịch vụ cho tài khoản Member.',400); if (!await centerAdminAllowed(actor,'plans.manage',true)) return error('Bạn không có quyền thay đổi gói thành viên.',403); if (planCode!=='FREE') { const activePlan=await env.DB.prepare('SELECT 1 AS ok FROM plans WHERE plan_code=? AND is_active=1').bind(planCode).first(); if (!activePlan) return error('Gói được chọn không tồn tại hoặc chưa được kích hoạt.',400); } const targetPlan=await env.DB.prepare('SELECT wallet_limit,history_limit FROM plans WHERE plan_code=?').bind(planCode).first(); const walletLimit=Math.max(0,Number(targetPlan?.wallet_limit??1)); const assignedCount=await getMemberWalletAssignmentCount(env,uid); if(assignedCount>walletLimit)return json({success:false,error:'Không thể đổi gói: thành viên đang có '+assignedCount+' Wallet, vượt giới hạn '+walletLimit+' của gói '+planCode+'. Hãy gỡ bớt quyền truy cập Wallet trước.',plan_limits:{plan_code:planCode,wallet_limit:walletLimit,history_limit:Number(targetPlan?.history_limit??400),assigned_wallet_count:assignedCount}},409); }
         if (actor.role!=='owner' && (current.role==='admin' || role==='admin')) { await centerOwnerAllowed(actor,'members.admin_role'); return error('Chỉ Owner được thay đổi vai trò Admin.',403); }
         await env.DB.prepare('UPDATE pi_auth_members SET role=?,status=?,plan_code=?,updated_at=CURRENT_TIMESTAMP WHERE uid=?').bind(role,status,planCode,uid).run();
         await env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
@@ -1486,6 +1503,8 @@ export default {
               !Number.isSafeInteger(historyLimit)||historyLimit<1||historyLimit>1000000||
               !Number.isSafeInteger(sortOrder)||sortOrder<0||sortOrder>100000) return error('Giới hạn hoặc thứ tự gói không hợp lệ.',400);
           if (!features||typeof features!=='object'||Array.isArray(features)||JSON.stringify(features).length>8000) return error('Quyền lợi gói phải là object JSON hợp lệ và tối đa 8 KB.',400);
+          const overLimitMembers=await getPlanWalletOverLimitMembers(env,code,walletLimit);
+          if(overLimitMembers.length)return json({success:false,error:'Không thể tạo gói với giới hạn Wallet thấp hơn số Wallet đang gán cho Member thuộc mã gói này.',over_limit_members:overLimitMembers},409);
           const after={plan_code:code,plan_name:name,price_amount:price,price_currency:currency,billing_period:period,wallet_limit:walletLimit,node_limit:0,history_limit:historyLimit,is_active:b.is_active===true,is_public:b.is_public===true,sort_order:sortOrder};
           try {
             const created=await env.DB.batch([
@@ -1521,6 +1540,8 @@ export default {
               !Number.isSafeInteger(historyLimit)||historyLimit<1||historyLimit>1000000||
               !Number.isSafeInteger(sortOrder)||sortOrder<0||sortOrder>100000) return error('Giới hạn hoặc thứ tự gói không hợp lệ.',400);
           if (b.features!==undefined&&(!b.features||typeof b.features!=='object'||Array.isArray(b.features)||featuresJson.length>8000)) return error('Quyền lợi gói phải là object JSON hợp lệ và tối đa 8 KB.',400);
+          const overLimitMembers=walletLimit<Number(old.wallet_limit)?await getPlanWalletOverLimitMembers(env,old.plan_code,walletLimit):[];
+          if(overLimitMembers.length)return json({success:false,error:'Không thể giảm wallet_limit thấp hơn số Wallet đang gán cho Member của gói này. Hãy gỡ bớt quyền truy cập Wallet trước.',over_limit_members:overLimitMembers},409);
           const isActive=b.is_active===undefined?Number(old.is_active):b.is_active===true?1:0;
           const isPublic=b.is_public===undefined?Number(old.is_public):b.is_public===true?1:0;
           const after={plan_code:old.plan_code,plan_name:name,price_amount:price,price_currency:currency,billing_period:period,wallet_limit:walletLimit,node_limit:Number(old.node_limit||0),history_limit:historyLimit,is_active:isActive===1,is_public:isPublic===1,sort_order:sortOrder};
@@ -1764,7 +1785,8 @@ export default {
             env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all()
           ]);
           const canManage=await centerAdminAllowed(actor,'members.manage') && await centerAdminAllowed(actor,'wallets.manage');
-          return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
+          const planLimits=await getMemberPlanLimits(env,memberUid),assignedCount=(accessRows.results||[]).length;
+          return json({success:true,member,plan_limits:planLimits,assigned_wallet_count:assignedCount,over_limit_count:Math.max(0,assignedCount-Number(planLimits?.wallet_limit||0)),wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
         }
         if (!await centerAdminAllowed(actor,'members.manage',true) || !await centerAdminAllowed(actor,'wallets.manage',true))
           return error('Cần đồng thời quyền members.manage và wallets.manage để thay đổi quyền truy cập ví.',403);
@@ -1779,6 +1801,8 @@ export default {
           const found=new Set((existing.results||[]).map(x=>Number(x.id)));
           if (walletIds.some(id=>!found.has(id))) return error('Có ví không tồn tại trong hệ thống.',400);
         }
+        const planLimits=await getMemberPlanLimits(env,memberUid);
+        if(walletIds.length>Number(planLimits?.wallet_limit||0))return json({success:false,error:'Số Wallet vượt giới hạn của gói '+String(planLimits?.plan_code||'FREE')+'. Gói này cho phép tối đa '+Number(planLimits?.wallet_limit||0)+' Wallet.',plan_limits:planLimits,requested_wallet_count:walletIds.length},409);
         const currentLinks=await env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all();
         const previousWalletIds=(currentLinks.results||[]).map(x=>Number(x.wallet_id));
         const statements=[
@@ -1790,7 +1814,7 @@ export default {
           VALUES(?,?,'member.wallet_access.update','member',?,'success',?,?)`)
           .bind(actor.uid,actor.role,memberUid,JSON.stringify({wallet_ids:previousWalletIds}),
             JSON.stringify({wallet_ids:walletIds})).run();
-        return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds});
+        return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds,plan_limits:planLimits,assigned_wallet_count:walletIds.length});
       }
       const auth = authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
@@ -1828,6 +1852,8 @@ export default {
         const walletLimit=Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit??1))));
         const nodeLimit=Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit??0))));
         const historyLimitValue=Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit??400))));
+        const overLimitMembers=await getPlanWalletOverLimitMembers(env,code,walletLimit);
+        if(overLimitMembers.length)return json({success:false,error:'Không thể tạo gói với giới hạn Wallet thấp hơn số Wallet đang gán cho Member thuộc mã gói này.',over_limit_members:overLimitMembers},409);
         try{
           const after={plan_code:code,plan_name:name,description:clean(b.description,500),price_amount:String(b.price_amount??'0'),price_currency:clean(b.price_currency||'PI',8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:'monthly',wallet_limit:walletLimit,node_limit:nodeLimit,history_limit:historyLimitValue,features:b.features||{},is_active:b.is_active===false?0:1,is_public:b.is_public===false?0:1,sort_order:Math.floor(Number(b.sort_order||0))};
           const batch=await env.DB.batch([
@@ -1846,6 +1872,8 @@ export default {
         if(!old)return error('Không tìm thấy gói dịch vụ.',404);
         const b=await readJson(request);
         const n={plan_name:clean(b.plan_name??old.plan_name,80),description:clean(b.description??old.description,500),price_amount:String(b.price_amount??old.price_amount),price_currency:clean(b.price_currency??old.price_currency,8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:old.billing_period,wallet_limit:b.wallet_limit===undefined?old.wallet_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit)))),node_limit:b.node_limit===undefined?old.node_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit)))),history_limit:b.history_limit===undefined?old.history_limit:Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit)))),features_json:b.features===undefined?old.features_json:JSON.stringify(b.features),is_active:b.is_active===undefined?old.is_active:(b.is_active?1:0),is_public:b.is_public===undefined?old.is_public:(b.is_public?1:0),sort_order:b.sort_order===undefined?old.sort_order:Math.floor(Number(b.sort_order))};
+        const overLimitMembers=Number(n.wallet_limit)<Number(old.wallet_limit)?await getPlanWalletOverLimitMembers(env,old.plan_code,Number(n.wallet_limit)):[];
+        if(overLimitMembers.length)return json({success:false,error:'Không thể giảm wallet_limit thấp hơn số Wallet đang gán cho Member của gói này. Hãy gỡ bớt quyền truy cập Wallet trước.',over_limit_members:overLimitMembers},409);
         const beforeExpr=`json_object('plan_code',plan_code,'plan_name',plan_name,'description',description,'price_amount',price_amount,
           'price_currency',price_currency,'billing_period',billing_period,'wallet_limit',wallet_limit,'node_limit',node_limit,
           'history_limit',history_limit,'features_json',features_json,'is_active',is_active,'is_public',is_public,'sort_order',sort_order)`;
@@ -2089,9 +2117,11 @@ export default {
       }
       return error('Không tìm thấy API endpoint.',404);
     } catch(e) {
+      const message=String(e?.message||e||'Unknown error');
+      if(/MEMBER_WALLET_LIMIT_EXCEEDED|PLAN_WALLET_LIMIT_BELOW_EXISTING_ASSIGNMENTS|MEMBER_PLAN_WALLET_LIMIT_EXCEEDED/.test(message))return error('Thay đổi vượt giới hạn Wallet của gói dịch vụ. Hãy tải lại danh sách và gỡ bớt quyền truy cập trước khi thử lại.',409);
       const status=Number(e?.status)||500;
-      if(status>=500){console.error('[PiMonitor API] request failed',{method,path:url.pathname,message:String(e?.message||e||'Unknown error').slice(0,500)});return error('Lỗi máy chủ. Vui lòng thử lại sau.',500);}
-      return error(String(e?.message||e||'Yêu cầu không hợp lệ.'),status);
+      if(status>=500){console.error('[PiMonitor API] request failed',{method,path:url.pathname,message:message.slice(0,500)});return error('Lỗi máy chủ. Vui lòng thử lại sau.',500);}
+      return error(message||'Yêu cầu không hợp lệ.',status);
     }
   },
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
@@ -2871,6 +2901,27 @@ async function consumePiLoginAttempt(env,request){
   const attempts=Number(row?.attempt_count||0);
   const wait=await env.DB.prepare("SELECT MAX(1,600-(unixepoch('now')-unixepoch(?))) AS seconds").bind(row?.window_started_at||new Date().toISOString()).first();
   return {allowed:attempts<=10,retryAfterSeconds:Math.max(1,Number(wait?.seconds||600))};
+}
+async function getMemberPlanLimits(env,uid){
+  const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND role='member'").bind(uid).first();
+  if(!member)return null;
+  const planCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+  const plan=await env.DB.prepare('SELECT wallet_limit,history_limit FROM plans WHERE plan_code=?').bind(planCode).first();
+  // If the Owner has not created the default plan row yet, use the schema defaults
+  // (wallet_limit=1, history_limit=400) rather than granting an unlimited entitlement.
+  return {plan_code:planCode,wallet_limit:Math.max(0,Number(plan?.wallet_limit??1)),history_limit:Math.max(1,Number(plan?.history_limit??400)),configured:!!plan};
+}
+async function getMemberWalletAssignmentCount(env,uid){
+  const row=await env.DB.prepare('SELECT COUNT(*) AS count FROM pi_member_wallet_access WHERE uid=?').bind(uid).first();
+  return Number(row?.count||0);
+}
+async function getPlanWalletOverLimitMembers(env,planCode,walletLimit){
+  const rows=await env.DB.prepare(`SELECT m.uid,m.username,COUNT(a.wallet_id) AS assigned_wallet_count
+    FROM pi_auth_members m LEFT JOIN pi_member_wallet_access a ON a.uid=m.uid
+    WHERE m.role='member' AND UPPER(COALESCE(m.plan_code,'FREE'))=?
+    GROUP BY m.uid,m.username HAVING COUNT(a.wallet_id)>?
+    ORDER BY assigned_wallet_count DESC,m.username LIMIT 25`).bind(planCode,walletLimit).all();
+  return rows.results||[];
 }
 async function readPiSession(request, env) {
   const token = bearerToken(request);
