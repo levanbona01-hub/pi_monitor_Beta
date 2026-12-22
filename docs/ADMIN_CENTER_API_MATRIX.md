@@ -55,3 +55,8 @@ The public config exposes only these safe boolean states. Admin settings changes
 The D1 integration suite covers ADMIN_KEY access to plans/settings, members and plan assignment, Member Wallet access, Wallet list/detail/sync status, staff directory/teams/assignments, ticket and SLA APIs, notification templates/announcements/delivery history, Wallet reports, feature-flag enforcement, Owner-only denial, and audit deduplication. The UI suite checks inline JavaScript syntax, Owner-only navigation, feature flag controls and personal-notification boundaries.
 
 This matrix is source-level coverage, not proof of live Cloudflare deployment. The Worker must still be deployed to the intended Beta environment and smoke-tested against the intended D1 database before acceptance.
+
+
+### Personal-only API boundary for ADMIN_KEY
+
+The shared key is not a Pi member and must not read or mutate per-user records. These personal endpoints return HTTP 403 for ADMIN_KEY: `/api/center/notifications`, `/api/center/notifications/read-all`, `/api/center/notifications/{id}/read`, `/api/center/notification-preferences`, `/api/center/notification-settings`, `/api/center/reports/daily`, `/api/center/telegram/link-status`, `/api/center/telegram/link-code`, `/api/center/telegram/link`, `/api/center/push/status`, and `/api/center/push/subscription`. The public/global Push configuration endpoint remains readable; Admin templates, announcements and delivery history use their dedicated Admin endpoints.
