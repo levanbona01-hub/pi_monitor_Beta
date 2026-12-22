@@ -171,3 +171,15 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
 - PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
 - Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
+
+
+## Trạng thái repository xác minh sau PR #84 — 2026-12-22 UTC
+
+- Main HEAD: `4c46b5eebb33e52eda6ec3fead706ba0566e04e5` (PR #84 đã merge).
+- Exact-main CI: Beta Wallet run `51001994513` PASS; RBAC Team run `51001994639` PASS trên cùng SHA.
+- PR #84 bổ sung giới hạn Wallet/history theo plan, D1 triggers, migration 0017 và preflight QUERY 15–16. Migration smoke trong CI đã chạy đến 0017; chưa có xác nhận áp dụng trên Cloudflare D1 thật.
+- Không có PR đang mở tại thời điểm kiểm tra.
+- Scheduled Worker source gọi Wallet Sync scheduler, SLA, enrichment, Telegram/Web Push outbox và cleanup login throttle; trạng thái Cron Trigger trong Cloudflare Dashboard chưa được xác minh.
+- Còn trước Beta acceptance: backup/preflight và migration D1 Beta (chỉ sau Owner approval), xác minh Cron/WAF, triển khai và smoke test Worker/UI trong Beta, independent Codex/security review, hoàn tất ma trận route RBAC/scope/deny/expiry và ghi nhận Owner acceptance.
+- Không deploy Worker, không chạy migration D1 thật, không thay secrets hoặc Cloudflare settings; không có thao tác Production.
+- Pi Node và mục 37–38 tiếp tục hoãn. Thanh toán Pi/auto subscription activation chưa hoàn tất.
