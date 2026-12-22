@@ -8,7 +8,7 @@ import {
   getWebPushConfig,getWebPushStatus,saveWebPushSubscription,removeWebPushSubscription,
   enqueuePushForNotification,processWebPushOutbox,isAllowedPushEndpoint,validatePushSubscription
 } from '../web-push.mjs';
-import { processTelegramOutbox,createDailyDigests } from '../notification-center.mjs';
+import { enqueueTelegramForNotification,processTelegramOutbox,createDailyDigests } from '../notification-center.mjs';
 
 const migrations=[
   'migrations/0000_wallet_core.sql',
@@ -347,5 +347,58 @@ test('Web Push daily digest is not delivered after access to a summarized wallet
     const row=await db.prepare("SELECT status,last_error FROM pi_web_push_outbox WHERE uid='push-digest' AND notification_id=?").bind(digest.id).first();
     assert.equal(row.status,'dead');
     assert.match(row.last_error,/preferences or wallet access changed/i);
+  }finally{await mf.dispose()}
+});
+
+test('Telegram and Web Push stop claiming remaining outbox rows when a global switch is disabled mid-drain',async()=>{
+  const {mf,db}=await createDb('pi-monitor-global-switch-mid-drain');
+  try{
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='telegram_enabled'").run();
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('tg-a','tg-a','member','active'),('tg-b','tg-b','member','active')").run();
+    await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('tg-a','1001'),('tg-b','1002')").run();
+    await db.prepare("INSERT INTO pi_member_notification_preferences(uid,channel,enabled) VALUES('tg-a','telegram',1),('tg-b','telegram',1)").run();
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('tg-a','security.alert','Security alert','First alert','critical','{}','tg-a-event'),
+            ('tg-b','security.alert','Security alert','Second alert','critical','{}','tg-b-event')`).run();
+    assert.equal((await enqueueTelegramForNotification({DB:db},'tg-a-event')).queued,1);
+    assert.equal((await enqueueTelegramForNotification({DB:db},'tg-b-event')).queued,1);
+    await db.prepare("UPDATE pi_telegram_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE status='pending'").run();
+
+    let telegramSends=0;
+    const telegram=await processTelegramOutbox({DB:db,TELEGRAM_BOT_TOKEN:'test-bot-token'},async()=>{
+      telegramSends++;
+      await db.prepare("UPDATE app_settings SET setting_value='false' WHERE setting_key='telegram_enabled'").run();
+      return new Response(JSON.stringify({ok:true,result:{message_id:1001}}),{status:200,headers:{'Content-Type':'application/json'}});
+    },10);
+    assert.equal(telegram.processed,1);
+    assert.equal(telegramSends,1);
+    const telegramRows=await db.prepare("SELECT uid,status FROM pi_telegram_outbox WHERE uid IN ('tg-a','tg-b') ORDER BY uid").all();
+    assert.deepEqual(telegramRows.results.map(row=>[row.uid,row.status]),[['tg-a','sent'],['tg-b','dead']]);
+
+    await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='push_enabled'").run();
+    await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('push-a','push-a','member','active'),('push-b','push-b','member','active')").run();
+    const keysA=await makeKeys(),keysB=await makeKeys();
+    keysA.subscription.endpoint='https://fcm.googleapis.com/fcm/send/global-switch-a';
+    keysB.subscription.endpoint='https://fcm.googleapis.com/fcm/send/global-switch-b';
+    const env={DB:db,...keysA};
+    await saveWebPushSubscription(env,'push-a',keysA.subscription);
+    await saveWebPushSubscription(env,'push-b',keysB.subscription);
+    await db.prepare(`INSERT INTO pi_member_notifications(uid,notification_type,title,body,severity,data_json,source_key)
+      VALUES('push-a','system.announcement','System notice','First notice','info','{}','push-a-event'),
+            ('push-b','system.announcement','System notice','Second notice','info','{}','push-b-event')`).run();
+    assert.equal((await enqueuePushForNotification(env,'push-a-event')).queued,1);
+    assert.equal((await enqueuePushForNotification(env,'push-b-event')).queued,1);
+    await db.prepare("UPDATE pi_web_push_outbox SET next_attempt_at=CURRENT_TIMESTAMP WHERE status='pending'").run();
+
+    let pushSends=0;
+    const push=await processWebPushOutbox(env,async()=>{
+      pushSends++;
+      await db.prepare("UPDATE app_settings SET setting_value='false' WHERE setting_key='push_enabled'").run();
+      return new Response(null,{status:201});
+    },10);
+    assert.equal(push.processed,1);
+    assert.equal(pushSends,1);
+    const pushRows=await db.prepare("SELECT uid,status FROM pi_web_push_outbox WHERE uid IN ('push-a','push-b') ORDER BY uid").all();
+    assert.deepEqual(pushRows.results.map(row=>[row.uid,row.status]),[['push-a','sent'],['push-b','dead']]);
   }finally{await mf.dispose()}
 });
