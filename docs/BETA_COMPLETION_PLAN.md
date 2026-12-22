@@ -219,3 +219,19 @@ Snapshot này thay thế các mô tả trạng thái PR/nhánh cũ ở những m
 8. Nhận Codex consolidated review trên đúng commit cuối cùng; không coi CI PASS là thay thế independent code/security review.
 
 Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết định Owner; không tính vào tiến độ hoặc blocker của Wallet Beta.
+
+ 
+## Trạng thái xác minh bổ sung — 2026-12-22 (CI mainline và rà soát nhánh)
+
+- Đã cập nhật `.github/workflows/beta-wallet-checks.yml` và `.github/workflows/rbac-team-checks.yml` để cả hai workflow chạy khi có push lên `main`; trước đó push lên main không kích hoạt hai workflow này.
+- Commit kiểm tra cuối: `4987768cd02a6940c965a936ef146a10bb37402a`.
+- Beta Wallet checks: PASS, run `50972316427`; RBAC team checks: PASS, run `50972316391`. Cả hai run cùng xác nhận đúng HEAD trên; các bước cú pháp, automated tests, Miniflare/D1 và migration smoke test đều thành công.
+- Rà soát nhánh: 66 nhánh tổng cộng (bao gồm main), 65 nhánh còn lại có 63 SHA duy nhất do có 2 cặp trùng HEAD. So sánh 63 SHA duy nhất với main: 61 nhánh phân kỳ, 2 nhánh chỉ đứng sau main; không có nhánh nào đồng nhất hoàn toàn với main hoặc chỉ đi trước main. Không có PR đang mở.
+- Hai cặp cùng HEAD:
+  - `feature/staff-team-rbac-ui-v1` và `feature/staff-team-rbac-v1` (cùng SHA `fd62465c83bbde3cef36d5e2198c2ebcbb4476c6`).
+  - `fix/admin-settings-runtime-consumers-2026-12-13` và `fix/admin-settings-runtime-consumers-v2-2026-12-21` (cùng SHA `c42403e225cdf7d26a09b240af2f5ba6b311e332`).
+- Có 50 nhánh thỏa điều kiện sàng lọc ban đầu để chạy owner-approved delete preflight: HEAD hiện tại trùng HEAD của một PR đã merge và không có PR đang mở dùng nhánh làm head. Đây mới là danh sách ứng viên; chưa chạy preflight hàng loạt và chưa xóa nhánh nào. 15 nhánh còn lại cần phân tích riêng.
+- Rà soát tĩnh bước đầu API v2.5.0: các route `/api/center/*` được kiểm tra đều có Pi session guard; các route quản trị dùng kiểm tra quyền Admin/Owner theo nhóm; các legacy Admin routes nằm sau cổng `authorize(request, env)` dùng ADMIN_KEY. Đây chưa phải kết luận hoàn tất audit từng quyền/scope/deny/expiry.
+- Chưa chạy Codex consolidated review; chưa triển khai Worker hoặc thực hiện migration trên D1 thật/Production. Pi Node và mục 37–38 tiếp tục nằm ngoài phạm vi Beta.
+- Việc tiếp theo: hoàn tất audit route-by-route và runtime consumers; phân loại 15 nhánh chưa đủ điều kiện; chạy owner-approved preflight cho từng nhánh ứng viên trước khi Owner quyết định xóa; chạy Codex review trên commit hoàn thiện cuối.
+
