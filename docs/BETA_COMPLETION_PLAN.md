@@ -118,7 +118,7 @@ Still open in the wallet workstream:
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [x] Complete audit log search/filtering and permission-checked access. Key permission/wallet/assignment operations write audit records; append-only guards and atomic audit tests are included. Live Pi Browser acceptance remains pending.
 - [x] **Admin runtime settings — IMPLEMENTED, CI PASSED:** `default_history_limit` is consumed by Wallet creation; `notification_batch_minutes_default` is consumed by Notification Center; `app_name` is applied to login/authenticated headers and browser title; `support_url` is shown in Support Center. Legacy `default_sync_interval` and `notification_digest_minutes` writes are rejected; existing stored values are preserved. Cloudflare target acceptance remains pending.
-- [x] **Plans & system settings — IMPLEMENTED, CI PASSED:** Pi-authenticated plan catalog and Admin CRUD, member read-only catalog, settings persistence, RBAC and audit are on main. Wallet/history limits and canonical notification batch setting have runtime consumers; global Wallet Sync interval and maintenance mode have dedicated runtime consumers. Checkout/payment and automatic subscription entitlement activation remain unimplemented and are deferred pending an explicit payment/settlement design. Live D1/Pi Browser acceptance remains pending.
+- [x] **Plans & system settings — IMPLEMENTED, CI PASSED:** Pi-authenticated plan catalog and Admin CRUD, member read-only catalog, settings persistence, RBAC and audit are on main. Wallet/history limits and canonical notification batch setting have runtime consumers; Member Wallet and history limits are enforced server-side with D1 triggers; global Wallet Sync interval and maintenance mode have dedicated runtime consumers. Checkout/payment and automatic subscription entitlement activation remain unimplemented and are deferred pending an explicit payment/settlement design. Live D1/Pi Browser acceptance remains pending.
 
 ### 4. Notifications and reports
 
@@ -131,7 +131,7 @@ Still open in the wallet workstream:
 ### 5. Support and service foundation
 
 - [x] Complete Support Ticket Center: additive ticket/message/event/SLA schema, member-owned access, scoped Staff queue, Admin escalation, audit, idempotency, failure recovery, SLA policy CRUD, deadline calculation, waiting_member pause/resume, overdue evaluation, Center UI and exact-head CI. Live Cloudflare acceptance remains pending.
-- [ ] Complete plan management and enforce wallet/history limits server-side.
+- [x] Enforce plan limits server-side: Member Wallet assignments/account Sync cannot exceed wallet_limit; plan downgrade and plan wallet_limit reduction are blocked until excess Wallet links are removed; D1 triggers backstop concurrent writes; Member history API is capped by history_limit without deleting stored history. D1 preflight QUERY 15 reports pre-existing over-limit Members. Existing excess links are preserved and require Admin cleanup; automatic selection/locking policy is not invented.
 - [ ] Define subscription lifecycle and payment records only where specified.
 - [ ] Do not invent a payment provider or treat browser-submitted payment claims as settled. Payment-provider integration remains gated on an explicit provider/settlement definition in project configuration.
 - [ ] Keep Node-related plan limits/registry metadata dormant; no Node runtime features in this Beta.
