@@ -1,10 +1,10 @@
 # Nexus Monitor — Wallet Beta Installation
 
-> The repository candidate `PiMonitor_API_v2_5_0_dev.js` is not yet deployed to the user's Cloudflare Worker. The previously observed Worker is v2.4.4 and does not contain the current Pi Auth/Admin Center routes. Do not use v2.4.4 for Pi login, Bootstrap Owner, or Owner transfer.
+> The repository candidate `worker.js` (synchronized with `PiMonitor_API_v2_5_0_dev.js`) is not yet deployed to the user's Cloudflare Worker. The previously observed Worker is v2.4.4 and does not contain the current Pi Auth/Admin Center routes. Do not use v2.4.4 for Pi login, Bootstrap Owner, or Owner transfer.
 
 ## 1. Components
 
-- Worker source: `PiMonitor_API_v2_5_0_dev.js`
+- Worker entry point for Cloudflare Dashboard Editor: `worker.js` (kept byte-for-byte synchronized with `PiMonitor_API_v2_5_0_dev.js`)
 - Wallet-first authenticated UI: `Nexus_Monitor_Centers_v1.html`
 - Pi Browser SDK: loaded from `https://sdk.minepi.com/pi-sdk.js`
 - Wallet data source: Pi Horizon selected by Worker `PI_NETWORK` (`testnet` or `mainnet`)
@@ -27,7 +27,7 @@ If the Worker is deployed under another hostname, update this value before publi
 
 1. Open Cloudflare Dashboard → Workers & Pages.
 2. Create or open the Worker used for the Pi Monitor API.
-3. Publish the Worker as an **ES module with all local modules**, not as a single pasted file. The entry point is `PiMonitor_API_v2_5_0_dev.js`; it imports these sibling modules from the repository root:
+3. Publish the Worker as an **ES module with all local modules**, not as a single pasted file. The entry point is `worker.js`; it imports these sibling modules from the repository root:
    - `notification-center.mjs`
    - `web-push.mjs`
    - `report-export.mjs`
