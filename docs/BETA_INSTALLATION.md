@@ -54,7 +54,11 @@ Before applying migrations to an existing database:
    - `migrations/0007_telegram_delivery.sql` (adds Telegram link codes, templates and a separate outbox; legacy `telegram_queue` is untouched)
    - `migrations/0008_notification_delivery_settings.sql` (adds member delivery cadence, event preferences and report snapshots)
    - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts and system announcements)
-   - `migrations/0010_web_push_delivery.sql\n- `migrations/0011_support_tickets.sql`\n- `migrations/0012_support_ticket_message_idempotency.sql`\n- `migrations/0013_support_ticket_sla.sql`\n- `migrations/0014_wallet_sync_account_control.sql`` (adds Push settings, subscriptions and bounded delivery outbox; Push defaults OFF)
+   - `migrations/0010_web_push_delivery.sql` (adds Push settings, subscriptions and bounded delivery outbox; Push defaults OFF)
+   - `migrations/0011_support_tickets.sql`
+   - `migrations/0012_support_ticket_message_idempotency.sql`
+   - `migrations/0013_support_ticket_sla.sql` (one-time additive SLA columns and policy tables)
+   - `migrations/0014_wallet_sync_account_control.sql` (adds account plan code, per-plan cooldowns, account sync queue and worker lease)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
