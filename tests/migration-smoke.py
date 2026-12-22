@@ -123,7 +123,7 @@ def main():
     assert "sla_paused_at" in {row[1] for row in db.execute("PRAGMA table_info(pi_support_tickets)")}, "SLA pause timestamp column missing"
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='pi_auth_login_rate_limits'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_pi_auth_login_rate_limits_updated'") == 1
-    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_member_wallet_limit_insert','trg_plan_wallet_limit_insert','trg_plan_wallet_limit_update','trg_member_plan_wallet_limit_update')") == 4
+    assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_member_wallet_limit_insert','trg_member_wallet_limit_update','trg_plan_wallet_limit_insert','trg_plan_wallet_limit_update','trg_member_plan_wallet_limit_update')") == 5
     rate_limit_preflight = scalar_row(db, queries[13])
     assert all(value == 'PRESENT' for value in rate_limit_preflight.values()), rate_limit_preflight
     plan_overages = db.execute(queries[14]).fetchall()
