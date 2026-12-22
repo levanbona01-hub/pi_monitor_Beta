@@ -171,15 +171,13 @@ async function route(req,env){
   return json(await completeBasicPayment(env.DB,env,pay,txid,basic,u.uid));
  }
  if(path==="/api/billing/recover"&&method==="POST"){
-  const b=await body(req),id=String(b?.paymentId||"");if(!id)return fail("Thiếu paymentId.");
+  const u=await requireMember(req,env),b=await body(req),id=String(b?.paymentId||"");if(!id)return fail("Thiếu paymentId.");
   const basic=await env.DB.prepare("SELECT * FROM plans WHERE plan_code='BASIC'").first();
   if(!basic)return fail("Không tìm thấy gói BASIC.",404);
   const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
-  const uid=String(pay?.user_uid||"");
-  if(!uid)return fail("Không xác định được chủ sở hữu Payment.",403);
   const txid=String(pay.transaction?.txid||"");
   if(!txid)return fail("Payment chưa có giao dịch blockchain để khôi phục.",409);
-  return json(await completeBasicPayment(env.DB,env,pay,txid,basic,uid));
+  return json(await completeBasicPayment(env.DB,env,pay,txid,basic,u.uid));
  }
  if(path==="/api/owner/login"&&method==="POST"){
   const b=await body(req);if(!env.OWNER_ADMIN_KEY||!safeEq(b?.key,env.OWNER_ADMIN_KEY))return fail("Owner key không hợp lệ.",401);
