@@ -20,7 +20,7 @@
 3. Reworked the application header with a Beta label and retained identity, refresh and logout controls.
 4. Grouped navigation into Overview, People & Access, Operations, System Administration and Account sections; groups only render entries allowed by the current role and feature flags.
 5. Added semantic navigation labeling, current-page state and reduced-motion support.
-6. Preserved Wallet, Member, Staff, Notification Center, Support Ticket/SLA, Audit, Plans/Settings, Reports and Owner-transfer page logic.
+6. Added a live runtime status panel on Overview that calls the real public `GET /api/health` endpoint and displays only returned Worker version and D1 connectivity; failed requests display “Chưa xác minh”, never a fabricated green state. Cron Trigger/WAF are explicitly not inferred from this endpoint.\n7. Preserved Wallet, Member, Staff, Notification Center, Support Ticket/SLA, Audit, Plans/Settings, Reports and Owner-transfer page logic.
 
 ## Security and scope invariants
 
@@ -34,7 +34,7 @@
 ## Validation status
 
 - Source branch: `feature/cloudflare-beta-ui-refresh-2026-12-22`.
-- UI source commit at initial checkpoint: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`.
+- UI redesign commit: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`.\n- Runtime health panel follow-up commit: `9b0a7a5b09e3ef24bdafb7785cd9bee366702085`.
 - GitHub Pages validation, Beta Wallet tests and RBAC tests must pass on the final PR head before merge.
 - No Cloudflare deployment or live D1 migration has occurred as part of this UI refresh.
 - Browser acceptance against the actual Beta Worker/D1 remains an Owner test after Cloudflare setup.
