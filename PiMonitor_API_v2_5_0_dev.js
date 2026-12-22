@@ -45,6 +45,12 @@ export default {
         const r = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
         return json({ success: true, version: '2.5.0', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
       }
+      // Public branding/help settings only; never expose arbitrary app_settings or secrets.
+      if (url.pathname === '/api/public/config' && method === 'GET') {
+        const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('app_name','support_url')").all();
+        const values = Object.fromEntries((rows.results || []).map(row => [row.setting_key, String(row.setting_value || '')]));
+        return json({success:true,app_name:values.app_name || 'Nexus Monitor',support_url:/^https:\/\/[^\s]+$/i.test(values.support_url || '') ? values.support_url : ''});
+      }
       // Pi Auth endpoints are feature-gated and independent of legacy ADMIN_KEY routes.
       if (url.pathname === '/api/auth/pi' && method === 'POST') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.', 404);
@@ -1527,12 +1533,10 @@ export default {
             app_name:v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=100,
             maintenance_mode:v=>typeof v==='boolean',
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=MAX_LIMIT,
-            default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
             wallet_sync_global_interval_minutes:v=>Number.isSafeInteger(v)&&v>=1&&v<=1440,
             wallet_sync_auto_enabled:v=>typeof v==='boolean',
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
-            notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
             notification_batch_minutes_default:v=>Number.isSafeInteger(v)&&v>=1&&v<=60,
             support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
           };
