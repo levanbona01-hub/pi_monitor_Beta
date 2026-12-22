@@ -2167,30 +2167,48 @@ export default {
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(env.DB.prepare("DELETE FROM pi_auth_login_rate_limits WHERE updated_at < datetime('now','-1 day')").run());
-    ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => { console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error)); throw error; }));
+    // Keep one high-cost queue active per Cron invocation. On Free, D1 allows
+    // 50 queries per Worker invocation and Workers allow 50 external subrequests.
+    // Wallet Sync runs every minute; the other queues rotate in four UTC-minute slots.
+    const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+    const minute=Math.floor(scheduledAt/60000);
+    const minuteOfDay=((minute%1440)+1440)%1440;
+    const slot=((minute%4)+4)%4;
+
+    // Expired login-rate-limit rows only need daily cleanup, not a full-table
+    // DELETE on every one-minute Cron tick.
+    if(minuteOfDay===0)ctx.waitUntil(env.DB.prepare("DELETE FROM pi_auth_login_rate_limits WHERE updated_at < datetime('now','-1 day')").run());
+
     ctx.waitUntil(runScheduledWalletSyncControl(env).catch(error => {
       console.error('[PiMonitor Cron] wallet sync control failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
       throw error;
     }));
-    ctx.waitUntil(runScheduledEnrichment(env).catch(error => {
+
+    if(slot===0)ctx.waitUntil(runScheduledEnrichment(env).catch(error => {
       console.error('[PiMonitor Cron] scheduled enrichment failed', {
         message: String(error?.message || error || 'Unknown error')
       });
       throw error;
     }));
-    if(await isFeatureFlagEnabled(env,'telegram_delivery'))ctx.waitUntil(processTelegramOutbox(env).catch(error => {
+
+    if(slot===1&&await isFeatureFlagEnabled(env,'telegram_delivery'))ctx.waitUntil(processTelegramOutbox(env,fetch,3).catch(error => {
       console.error('[PiMonitor Cron] Telegram delivery batch failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
       throw error;
     }));
-    if(await isFeatureFlagEnabled(env,'web_push_delivery'))ctx.waitUntil(processWebPushOutbox(env).catch(error => {
+
+    if(slot===2&&await isFeatureFlagEnabled(env,'web_push_delivery'))ctx.waitUntil(processWebPushOutbox(env,fetch,3).catch(error => {
       console.error('[PiMonitor Cron] Web Push delivery batch failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
+      throw error;
+    }));
+
+    if(slot===3)ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => {
+      console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error));
       throw error;
     }));
   }
@@ -2257,7 +2275,7 @@ async function runScheduledEnrichment(env) {
       return { outcome: 'eligible_rows_changed', eligible_total: eligibleTotal };
     }
 
-    const result = await enrichHistoryRows(env, wallet, 10, null);
+    const result = await enrichHistoryRows(env, wallet, 1, null);
     const duration = Date.now() - started;
     const status = Number(result.failed || 0) > 0 ? 'failed' : 'success';
     const detail = `Tự động bổ sung lịch sử (v2.4.4 - oldest-first): cập nhật ${result.updated}/${result.processed}; lỗi ${result.failed}; bản ghi bổ sung một phần ${Math.max(0,(result.errors||[]).length-result.failed)}; còn thiếu nguồn ${missingSourceTotal}. ${result.errors?.length ? JSON.stringify(result.errors.slice(0,5)) : ''}`;
@@ -2435,7 +2453,7 @@ async function syncWallet(env,wallet) {
     await setWalletSyncProgress(env,id,68,'history','Đang quét lịch sử giao dịch.');
     const hist=await syncEffectsPage(env,wallet);
     await setWalletSyncProgress(env,id,82,'enrichment','Đang bổ sung mã giao dịch và địa chỉ liên quan.');
-    const backfill=await enrichHistoryRows(env,wallet,10,0,'newest');
+    const backfill=await enrichHistoryRows(env,wallet,1,0,'newest');
     await setWalletSyncProgress(env,id,95,'finalizing','Đang hoàn tất và ghi nhật ký đồng bộ.');
     const duration=Date.now()-started;
     await env.DB.prepare(`UPDATE wallet_sync_state SET sync_status='success',last_success_at=CURRENT_TIMESTAMP,last_error=NULL,total_effects=total_effects+?,scanned_effects=scanned_effects+?,history_complete=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?`)
@@ -2513,7 +2531,7 @@ async function runScheduledWalletSyncControl(env) {
       detail='Đồng bộ tự động đã tắt; các Wallet chưa bắt đầu đã được bỏ qua.'
       WHERE job_type='global_automatic' AND status IN ('queued','running')`).run();
   }
-  await processWalletSyncQueue(env,3);
+  await processWalletSyncQueue(env,1);
   } finally {
     await env.DB.prepare("UPDATE wallet_sync_worker_lock SET lock_token=NULL,locked_until=NULL WHERE id=1 AND lock_token=?").bind(lockToken).run();
   }
