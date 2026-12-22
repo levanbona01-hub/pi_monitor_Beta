@@ -274,4 +274,9 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Khi global sync ON: Free chỉ Refresh; paid có thêm Sync thủ công. Khi OFF: mọi gói có Sync thủ công; không chạy lịch tự động.
 - Cooldown N giây được cấu hình riêng theo từng gói trong Admin, áp dụng theo tài khoản. Mặc định: FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây; Owner/Admin có thể tùy chỉnh từng gói. Server lấy gói hiện hành và enforce cooldown atomic; không áp dụng từng ví.
 - Server-side enforcement bắt buộc: entitlement, cooldown atomic, rate limit, queue/concurrency, idempotency và trạng thái đồng bộ. UI không phải lớp bảo vệ duy nhất.
-- Trạng thái: **REQUIREMENTS CONFIRMED — IMPLEMENTATION / MIGRATION / TESTS PENDING**. Không coi yêu cầu đã triển khai chỉ vì đã ghi đặc tả.
+- Trạng thái: **IN PROGRESS — CODE + MIGRATION ADDED ON FEATURE BRANCH; CI / REVIEW / ACCEPTANCE PENDING**.
+- Đã thêm migration `0014_wallet_sync_account_control.sql`: `plan_code` mặc định FREE, cooldown theo gói (FREE 60s/BASIC 30s/PREMIUM 15s), account cooldown state, sync jobs/items, dedupe active wallet và worker lease.
+- Đã thêm API `/api/center/wallet-sync` GET/POST; POST xếp hàng tất cả Wallet đang bật thuộc tài khoản, cooldown atomic theo gói, chặn Free Sync khi global auto ON; member không còn được gọi endpoint sync từng ví.
+- Đã thêm scheduled queue processor tuần tự có worker lease; Admin UI có công tắc global auto, chu kỳ chung và cooldown cho từng gói; Member UI có Refresh đọc dữ liệu đã lưu và Sync cấp tài khoản. Đã bỏ browser polling trạng thái đồng bộ.
+- Member `plan_code` mặc định FREE; Owner/Admin có thể gán gói đang active trong trang Quản lý thành viên. Thanh toán/kích hoạt thuê bao tự động vẫn chưa triển khai.
+- Đã thêm `tests/wallet-sync-account-control.test.mjs` và cập nhật migration smoke/D1 preflight. Chưa có kết quả CI trên head mới; chưa xác nhận Cron Trigger trong Cloudflare; chưa deploy hoặc chạy migration trên D1 thật.
