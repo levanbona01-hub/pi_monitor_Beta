@@ -2872,6 +2872,27 @@ async function consumePiLoginAttempt(env,request){
   const wait=await env.DB.prepare("SELECT MAX(1,600-(unixepoch('now')-unixepoch(?))) AS seconds").bind(row?.window_started_at||new Date().toISOString()).first();
   return {allowed:attempts<=10,retryAfterSeconds:Math.max(1,Number(wait?.seconds||600))};
 }
+async function getMemberPlanLimits(env,uid){
+  const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND role='member'").bind(uid).first();
+  if(!member)return null;
+  const planCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+  const plan=await env.DB.prepare('SELECT wallet_limit,history_limit FROM plans WHERE plan_code=?').bind(planCode).first();
+  // If the Owner has not created the default plan row yet, use the schema defaults
+  // (wallet_limit=1, history_limit=400) rather than granting an unlimited entitlement.
+  return {plan_code:planCode,wallet_limit:Math.max(0,Number(plan?.wallet_limit??1)),history_limit:Math.max(1,Number(plan?.history_limit??400)),configured:!!plan};
+}
+async function getMemberWalletAssignmentCount(env,uid){
+  const row=await env.DB.prepare('SELECT COUNT(*) AS count FROM pi_member_wallet_access WHERE uid=?').bind(uid).first();
+  return Number(row?.count||0);
+}
+async function getPlanWalletOverLimitMembers(env,planCode,walletLimit){
+  const rows=await env.DB.prepare(`SELECT m.uid,m.username,COUNT(a.wallet_id) AS assigned_wallet_count
+    FROM pi_auth_members m LEFT JOIN pi_member_wallet_access a ON a.uid=m.uid
+    WHERE m.role='member' AND UPPER(COALESCE(m.plan_code,'FREE'))=?
+    GROUP BY m.uid,m.username HAVING COUNT(a.wallet_id)>?
+    ORDER BY assigned_wallet_count DESC,m.username LIMIT 25`).bind(planCode,walletLimit).all();
+  return rows.results||[];
+}
 async function readPiSession(request, env) {
   const token = bearerToken(request);
   if (!token || token.length > 256) return null;
