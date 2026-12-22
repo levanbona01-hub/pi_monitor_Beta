@@ -49,7 +49,7 @@ The App ID is managed by the Developer Portal app registration; do not invent an
 - The Owner dashboard's `app_wallet_address` is a public reference address used for display/reconciliation only. Saving it does not change the Developer Wallet in the Portal.
 - Only store a public wallet address in D1. Never request or store a wallet secret seed, private key, or passphrase.
 - Before activating BASIC, the Worker must fetch the payment from Pi Platform using `PI_API_KEY`, verify the payer UID, user-to-app direction, Testnet/Mainnet network, plan metadata, exact amount, non-cancelled state, verified blockchain transaction and matching TxID. The Worker then completes the payment server-side and activates the subscription idempotently. The Owner dashboard address is only a reference and is not treated as the authoritative Developer Wallet destination.
-- The frontend must pass `onIncompletePaymentFound` to `Pi.authenticate()`. The recovery endpoint fetches the payment itself using the Server API Key; it does not trust payment fields supplied by the browser.
+- The frontend must pass `onIncompletePaymentFound` to `Pi.authenticate()`. After Pi authentication resolves, the frontend sends only the incomplete payment identifier through the authenticated member session. The recovery endpoint fetches the payment itself using the Server API Key and checks that it belongs to the signed-in Pi UID; it does not trust payment fields supplied by the browser.
 
 ## 5. Configuration readiness
 
