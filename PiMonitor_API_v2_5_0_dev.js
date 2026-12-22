@@ -974,7 +974,7 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (!await centerAdminAllowed(actor,'wallets.manage')) return error('Bạn không có quyền quản lý Wallet.',403);
         const body=await readJson(request),name=clean(body.wallet_name,100),address=String(body.address||'').trim().toUpperCase();
-        const mode=historyMode(body.history_mode),limit=historyLimit(body.history_limit);
+        const mode=historyMode(body.history_mode),limit=body.history_limit===undefined||body.history_limit===null?await configuredDefaultHistoryLimit(env):historyLimit(body.history_limit);
         if(mode==='partial'&&limit>MAX_PARTIAL_HISTORY_LIMIT)return error('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.',400);
         if (!name) return error('Vui lòng nhập tên ví.',400);
         if (!validAddress(address)) return error('Địa chỉ ví Pi không hợp lệ. Cần địa chỉ công khai bắt đầu bằng G và có 56 ký tự.',400);
@@ -1433,11 +1433,12 @@ export default {
           const rules={
             app_name:v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=100,
             maintenance_mode:v=>typeof v==='boolean',
-            default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=1000000,
+            default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=MAX_LIMIT,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
             notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
+            notification_batch_minutes_default:v=>Number.isSafeInteger(v)&&v>=1&&v<=60,
             support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
           };
           for (const [key,value] of entries) if (!rules[key]||!rules[key](value)) return error('Giá trị cấu hình không hợp lệ hoặc khóa không được phép: '+key,400);
@@ -1668,7 +1669,7 @@ export default {
         const b=await readJson(request), entries=Object.entries(b.settings||{});
         if(!entries.length) return error('Không có cài đặt nào để cập nhật.',400);
         if(entries.length>50) return error('Mỗi lần chỉ cập nhật tối đa 50 cài đặt.',400);
-        const allowed=/^(app_name|maintenance_mode|default_history_limit|default_sync_interval|telegram_enabled|push_enabled|notification_digest_minutes|support_url)$/;
+        const allowed=/^(app_name|maintenance_mode|default_history_limit|default_sync_interval|telegram_enabled|push_enabled|notification_digest_minutes|notification_batch_minutes_default|support_url)$/;
         const stmts=[];
         for(const [key,value] of entries){
           if(!allowed.test(key)) return error(`Không cho phép cập nhật khóa: ${key}`,400);
@@ -2637,6 +2638,11 @@ async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='obj
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
 function historyMode(v){return String(v||'').toLowerCase()==='partial'?'partial':'all';}
+async function configuredDefaultHistoryLimit(env){
+ const row=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='default_history_limit'").first();
+ const value=Number(row?.setting_value);
+ return Number.isSafeInteger(value)&&value>=1&&value<=MAX_LIMIT?value:DEFAULT_LIMIT;
+}
 function historyLimit(v){const n=Math.floor(Number(v||DEFAULT_LIMIT));return Math.max(1,Math.min(MAX_LIMIT,Number.isFinite(n)?n:DEFAULT_LIMIT));}
 function j(v){try{return v==null?'':JSON.stringify(v);}catch{return '';}}
 function unlockAt(ps){const a=[];const walk=p=>{if(!p||typeof p!=='object')return;if(p.abs_before)a.push(String(p.abs_before));if(p.not)walk(p.not);(p.and||[]).forEach(walk);(p.or||[]).forEach(walk);};(ps||[]).forEach(walk);return a.join(' | ');}

@@ -83,6 +83,11 @@ Verify configuration and administration capabilities required by v1.5, including
 - Plans/settings PR #47 is merged into `main` and remains `TESTED — NEEDS ACCEPTANCE`: plan catalog and non-secret settings are API/UI-backed; payment, subscription activation and live acceptance remain incomplete. Draft PR #62 adds runtime consumers for `default_history_limit` and Telegram batch cadence but is not in `main`; its exact-head CI was queued at the latest review.
 - Audit log access, search/filtering and traceability.
 
+#### Admin runtime defaults — rebuilt on Support Ticket base
+- Wallet creation reads `default_history_limit` when no per-wallet override is supplied; explicit override takes precedence. The configured value is constrained to 1–100,000, and partial-history mode retains the 1,000-effect cap.
+- Admin Configuration writes `notification_batch_minutes_default`, the canonical key consumed by Notification Center (1–60 minutes). Existing `notification_digest_minutes` values are retained without migration or reinterpretation.
+- This branch is rebuilt from the current Support Ticket Center base; exact-head Beta Wallet/RBAC CI passed (106/106 tests in each workflow, migration smoke passed); independent code/security review is pending because the Codex review quota was exhausted. `maintenance_mode`, `default_sync_interval`, and `support_url` remain persistence-only.
+
 Do not mark a configuration area complete if only its data model, placeholder card, or generic “COMING SOON” screen exists.
 
 ### D. Identity, security, data integrity and operations — IN SCOPE

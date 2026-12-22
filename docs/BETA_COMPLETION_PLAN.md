@@ -117,6 +117,7 @@ Still open in the wallet workstream:
 - [x] Complete Owner permission grant/revoke UI with supported scope, expiry, effect (allow/deny), and reason.
 - [x] Complete member administration and explicit Member wallet assignment workflows.
 - [ ] Complete audit log search/filtering (access checks and audit records for key permission/wallet/assignment operations are implemented).
+- [ ] **Admin runtime defaults — IMPLEMENTED, CI PASSED / REVIEW PENDING:** Wallet creation uses `default_history_limit` when no per-wallet override is supplied; explicit override wins. Admin Configuration writes the canonical `notification_batch_minutes_default` key (1–60 minutes) consumed by Notification Center. Legacy `notification_digest_minutes` data is retained and is not rewritten. Other persisted settings remain unimplemented at runtime unless separately verified.
 - [ ] **Plans & system settings — TESTED, NEEDS ACCEPTANCE:** Pi-authenticated API, permission checks, non-secret settings persistence, plan catalog, member read-only catalog, and audit from PR #47 are merged into `main`. Runtime consumption of `default_history_limit` and the canonical Telegram batch setting is being addressed by Draft PR #62 (not in `main`; exact-head CI was queued at the latest review). Other settings such as maintenance mode/default sync interval still require consumer verification. Live D1/Pi Browser acceptance, subscription checkout/payment and entitlement activation remain incomplete.
 
 ### 4. Notifications and reports
