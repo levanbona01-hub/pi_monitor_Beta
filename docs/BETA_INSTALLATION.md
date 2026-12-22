@@ -143,7 +143,7 @@ Do not share the Owner session or `ADMIN_KEY`.
 
 ## 8. Cron / history enrichment
 
-The Worker implements a `scheduled()` handler for bounded history enrichment, global Wallet Sync scheduling, Support Ticket SLA overdue evaluation, and cleanup of expired Pi login rate-limit records. Configure a Cloudflare Cron Trigger after reviewing D1/Horizon request volume. A one-minute trigger (`* * * * *`) is recommended so the server-side scheduler can honor the configured five-minute default Wallet Sync interval without adding avoidable delay; each invocation still processes bounded work. Confirm the trigger is attached to the correct Beta Worker in Cloudflare Dashboard before testing.
+The Worker implements a `scheduled()` handler for bounded history enrichment, global Wallet Sync scheduling, Support Ticket SLA overdue evaluation, cleanup of expired authentication rate-limit records, and bounded Telegram/Web Push outbox delivery when their feature flags are enabled. Configure a Cloudflare Cron Trigger after reviewing D1/Horizon request volume. A one-minute trigger (`* * * * *`) is recommended so the server-side scheduler can honor the configured five-minute default Wallet Sync interval without adding avoidable delay; each invocation still processes bounded work. Confirm the trigger is attached to the correct Beta Worker in Cloudflare Dashboard before testing.
 
 The Worker also creates/updates the additive `wallet_history_enrich_state` helper table and adds enrichment tracking columns to `wallet_history` when the scheduled enrichment path runs. Back up and inspect the existing schema before enabling Cron for the first time.
 
@@ -166,7 +166,10 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - [ ] Wallet Sync auto mode ON/OFF follows the Owner/Admin setting; Member Refresh reads stored data only; manual Sync enforces plan cooldown.
 - [ ] Owner/Admin can create a category/priority SLA policy; deadlines appear on new tickets; waiting_member pauses and a Member reply resumes the clock.
 - [ ] Member Wallet assignment is rejected when it exceeds plan wallet_limit; reducing a plan limit or downgrading a Member is blocked until excess Wallet access is removed; plan history_limit caps Member history without deleting stored rows.
-- [ ] Pi login returns HTTP 429 after more than 10 attempts from the same trusted edge IP inside 10 minutes.
+- [ ] Pi login returns HTTP 429 on the 11th attempt from the same trusted edge IP inside 10 minutes.
+- [ ] Invalid bearer credentials on protected Center/legacy Admin APIs return HTTP 429 after 10 failures from the same trusted edge IP; valid ADMIN_KEY remains usable.
+- [ ] ADMIN_KEY can access Admin Center plans/settings, members/Wallet access, Staff/team, tickets/SLA, notification templates/delivery history, audit and Wallet reports; Owner-only permission grants/Owner transfer are denied.
+- [ ] ADMIN_KEY receives HTTP 403 for personal notifications, preferences, daily reports, Telegram link status and Push status/subscription; its input is cleared after login/logout.
 - [ ] Unexpected server errors return a generic message; API responses are no-store.
 
 ## 10. Known release blockers / limitations
@@ -179,14 +182,13 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
 
 
-## Notification delivery and report migrations — gated candidate
+## Notification delivery, Web Push and reports — migrations 0007–0010
 
-Migrations 0007–0010 are additive and are part of the open Notification Center integration candidate, not a claim that the user's live D1 has been upgraded. Apply them only after backup and the read-only preflight above, and only under an explicitly authorized release. The Telegram outbox is separate from the legacy `telegram_queue`; Web Push is disabled by default until explicitly configured and accepted.
+These features are merged into `main` and are included in the required migration sequence 0000–0017. Migration 0007 adds the separate Telegram outbox; migration 0008 adds member delivery settings/preferences and report snapshots; migration 0009 seeds safe templates; migration 0010 adds Web Push subscriptions/outbox (Push defaults OFF). Run Query 8 and Query 9 after applying the full sequence. This describes repository schema only; the user's live Cloudflare D1 has not been upgraded.
 
+## Support Ticket and SLA schema — migrations 0011–0015
 
-## Support Ticket migrations (0011–0012)
-
-Apply `migrations/0011_support_tickets.sql` and `migrations/0012_support_ticket_message_idempotency.sql` only after backup and read-only preflight. Then run Query 10 from `docs/D1_PREFLIGHT.sql`; confirm the Support Ticket tables, columns, indexes and triggers are present. Recheck Query 6 (`PRAGMA foreign_key_check`) and preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
+These features are merged into `main` and are included in the required migration sequence 0000–0017. Migrations 0011–0013 add tickets, message idempotency and SLA policy/deadline data; migration 0015 adds SLA pause/resume. Migration 0014 adds account-level Wallet Sync controls. Run Query 10 and Query 12 for ticket/SLA schema, Query 6 for foreign-key integrity, and Queries 15–16 for Member plan-limit triggers. Preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
 
 
 ### Shared ADMIN_KEY Admin session
