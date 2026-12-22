@@ -1,0 +1,67 @@
+name: GitHub Pages UI Preview
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "Nexus_Monitor_Centers_v1.html"
+      - "service-worker.js"
+      - ".github/workflows/github-pages-preview.yml"
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "Nexus_Monitor_Centers_v1.html"
+      - "service-worker.js"
+      - ".github/workflows/github-pages-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-preview
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate static UI entry points
+        run: |
+          test -s index.html
+          test -s Nexus_Monitor_Centers_v1.html
+          test -s service-worker.js
+          grep -q "Nexus_Monitor_Centers_v1.html" index.html
+          grep -q "pi-monitoring-api.levanbona01.workers.dev" Nexus_Monitor_Centers_v1.html
+          node --check service-worker.js
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Prepare website files only
+        run: |
+          mkdir -p _site
+          cp index.html Nexus_Monitor_Centers_v1.html service-worker.js _site/
+          touch _site/.nojekyll
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
