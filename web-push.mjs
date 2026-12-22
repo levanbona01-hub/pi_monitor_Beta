@@ -59,12 +59,10 @@ async function encryptWebPushPayload(subscription,payload) {
   const uaPublic=b64urlToBytes(subscription.p256dh);
   const authSecret=b64urlToBytes(subscription.auth_secret);
   const peer=await crypto.subtle.importKey('raw',uaPublic,{name:'ECDH',namedCurve:'P-256'},false,[]);
-  /** @type {EcKeyGenParams} */
-  const keyGenParams={name:'ECDH',namedCurve:'P-256'};
-  const serverPair=await crypto.subtle.generateKey(keyGenParams,true,['deriveBits']);
-  const exportedPublic=await crypto.subtle.exportKey('raw',serverPair.publicKey);
+  const serverPair=/** @type {any} */ (await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']));
+  const exportedPublic=/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey('raw',serverPair.publicKey));
   const serverPublic=new Uint8Array(exportedPublic);
-  const deriveParams=/** @type {Algorithm} */ (/** @type {unknown} */ ({name:'ECDH',public:peer}));
+  const deriveParams=/** @type {any} */ ({name:'ECDH',public:peer});
   const shared=new Uint8Array(await crypto.subtle.deriveBits(deriveParams,serverPair.privateKey,256));
   const prkKey=await hmacSha256(authSecret,shared);
   const keyInfo=concatBytes(encoder.encode('WebPush: info\0'),uaPublic,serverPublic);
