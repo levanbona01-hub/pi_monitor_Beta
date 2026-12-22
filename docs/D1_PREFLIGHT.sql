@@ -264,6 +264,7 @@ WHERE permission_code IN ('tickets.view','tickets.manage')
 ORDER BY permission_code;
 
 
+-- SLA schema validation also reruns after Admin runtime settings are merged to main.
 -- QUERY 12: Verify SLA schema after migration 0013. No default SLA targets are assumed.
 SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_support_ticket_sla_policies') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_support_ticket_sla_policies,
