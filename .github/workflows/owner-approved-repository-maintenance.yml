@@ -1,0 +1,247 @@
+name: Owner-approved repository maintenance preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Preflight operation (this workflow never merges or deletes)"
+        required: true
+        type: choice
+        options:
+          - preflight_delete_branch
+          - preflight_merge_pr
+      branch_name:
+        description: "Exact branch name (delete preflight only)"
+        required: false
+        type: string
+      pr_number:
+        description: "Exact PR number (merge preflight only)"
+        required: false
+        type: string
+      reason:
+        description: "Why this exact operation is proposed"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: owner-approved-repository-maintenance
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Validate request and Owner approval gate
+    runs-on: ubuntu-latest
+    outputs:
+      target_sha: ${{ steps.snapshot.outputs.target_sha }}
+    steps:
+      - name: Restrict dispatch to the repository default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          test "$GITHUB_REF" = "refs/heads/$default_branch" || {
+            echo "::error::This privileged workflow may only be dispatched from the repository default branch. No action will be taken."
+            exit 1
+          }
+
+      - name: Require configured Owner reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ vars.OWNER_USER_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$OWNER_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::OWNER_USER_ID repository variable must contain the numeric GitHub Owner user ID."; exit 1; }
+          environment_json="$(gh api "repos/${GITHUB_REPOSITORY}/environments/owner-approval")"
+          jq -e --argjson owner_id "$OWNER_ID" '
+            .can_admins_bypass == false
+            and ([.protection_rules[]?
+              | select(.type == "required_reviewers")
+              | .reviewers[]?
+            ] as $reviewers
+            | ($reviewers | length) == 1
+              and $reviewers[0].type == "User"
+              and $reviewers[0].reviewer.id == $owner_id)
+          ' <<< "$environment_json" >/dev/null || {
+            echo "::error::Environment owner-approval must require exactly the configured Owner user as reviewer. Failing closed."
+            exit 1
+          }
+
+      - name: Validate exact requested target
+        env:
+          OPERATION: ${{ inputs.operation }}
+          BRANCH_NAME: ${{ inputs.branch_name }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REASON: ${{ inputs.reason }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$REASON" || { echo "::error::A reason is required."; exit 1; }
+          case "$OPERATION" in
+            preflight_delete_branch)
+              test -n "$BRANCH_NAME" || { echo "::error::branch_name is required."; exit 1; }
+              test -z "$PR_NUMBER" || { echo "::error::Do not provide pr_number for branch deletion preflight."; exit 1; }
+              case "$BRANCH_NAME" in
+                main|master|develop|release/*|production|prod)
+                  echo "::error::Protected branch name is not eligible."; exit 1 ;;
+              esac
+              ;;
+            preflight_merge_pr)
+              [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::A numeric PR number is required."; exit 1; }
+              test -z "$BRANCH_NAME" || { echo "::error::Do not provide branch_name for PR merge preflight."; exit 1; }
+              ;;
+            *)
+              echo "::error::Unsupported operation."; exit 1 ;;
+          esac
+
+      - name: Snapshot exact target and publish approval summary
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          BRANCH_NAME: ${{ inputs.branch_name }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REASON: ${{ inputs.reason }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          reason_safe="$(printf '%s' "$REASON" | tr '\r\n\t' '   ' | tr -s ' ' | tr -d '\140' | cut -c1-500)"
+          branch_safe="$(printf '%s' "$BRANCH_NAME" | tr -d '\140' | cut -c1-255)"
+          test -n "$reason_safe" || { echo "::error::Reason must contain printable text after normalization."; exit 1; }
+          if [[ "$OPERATION" == "preflight_delete_branch" ]]; then
+            default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+            test "$BRANCH_NAME" != "$default_branch" || { echo "::error::Cannot delete the repository default branch."; exit 1; }
+            open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
+            open_base_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BRANCH_NAME" --json number --jq 'length')"
+            test "$open_head_count" = "0" && test "$open_base_count" = "0" || { echo "::error::Branch is referenced as head or base by an open PR."; exit 1; }
+            branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
+            merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
+            match="$(jq --arg sha "$branch_sha" '[.[] | select(.headRefOid == $sha)] | length' <<< "$merged_prs")"
+            test "$match" -gt 0 || { echo "::error::Branch head is not the exact head of a merged PR."; exit 1; }
+            echo "target_sha=$branch_sha" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Owner approval required — preflight only"
+              echo "- Operation: candidate branch deletion"
+              echo "- Branch: `$branch_safe`"
+              echo "- Exact head SHA: `$branch_sha`"
+              echo "- Reason: `$reason_safe`"
+              echo "- No branch will be deleted by this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+            pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,baseRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup)"
+            jq -e --arg default_branch "$default_branch" '
+              .state == "OPEN" and .isDraft == false and .baseRefName == $default_branch
+              and .mergeable == "MERGEABLE" and .reviewDecision != "CHANGES_REQUESTED"
+              and (.statusCheckRollup | length > 0)
+              and all(.statusCheckRollup[]; (.conclusion == "SUCCESS") or (.state == "SUCCESS"))
+            ' <<< "$pr_json" >/dev/null || {
+              echo "::error::PR must be open, non-draft, mergeable, have no changes-requested review, and have all checks successful."; exit 1;
+            }
+            head_sha="$(jq -r '.headRefOid' <<< "$pr_json")"
+            echo "target_sha=$head_sha" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Owner approval required — preflight only"
+              echo "- Operation: candidate PR merge"
+              echo "- PR: https://github.com/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
+              echo "- Exact head SHA: `$head_sha`"
+              echo "- Reason: `$reason_safe`"
+              echo "- No PR will be merged by this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  execute:
+    name: Re-check and report; no repository mutation
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment:
+      name: owner-approval
+    steps:
+      - name: Re-check Owner approval gate immediately before report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ vars.OWNER_USER_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          test "$GITHUB_REF" = "refs/heads/$default_branch" || { echo "::error::Workflow ref is not the repository default branch."; exit 1; }
+          [[ "$OWNER_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::OWNER_USER_ID repository variable is missing or invalid."; exit 1; }
+          environment_json="$(gh api "repos/${GITHUB_REPOSITORY}/environments/owner-approval")"
+          jq -e --argjson owner_id "$OWNER_ID" '
+            .can_admins_bypass == false
+            and ([.protection_rules[]?
+              | select(.type == "required_reviewers")
+              | .reviewers[]?
+            ] as $reviewers
+            | ($reviewers | length) == 1
+              and $reviewers[0].type == "User"
+              and $reviewers[0].reviewer.id == $owner_id)
+          ' <<< "$environment_json" >/dev/null || {
+            echo "::error::Owner reviewer protection or disabled administrator bypass is missing. No repository action will be taken."
+            exit 1
+          }
+
+      - name: Re-check branch candidate and provide manual next step
+        if: ${{ inputs.operation == 'preflight_delete_branch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ inputs.branch_name }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.target_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch_safe="$(printf '%s' "$BRANCH_NAME" | tr -d '\140' | cut -c1-255)"
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          test "$BRANCH_NAME" != "$default_branch" || { echo "::error::Cannot delete the repository default branch."; exit 1; }
+          open_head_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH_NAME" --json number --jq 'length')"
+          open_base_count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BRANCH_NAME" --json number --jq 'length')"
+          test "$open_head_count" = "0" && test "$open_base_count" = "0" || { echo "::error::Branch is now referenced by an open PR."; exit 1; }
+          branch_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH_NAME" --jq '.object.sha')"
+          test "$branch_sha" = "$EXPECTED_SHA" || { echo "::error::Branch head changed after approval; aborting."; exit 1; }
+          merged_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --head "$BRANCH_NAME" --json number,headRefOid)"
+          merged_head_match="$(jq --arg sha "$branch_sha" '[.[] | select(.headRefOid == $sha)] | length' <<< "$merged_prs")"
+          test "$merged_head_match" -gt 0 || { echo "::error::Branch is no longer an exact merged PR head."; exit 1; }
+          {
+            echo "## Preflight passed — manual deletion only"
+            echo "- Branch: `$branch_safe`"
+            echo "- Exact head SHA: `$branch_sha`"
+            echo "- Re-check open PR references immediately before deleting in GitHub UI."
+            echo "- This workflow intentionally does not delete refs; GitHub's ref-delete API has no compare-and-swap guard for PR references."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Re-check PR and provide manual next step
+        if: ${{ inputs.operation == 'preflight_merge_pr' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.target_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          default_branch="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')"
+          pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid)"
+          jq -e --arg default_branch "$default_branch" '
+            .state == "OPEN" and .baseRefName == $default_branch and .isDraft == false
+            and .mergeable == "MERGEABLE" and .reviewDecision != "CHANGES_REQUESTED"
+            and (.statusCheckRollup | length > 0)
+            and all(.statusCheckRollup[]; (.conclusion == "SUCCESS") or (.state == "SUCCESS"))
+          ' <<< "$pr_json" >/dev/null || {
+            echo "::error::PR no longer satisfies merge preflight. No merge performed."; exit 1;
+          }
+          head_sha="$(jq -r '.headRefOid' <<< "$pr_json")"
+          test "$head_sha" = "$EXPECTED_SHA" || { echo "::error::PR head changed after approval; aborting."; exit 1; }
+          {
+            echo "## Preflight passed — manual GitHub UI merge only"
+            echo "- PR: https://github.com/$GITHUB_REPOSITORY/pull/$PR_NUMBER"
+            echo "- Exact head SHA: `$head_sha`"
+            echo "- Merge through GitHub UI/merge queue so repository protections enforce review and check state at the actual merge."
+            echo "- This workflow intentionally does not call the merge API."
+          } >> "$GITHUB_STEP_SUMMARY"
