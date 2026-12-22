@@ -2980,10 +2980,12 @@ async function consumePiLoginAttempt(env,request){
 async function getMemberPlanLimits(env,uid){
   const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND role='member'").bind(uid).first();
   if(!member)return null;
-  const planCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+  const billing=await env.DB.prepare('SELECT plan_code,expires_at FROM pi_subscriptions WHERE uid=?').bind(uid).first();
+  const billingManaged=!!billing;
+  const billingActive=billingManaged&&billing.plan_code==='BASIC'&&billing.expires_at&&Date.parse(billing.expires_at)>Date.now();
+  const planCode=billingManaged?(billingActive?'BASIC':'FREE'):(String(member.plan_code||'FREE').trim().toUpperCase()||'FREE');
   const plan=await env.DB.prepare('SELECT wallet_limit,history_limit FROM plans WHERE plan_code=?').bind(planCode).first();
-  // If the Owner has not created the default plan row yet, use the schema defaults
-  // (wallet_limit=1, history_limit=400) rather than granting an unlimited entitlement.
+  // Billing subscriptions override the legacy manual plan assignment; an expired BASIC returns to FREE.
   return {plan_code:planCode,wallet_limit:Math.max(0,Number(plan?.wallet_limit??1)),history_limit:Math.max(1,Number(plan?.history_limit??400)),configured:!!plan};
 }
 async function getMemberWalletAssignmentCount(env,uid){
