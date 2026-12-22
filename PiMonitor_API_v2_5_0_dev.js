@@ -2372,6 +2372,8 @@ async function runScheduledWalletSyncControl(env) {
     WHERE id=1 AND (lock_token IS NULL OR locked_until<=CURRENT_TIMESTAMP) RETURNING lock_token`).bind(lockToken).first();
   if(!lease)return;
   try {
+  await env.DB.prepare("UPDATE wallet_sync_job_items SET status='queued',started_at=NULL,detail='Đưa lại vào hàng đợi sau khi worker lease hết hạn.' WHERE status='running' AND started_at<=datetime('now','-20 minutes')").run();
+  await env.DB.prepare("UPDATE wallet_sync_jobs SET status='queued' WHERE status='running' AND EXISTS (SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status='queued')").run();
   const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','wallet_sync_global_interval_minutes')").all();
   const settings=Object.fromEntries((rows.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
   const enabled=['true','1','yes'].includes(String(settings.wallet_sync_auto_enabled||'false').toLowerCase());
