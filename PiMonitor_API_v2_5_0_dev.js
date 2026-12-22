@@ -1481,8 +1481,11 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (method==='GET') {
           if (!await centerAdminAllowed(actor,'system.view',true)) return error('Bạn không có quyền xem cấu hình hệ thống.',403);
-          const rows=await env.DB.prepare('SELECT setting_key,setting_value,updated_at FROM app_settings ORDER BY setting_key').all();
-          return json({success:true,settings:rows.results||[],can_manage:await centerAdminAllowed(actor,'system.configure')});
+          const [rows,cooldowns]=await Promise.all([
+            env.DB.prepare('SELECT setting_key,setting_value,updated_at FROM app_settings ORDER BY setting_key').all(),
+            env.DB.prepare('SELECT plan_code,cooldown_seconds,updated_at FROM wallet_sync_plan_settings ORDER BY CASE plan_code WHEN \'FREE\' THEN 1 WHEN \'BASIC\' THEN 2 WHEN \'PREMIUM\' THEN 3 ELSE 4 END,plan_code').all()
+          ]);
+          return json({success:true,settings:rows.results||[],wallet_sync_plan_settings:cooldowns.results||[],can_manage:await centerAdminAllowed(actor,'system.configure')});
         }
         if (method==='PATCH') {
           if (!await centerAdminAllowed(actor,'system.configure',true)) return error('Bạn không có quyền thay đổi cấu hình hệ thống.',403);
@@ -1493,6 +1496,10 @@ export default {
             maintenance_mode:v=>typeof v==='boolean',
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=MAX_LIMIT,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
+            wallet_sync_auto_enabled:v=>typeof v==='boolean',
+            wallet_sync_cooldown_free_seconds:v=>Number.isSafeInteger(v)&&v>=1&&v<=86400,
+            wallet_sync_cooldown_basic_seconds:v=>Number.isSafeInteger(v)&&v>=1&&v<=86400,
+            wallet_sync_cooldown_premium_seconds:v=>Number.isSafeInteger(v)&&v>=1&&v<=86400,
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
             notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
@@ -1504,8 +1511,16 @@ export default {
           const previous=await env.DB.prepare('SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('+placeholders+')').bind(...keys).all();
           const before=Object.fromEntries((previous.results||[]).map(x=>[x.setting_key,x.setting_value]));
           const after=Object.fromEntries(entries.map(([key,value])=>[key,String(value)]));
-          const statements=entries.map(([key,value])=>env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
-            ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(value)));
+          const statements=entries.map(([key,value])=>{
+            const cooldownMatch=key.match(/^wallet_sync_cooldown_(free|basic|premium)_seconds$/);
+            if(cooldownMatch){
+              const planCode=cooldownMatch[1].toUpperCase();
+              return env.DB.prepare(`INSERT INTO wallet_sync_plan_settings(plan_code,cooldown_seconds,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+                ON CONFLICT(plan_code) DO UPDATE SET cooldown_seconds=excluded.cooldown_seconds,updated_at=CURRENT_TIMESTAMP`).bind(planCode,value);
+            }
+            return env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+              ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP`).bind(key,String(value));
+          });
           statements.push(env.DB.prepare(`INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,before_json,after_json)
             VALUES(?,?,'settings.update','system_settings','global','success',?,?)`).bind(actor.uid,actor.role,JSON.stringify(before),JSON.stringify(after)));
           await env.DB.batch(statements);
