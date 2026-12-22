@@ -9,7 +9,7 @@ const migrations=[
   'migrations/0000_wallet_core.sql','migrations/0001_pi_auth.sql','migrations/0002_rbac_audit.sql',
   'migrations/0003_notification_center.sql','migrations/0004_wallet_sync_progress.sql','migrations/0005_owner_transfer.sql',
   'migrations/0006_plans_settings.sql','migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
-  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql'
+  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql'
 ];
 async function fixture(){
   const mf=new Miniflare({
@@ -20,7 +20,7 @@ async function fixture(){
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-    for(const statement of sql.split(';').map(x=>x.trim()).filter(Boolean))await db.prepare(statement).run();
+    for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
   }
   return {mf,db};
 }

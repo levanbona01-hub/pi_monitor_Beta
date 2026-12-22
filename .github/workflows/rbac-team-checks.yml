@@ -10,6 +10,11 @@ on:
       - feature/notification-security-event-producers
       - feature/notification-center-push-delivery
       - integration/notification-center-audit-log
+      - integration/support-ticket-center-mainline
+concurrency:
+  group: v2-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   rbac-tests:
     runs-on: ubuntu-latest
@@ -24,9 +29,10 @@ jobs:
           node --check web-push.mjs
           node --check service-worker.js
           node --check report-export.mjs
+          node --check support-tickets.mjs
       - name: Install Miniflare for isolated D1 integration tests
         run: npm install --no-save miniflare@3
       - name: Run role, wallet, D1 and UI tests
-        run: node --experimental-default-type=module --test tests/*.test.mjs
+        run: node --experimental-default-type=module --test --test-force-exit tests/*.test.mjs
       - name: Validate additive D1 migrations with SQLite
         run: python tests/migration-smoke.py

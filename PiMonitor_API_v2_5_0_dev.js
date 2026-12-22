@@ -15,6 +15,7 @@ import {
   enqueuePushForNotification, processWebPushOutbox
 } from './web-push.mjs';
 import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
+import { createSupportTicket, getSupportTicket, addSupportTicketMessage, updateSupportTicket } from './support-tickets.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -219,6 +220,139 @@ export default {
           let body={};try{body=await readJson(request)}catch{}
           const result=await removeWebPushSubscription(env,actor.uid,body.endpoint||'');
           if (result.error) return error(result.error,result.status||400);
+          return json(result);
+        }
+      }
+      if (url.pathname === '/api/center/tickets/options' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.role==='member')return error('Member không có quyền quản lý phân công phiếu hỗ trợ.',403);
+        if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.manage'))return error('Thiếu quyền tickets.manage.',403);
+        let staffRows=[],teamRows=[];
+        if(actor.role==='staff'){
+          staffRows=await env.DB.prepare("SELECT uid,username FROM pi_auth_members WHERE uid=? AND role='staff' AND status='active'").bind(actor.uid).all();
+          teamRows=await env.DB.prepare(`SELECT t.id,t.team_name FROM pi_auth_staff_teams t
+            INNER JOIN pi_auth_staff_team_members m ON m.team_id=t.id
+            WHERE m.uid=? AND t.is_active=1 ORDER BY t.team_name`).bind(actor.uid).all();
+        }else{
+          staffRows=await env.DB.prepare("SELECT uid,username FROM pi_auth_members WHERE role='staff' AND status='active' ORDER BY username").all();
+          teamRows=await env.DB.prepare("SELECT id,team_name FROM pi_auth_staff_teams WHERE is_active=1 ORDER BY team_name").all();
+        }
+        return json({success:true,staff:staffRows.results||[],teams:teamRows.results||[]});
+      }
+      if (url.pathname === '/api/center/tickets' && method==='GET') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.view'))return error('Thiếu quyền tickets.view.',403);
+        if(!['owner','admin','staff','member'].includes(actor.role))return error('Không có quyền xem phiếu hỗ trợ.',403);
+        const statusFilter=url.searchParams.get('status')||'';
+        const limit=Math.max(1,Math.min(50,Number(url.searchParams.get('limit'))||20));
+        const cursorRaw=url.searchParams.get('cursor');
+        const cursor=cursorRaw===null?null:Number(cursorRaw);
+        if(cursorRaw!==null&&(!Number.isSafeInteger(cursor)||cursor<1))return error('Cursor phân trang không hợp lệ.',400);
+        const allowedStatuses=['open','assigned','in_progress','waiting_member','waiting_staff','resolved','closed','escalated'];
+        if(statusFilter&&!allowedStatuses.includes(statusFilter))return error('Bộ lọc trạng thái không hợp lệ.',400);
+        const filters=["(?='' OR t.status=?)"];
+        const params=[statusFilter,statusFilter];
+        if(actor.role==='member'){
+          filters.push('t.requester_uid=?');
+          params.push(actor.uid);
+        }else if(actor.role==='staff'){
+          filters.push("EXISTS(\n"+
+            " SELECT 1 FROM pi_auth_permission_grants g\n"+
+            " WHERE g.uid=? AND g.permission_code='tickets.view' AND g.effect='allow'\n"+
+            "   AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)\n"+
+            "   AND (\n"+
+            "     (g.scope_type='global' AND g.scope_id='*')\n"+
+            "     OR (g.scope_type='ticket' AND g.scope_id=CAST(t.id AS TEXT))\n"+
+            "     OR (g.scope_type='member' AND g.scope_id=t.requester_uid AND EXISTS(\n"+
+            "       SELECT 1 FROM pi_auth_staff_member_assignments a\n"+
+            "       WHERE a.staff_uid=? AND a.member_uid=t.requester_uid\n"+
+            "         AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP)))\n"+
+            "     OR (g.scope_type='team' AND g.scope_id=CAST(t.assigned_team_id AS TEXT) AND EXISTS(\n"+
+            "       SELECT 1 FROM pi_auth_staff_team_members tm\n"+
+            "       JOIN pi_auth_staff_teams st ON st.id=tm.team_id\n"+
+            "       WHERE tm.uid=? AND tm.team_id=t.assigned_team_id AND st.is_active=1))\n"+
+            "   )\n"+
+            "   AND NOT EXISTS(\n"+
+            "     SELECT 1 FROM pi_auth_permission_grants d\n"+
+            "     WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'\n"+
+            "       AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)\n"+
+            "       AND (\n"+
+            "         (d.scope_type='global' AND d.scope_id='*')\n"+
+            "         OR (d.scope_type='ticket' AND d.scope_id=CAST(t.id AS TEXT))\n"+
+            "         OR (d.scope_type='member' AND d.scope_id=t.requester_uid)\n"+
+            "         OR (d.scope_type='team' AND d.scope_id=CAST(t.assigned_team_id AS TEXT))\n"+
+            "       )\n"+
+            "   )\n"+
+            ")");
+          params.push(actor.uid,actor.uid,actor.uid);
+        }
+        const countWhereSql=filters.join(' AND ');
+        const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_tickets t WHERE '+countWhereSql).bind(...params).first();
+        if(cursor!==null){
+          filters.push('t.id<?');
+          params.push(cursor);
+        }
+        const whereSql=filters.join(' AND ');
+        const rows=await env.DB.prepare('SELECT t.*,m.username AS requester_username,s.username AS assigned_staff_username,tm.team_name AS assigned_team_name FROM pi_support_tickets t LEFT JOIN pi_auth_members m ON m.uid=t.requester_uid LEFT JOIN pi_auth_members s ON s.uid=t.assigned_staff_uid LEFT JOIN pi_auth_staff_teams tm ON tm.id=t.assigned_team_id WHERE '+whereSql+' ORDER BY t.id DESC LIMIT ?')
+          .bind(...params,limit+1).all();
+        const hasMore=(rows.results||[]).length>limit;
+        const tickets=(rows.results||[]).slice(0,limit);
+        return json({success:true,total:Number(count?.total||0),tickets,has_more:hasMore,
+          next_cursor:hasMore?String(tickets[tickets.length-1].id):null});
+      }
+      if (url.pathname === '/api/center/tickets' && method==='POST') {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        if(actor.role!=='member')return error('Chỉ Member được tạo phiếu hỗ trợ từ tài khoản của mình.',403);
+        const body=await readJson(request);
+        const result=await createSupportTicket(env,actor,body,request.headers.get('Idempotency-Key')||'');
+        if(result.error)return error(result.error,result.status||400);
+        
+        return json(result,result.duplicate?200:201);
+      }
+      const ticketRoute=url.pathname.match(/^\/api\/center\/tickets\/(\d+)(?:\/(messages))?$/);
+      if(ticketRoute){
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);
+        if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
+        const ticketId=Number(ticketRoute[1]),subroute=ticketRoute[2]||'';
+        const ticket=await env.DB.prepare('SELECT * FROM pi_support_tickets WHERE id=?').bind(ticketId).first();
+        if(!ticket)return error('Không tìm thấy phiếu hỗ trợ.',404);
+        if(method==='GET'&&!subroute){
+          if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
+          const canManage=await canManageSupportTicket(actor,ticket);
+          return json({success:true,can_manage:canManage,ticket:await getSupportTicket(env,ticketId,{includeInternal:canManage,includeEvents:actor.role!=='member'})});
+        }
+        if(method==='POST'&&subroute==='messages'){
+          const isMember=actor.role==='member'&&ticket.requester_uid===actor.uid;
+          if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
+          const canManage=await canManageSupportTicket(actor,ticket);
+          if(!isMember&&!canManage)return error('Bạn không có quyền phản hồi phiếu hỗ trợ này.',403);
+          const body=await readJson(request),internal=body.internal_note===true;
+          if(internal&&(!canManage||actor.role==='member'))return error('Ghi chú nội bộ chỉ dành cho Staff/Admin/Owner có quyền tickets.manage.',403);
+          const result=await addSupportTicketMessage(env,actor,ticketId,body,{internal,idempotencyKey:request.headers.get('Idempotency-Key')||''});
+          if(result.error)return error(result.error,result.status||400);
+          return json(result);
+        }
+        if(method==='PATCH'&&!subroute){
+          if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
+          if(!await canManageSupportTicket(actor,ticket))return error('Bạn không có quyền quản lý phiếu hỗ trợ này.',403);
+          const body=await readJson(request);
+          if(actor.role==='staff'){
+            if(Object.prototype.hasOwnProperty.call(body,'assigned_staff_uid')&&body.assigned_staff_uid&&body.assigned_staff_uid!==actor.uid)
+              return error('Staff chỉ được tự nhận phiếu cho chính mình.',403);
+            if(body.assigned_team_id){
+              const teamMember=await env.DB.prepare('SELECT 1 AS ok FROM pi_auth_staff_team_members WHERE uid=? AND team_id=?').bind(actor.uid,Number(body.assigned_team_id)).first();
+              if(!teamMember)return error('Staff chỉ được phân công vào team mà mình là thành viên.',403);
+            }
+          }
+          const result=await updateSupportTicket(env,actor,ticketId,body);
+          if(result.error)return error(result.error,result.status||400);
           return json(result);
         }
       }
@@ -694,6 +828,42 @@ export default {
         if(actor.role==='member')return await memberScopedPermissionAllowed(actor,permission,walletId);
         return false;
       }
+      async function staffTicketPermissionAllowed(actor,permission,ticket) {
+        const grant=await env.DB.prepare(`SELECT 1 AS ok FROM pi_auth_permission_grants g
+          WHERE g.uid=? AND g.permission_code=? AND g.effect='allow'
+            AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)
+            AND ((g.scope_type='global' AND g.scope_id='*')
+              OR (g.scope_type='ticket' AND g.scope_id=?)
+              OR (g.scope_type='member' AND g.scope_id=? AND EXISTS(
+                SELECT 1 FROM pi_auth_staff_member_assignments a WHERE a.staff_uid=? AND a.member_uid=?
+                  AND (a.expires_at IS NULL OR a.expires_at>CURRENT_TIMESTAMP)))
+              OR (g.scope_type='team' AND g.scope_id=? AND EXISTS(
+                SELECT 1 FROM pi_auth_staff_team_members tm JOIN pi_auth_staff_teams st ON st.id=tm.team_id
+                WHERE tm.uid=? AND tm.team_id=? AND st.is_active=1)))
+            AND NOT EXISTS(SELECT 1 FROM pi_auth_permission_grants d
+              WHERE d.uid=g.uid AND d.permission_code=g.permission_code AND d.effect='deny'
+                AND (d.expires_at IS NULL OR d.expires_at>CURRENT_TIMESTAMP)
+                AND ((d.scope_type='global' AND d.scope_id='*')
+                  OR (d.scope_type='ticket' AND d.scope_id=?)
+                  OR (d.scope_type='member' AND d.scope_id=?)
+                  OR (d.scope_type='team' AND d.scope_id=?))) LIMIT 1`)
+          .bind(actor.uid,permission,String(ticket.id),ticket.requester_uid,actor.uid,ticket.requester_uid,
+            String(ticket.assigned_team_id??''),actor.uid,ticket.assigned_team_id,String(ticket.id),ticket.requester_uid,String(ticket.assigned_team_id??'')).first();
+        return !!grant;
+      }
+      async function canViewSupportTicket(actor,ticket) {
+        if(actor.role==='owner')return true;
+        if(actor.role==='admin')return await centerAdminAllowed(actor,'tickets.view');
+        if(actor.role==='member')return ticket.requester_uid===actor.uid;
+        if(actor.role==='staff')return await staffTicketPermissionAllowed(actor,'tickets.view',ticket);
+        return false;
+      }
+      async function canManageSupportTicket(actor,ticket) {
+        if(actor.role==='owner')return true;
+        if(actor.role==='admin')return await centerAdminAllowed(actor,'tickets.manage');
+        if(actor.role==='staff')return await staffTicketPermissionAllowed(actor,'tickets.manage',ticket);
+        return false;
+      }
       async function getWalletHistoryExportData(actor,url) {
         const timezone=url.searchParams.get('timezone')||'Asia/Ho_Chi_Minh';
         const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
@@ -1057,13 +1227,13 @@ export default {
         if (!await centerOwnerAllowed(actor,'permission_grants.manage')) return error('Chỉ Owner được cấp hoặc thu hồi quyền quản trị.',403);
         const body=await readJson(request), uid=String(body.uid||''), permission=String(body.permission_code||'');
         const effect=String(body.effect||'allow'), scopeType=String(body.scope_type||'global'), scopeId=String(body.scope_id||'*');
-        if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ hoặc phạm vi chưa được hỗ trợ trong Beta.',400);
+        if (!uid || uid===actor.uid || !['allow','deny'].includes(effect) || !['global','team','member','wallet','ticket'].includes(scopeType)) return error('Thông tin cấp quyền không hợp lệ hoặc phạm vi chưa được hỗ trợ trong Beta.',400);
         const [target,perm]=await Promise.all([
           env.DB.prepare('SELECT uid,role FROM pi_auth_members WHERE uid=?').bind(uid).first(),
           env.DB.prepare('SELECT permission_code FROM pi_auth_permissions WHERE permission_code=?').bind(permission).first()
         ]);
         if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
-        if (!['system','members','staff','wallets','notifications','audit','reports'].includes(permission.split('.')[0])) return error('Nhóm quyền này chưa được triển khai trong Wallet Beta.',400);
+        if (!['system','members','staff','wallets','notifications','audit','reports','tickets'].includes(permission.split('.')[0])) return error('Nhóm quyền này chưa được triển khai trong Wallet Beta.',400);
         if (scopeType==='global' && scopeId!=='*') return error('Quyền toàn cục phải dùng scope_id là *.',400);
         if (scopeType==='team') {
           if (target.role!=='staff' || !/^\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
@@ -1076,6 +1246,13 @@ export default {
           if (!/^\d+$/.test(scopeId)) return error('Phạm vi Wallet phải là ID số.',400);
           const walletScope=await env.DB.prepare('SELECT id FROM wallets WHERE id=?').bind(Number(scopeId)).first();
           if (!walletScope) return error('Không tìm thấy Wallet trong phạm vi cấp quyền.',404);
+        } else if (scopeType==='ticket') {
+        if (target.role==='admin' && permission.startsWith('tickets.') && scopeType!=='global')
+          return error('Quyền Ticket cho Admin phải được cấp ở phạm vi toàn cục.',400);
+          if (target.role!=='staff' || !permission.startsWith('tickets.') || !/^\d+$/.test(scopeId))
+            return error('Quyền theo Ticket chỉ được cấp cho Staff với mã quyền tickets.* và ID phiếu hợp lệ.',400);
+          const ticketScope=await env.DB.prepare('SELECT id FROM pi_support_tickets WHERE id=?').bind(Number(scopeId)).first();
+          if (!ticketScope) return error('Không tìm thấy Ticket trong phạm vi cấp quyền.',404);
         }
         let expiresAt=null;
         if (body.expires_at) {
@@ -2467,6 +2644,6 @@ function signedAmount(e){const n=Number(e.amount??e.starting_balance??0);if(e.ty
 function effectLabel(t){return ({account_credited:'Nhận tài sản',account_debited:'Chuyển tài sản',account_created:'Khởi tạo ví',claimable_balance_created:'Tạo khoản khóa',claimable_balance_claimed:'Nhận khoản khóa',trade:'Giao dịch',offer_created:'Tạo lệnh',offer_removed:'Xóa lệnh',offer_updated:'Cập nhật lệnh'})[t]||t||'Biến động';}
 function compareToken(a,b){a=String(a||'');b=String(b||'');if(/^\d+$/.test(a)&&/^\d+$/.test(b)){a=a.replace(/^0+(?=\d)/,'');b=b.replace(/^0+(?=\d)/,'');return a.length===b.length?(a===b?0:a<b?-1:1):a.length<b.length?-1:1;}return a.localeCompare(b);}
 function vnTime(s){const d=new Date(s);if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(d).replace(',','');}
-function cors(){return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization','Content-Type':'application/json; charset=utf-8'};}
+function cors(){return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,Idempotency-Key','Content-Type':'application/json; charset=utf-8'};}
 function json(x,status=200){return new Response(JSON.stringify(x,null,2),{status,headers:cors()});}
 function error(s,status=400){return json({success:false,error:String(s).slice(0,1800)},status);}

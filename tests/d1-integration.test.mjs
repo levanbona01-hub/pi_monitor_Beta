@@ -7,6 +7,23 @@ import { fileURLToPath } from 'node:url';
 import { acquireWalletSyncLock } from '../PiMonitor_API_v2_5_0_dev.js';
 
 const root = new URL('../', import.meta.url);
+function splitSqlStatements(sql) {
+  const statements = [];
+  let current = '', inTrigger = false;
+  for (const line of sql.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!inTrigger && /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\b/i.test(trimmed)) inTrigger = true;
+    current += line + '\n';
+    if (trimmed.endsWith(';') && (!inTrigger || /\bEND;\s*$/i.test(trimmed))) {
+      const statement = current.trim().replace(/;\s*$/, '');
+      if (statement) statements.push(statement);
+      current = '';
+      inTrigger = false;
+    }
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
+}
 const migrations = [
   'migrations/0000_wallet_core.sql',
   'migrations/0001_pi_auth.sql',
@@ -18,7 +35,8 @@ const migrations = [
   'migrations/0007_telegram_delivery.sql',
   'migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql',
-  'migrations/0010_web_push_delivery.sql'
+  'migrations/0010_web_push_delivery.sql',
+  'migrations/0011_support_tickets.sql'
 ];
 
 test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 database', async () => {
@@ -37,10 +55,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const db = await mf.getD1Database('DB');
     for (const migration of migrations) {
       const sql = (await readFile(new URL('../' + migration, import.meta.url), 'utf8')).replace(/^\s*--.*$/gm, '').trim();
-      for (const statement of sql.split(';').map(part => part.trim()).filter(Boolean)) {
-        await db.prepare(statement).run();
-      }
+      for (const statement of splitSqlStatements(sql)) await db.prepare(statement).run();
     }
+    // Upgrade path: databases may have applied RBAC 0002 before ticket permission codes existed.
+    await db.prepare("DELETE FROM pi_auth_permissions WHERE resource='tickets'").run();
+    const ticketMigrationSql=(await readFile(new URL('../migrations/0011_support_tickets.sql',import.meta.url),'utf8')).replace(/^[ \t]*--.*$/gm,'').trim();
+    for(const statement of splitSqlStatements(ticketMigrationSql)) await db.prepare(statement).run();
+    const ticketPermissions=await db.prepare("SELECT permission_code FROM pi_auth_permissions WHERE resource='tickets' ORDER BY permission_code").all();
+    assert.deepEqual((ticketPermissions.results||[]).map(row=>row.permission_code),['tickets.manage','tickets.view']);
 
     async function addMember(uid, username, role) {
       await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES(?,?,?,'active')")
@@ -276,6 +298,29 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const teamId = String(team.id);
     await db.prepare('INSERT INTO pi_auth_staff_team_members(team_id,uid,added_by_uid) VALUES(?,?,?)')
       .bind(team.id, 'staff-2', 'owner-1').run();
+
+    // Owner can provision ticket permissions through the same RBAC grant API and UI catalog.
+    const ticketInsert=await db.prepare("INSERT INTO pi_support_tickets(requester_uid,title,category,priority,status,assigned_team_id) VALUES(?,'RBAC ticket grant test','other','normal','open',?)")
+      .bind('member-1',team.id).run();
+    const ticketId=Number(ticketInsert.meta.last_row_id);
+    const grantDirectory=await api('/api/center/admin/permission-grants');
+    const grantCatalog=(await grantDirectory.json()).permissions;
+    assert.ok(grantCatalog.some(permission=>permission.permission_code==='tickets.view'));
+    assert.ok(grantCatalog.some(permission=>permission.permission_code==='tickets.manage'));
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'staff-2',permission_code:'tickets.view',effect:'allow',scope_type:'team',scope_id:String(team.id),reason:'Ticket team operator'}});
+    assert.equal(response.status,201);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'staff-2',permission_code:'tickets.manage',effect:'allow',scope_type:'ticket',scope_id:String(ticketId),reason:'Ticket-specific operator'}});
+    assert.equal(response.status,201);
+    response=await api('/api/center/tickets/'+ticketId,{token:staffTwoToken});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).can_manage,true);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'admin-1',permission_code:'tickets.view',effect:'allow',scope_type:'global',scope_id:'*',reason:'Admin ticket operator'}});
+    assert.equal(response.status,201);
+    response=await api('/api/center/tickets',{token:adminToken});
+    assert.equal(response.status,200);
+    response=await api('/api/center/admin/permission-grants',{method:'POST',body:{uid:'admin-1',permission_code:'tickets.view',effect:'allow',scope_type:'ticket',scope_id:String(ticketId),reason:'Invalid Admin ticket scope'}});
+    assert.equal(response.status,400);
+
     await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,granted_by_uid,reason,expires_at) VALUES(?,'wallets.view','allow','team',?,?,?,?)")
       .bind('staff-2', teamId, 'owner-1', 'Team access integration test', '2099-01-01T00:00:00.000Z').run();
     response = await api('/api/center/wallets', { token: staffTwoToken });

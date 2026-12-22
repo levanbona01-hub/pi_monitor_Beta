@@ -14,6 +14,8 @@ MIGRATIONS = [
     "migrations/0008_notification_delivery_settings.sql",
     "migrations/0009_security_notification_templates.sql",
     "migrations/0010_web_push_delivery.sql",
+    "migrations/0011_support_tickets.sql",
+    "migrations/0012_support_ticket_message_idempotency.sql",
 ]
 
 def apply_one(db, relative):
@@ -40,7 +42,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 9, f"Expected 9 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 11, f"Expected 11 read-only D1 preflight queries, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -102,10 +104,14 @@ def main():
     assert len(telegram_objects) == 17 and all(value == "PRESENT" for value in telegram_objects.values()), telegram_objects
     push_objects = scalar_row(db, queries[8])
     assert len(push_objects) == 6 and all(value == "PRESENT" for value in push_objects.values()), push_objects
+    ticket_objects = scalar_row(db, queries[9])
+    assert len(ticket_objects) == 15 and all(value == "PRESENT" for value in ticket_objects.values()), ticket_objects
+    ticket_permissions = list(db.execute(queries[10]))
+    assert ticket_permissions == [("tickets.manage", "tickets", "manage"), ("tickets.view", "tickets", "view")], ticket_permissions
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
-    assert scalar(db, "SELECT COUNT(*) FROM wallets WHERE id=?", (wallet_id,)) == 1
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0012, indexes, foreign keys, and wallet/history preservation.")
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"

@@ -197,3 +197,10 @@ When this checklist and a later user-approved written scope decision differ, rec
 - Audit events cover denied Owner-only and wallet-scoped operations, including legacy Admin-key wallet creation snapshots. Denial writes use a bounded deduplication window; audit mutation paths must remain atomic with the protected operation.
 - Exact-head CI passed on the pre-rebase integration head. Final exact-head review must recheck authorization/default-deny, cross-account confidentiality, sensitive before/after fields, concurrent denial deduplication, filters/cursors and XSS/output escaping.
 - Status: **IMPLEMENTED IN OPEN INTEGRATION CANDIDATE — INDEPENDENT SECURITY REVIEW / OWNER ACCEPTANCE PENDING**.
+
+
+## Support Ticket Center — rebuilt integration branch (2026-12-22)
+
+- Support Ticket work is being ported from PR #55 onto a clean branch based on post-#66 main; do not import the old divergent branch history.
+- Additive migrations 0011–0012, scoped ticket API, Member/Staff/Admin views, idempotency, append-only messages/events, audit atomicity, active-ticket quota and cursor pagination are the intended feature scope.
+- Status remains IMPLEMENTED/TESTED only after the new exact-head Beta Wallet and RBAC Team workflows pass. Independent final consolidated review and Owner acceptance remain separate gates. No live D1, deployment or Pi Browser acceptance is implied.
