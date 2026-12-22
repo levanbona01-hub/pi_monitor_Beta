@@ -712,10 +712,10 @@ export default {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor = await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
-        if (actor.role === 'owner') {
+        if (actor.role === 'owner' || actor.is_legacy_admin_key) {
           const all = await env.DB.prepare(`SELECT w.id,w.wallet_name,w.address,w.history_mode,w.history_limit,w.enabled,a.available_pi,a.locked_pi,a.total_pi_assets,s.last_sync_at,s.sync_status,p.progress AS sync_progress,p.stage AS sync_stage,p.message AS sync_message,p.started_at AS sync_started_at
             FROM wallets w LEFT JOIN wallet_accounts a ON a.wallet_id=w.id LEFT JOIN wallet_sync_state s ON s.wallet_id=w.id LEFT JOIN wallet_sync_progress p ON p.wallet_id=w.id ORDER BY w.id DESC`).all();
-          return json({success:true,wallets:all.results||[],can_manage:true});
+          return json({success:true,wallets:all.results||[],can_manage:actor.role==='owner'||await centerAdminAllowed(actor,'wallets.manage')});
         }
         let rows;
         if (actor.role === 'member') {
@@ -800,7 +800,7 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         const walletId = Number(centerWalletMatch[1]);
         let allowed = false;
-        if (actor.role === 'owner') allowed = true;
+        if (actor.role === 'owner' || actor.is_legacy_admin_key) allowed = true;
         else if (actor.role === 'member') {
           const link = await env.DB.prepare('SELECT 1 AS ok FROM pi_member_wallet_access WHERE uid=? AND wallet_id=?').bind(actor.uid,walletId).first();
           allowed = !!link;
