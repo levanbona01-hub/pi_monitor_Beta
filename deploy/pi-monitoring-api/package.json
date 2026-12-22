@@ -1,0 +1,13 @@
+{
+  "name": "pi-monitoring-api",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Cloudflare Worker deployment for Nexus Monitor Pi Wallet Basic API",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
