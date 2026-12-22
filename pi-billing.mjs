@@ -1,4 +1,5 @@
-const PI_PRICE=2, MONTH_MS=30*24*60*60*1000;
+const PI_PRICE=2;
+function addOneCalendarMonth(timestamp){const d=new Date(timestamp),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return d.toISOString();}
 const apiBase=env=>env.PI_SANDBOX==='true'?'https://api.testnet.minepi.com/v2':'https://api.minepi.com/v2';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization'}});
 const fail=(message,status=400)=>json({success:false,error:message},status);
@@ -46,7 +47,7 @@ export async function handlePiBillingRequest(request,env,actor){
    const verified=await piRequest(env,'/payments/'+encodeURIComponent(paymentId));
    if(verified?.status?.developer_completed!==true||!validBasicPayment(verified,actor.uid))return fail('Pi chưa xác nhận hoàn tất giao dịch.',409);
    await env.DB.prepare("INSERT INTO pi_billing_payments(payment_id,uid,plan_code,amount,currency,status,txid,completed_at) VALUES(?,?,'BASIC','2','PI','completed',?,CURRENT_TIMESTAMP) ON CONFLICT(payment_id) DO UPDATE SET status='completed',txid=excluded.txid,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(paymentId,actor.uid,txid).run();
-   const current=await subscription(env,actor.uid),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=new Date(base+MONTH_MS).toISOString();
+   const current=await subscription(env,actor.uid),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=addOneCalendarMonth(base);
    await env.DB.prepare("INSERT INTO pi_subscriptions(uid,plan_code,expires_at,last_payment_id) VALUES(?,'BASIC',?,?) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(actor.uid,expires,paymentId).run();
    return json({success:true,subscription:await subscription(env,actor.uid)});
   }catch(e){return fail(e.message,e.status||502)}
