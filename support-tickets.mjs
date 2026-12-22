@@ -100,7 +100,7 @@ export async function createSupportTicket(env,actor,input,idempotencyKey=''){
   const ticket=await getIdempotentTicket(env,actor.uid,key);
   if(!ticket)return {error:'Bạn đã có tối đa 5 phiếu hỗ trợ đang mở. Hãy cập nhật phiếu hiện có trước.',status:429};
   if(ticket.title!==title||ticket.category!==category||ticket.initial_body!==body)return {error:'Idempotency-Key đã được dùng cho nội dung khác.',status:409};
-  await applyTicketSlaPolicy(env,ticket.id,category,'normal');
+  if(Number(batch[0]?.meta?.changes||0)>0)await applyTicketSlaPolicy(env,ticket.id,category,'normal');
   return {success:true,duplicate:Number(batch[0]?.meta?.changes||0)===0,ticket:await getSupportTicket(env,ticket.id)};
 }
 export async function addSupportTicketMessage(env,actor,ticketId,input,{internal=false,idempotencyKey=''}={}){
