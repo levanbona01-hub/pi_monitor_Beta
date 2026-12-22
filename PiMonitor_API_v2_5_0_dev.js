@@ -554,8 +554,9 @@ export default {
         if (!member) return error('Tài khoản thành viên không hoạt động.',403);
         const requestedPlanCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
         const memberPlanLimits=await getMemberPlanLimits(env,actor.uid),assignedWalletCount=await getMemberWalletAssignmentCount(env,actor.uid);
-        const activePlan=requestedPlanCode==='FREE'?null:await env.DB.prepare('SELECT is_active FROM plans WHERE plan_code=?').bind(requestedPlanCode).first();
-        const planCode=requestedPlanCode==='FREE'||Number(activePlan?.is_active)===1?requestedPlanCode:'FREE';
+        const configuredPlan=requestedPlanCode==='FREE'?null:await env.DB.prepare('SELECT plan_code FROM plans WHERE plan_code=?').bind(requestedPlanCode).first();
+        // is_active controls whether a plan can be newly assigned; existing assigned Members retain their current entitlement.
+        const planCode=requestedPlanCode==='FREE'||configuredPlan?requestedPlanCode:'FREE';
         const planSetting=await env.DB.prepare('SELECT cooldown_seconds FROM wallet_sync_plan_settings WHERE plan_code=?').bind(planCode).first();
         const fallbackCooldown={FREE:60,BASIC:30,PREMIUM:15};
         const cooldownSeconds=Math.max(1,Math.min(86400,Number(planSetting?.cooldown_seconds)||fallbackCooldown[planCode]||60));
