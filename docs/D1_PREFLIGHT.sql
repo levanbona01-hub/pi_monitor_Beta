@@ -55,8 +55,9 @@ required(table_name,column_name) AS (
   ('wallet_sync_job_items','id'),('wallet_sync_job_items','job_id'),('wallet_sync_job_items','wallet_id'),('wallet_sync_job_items','status'),('wallet_sync_job_items','created_at'),('wallet_sync_job_items','started_at'),('wallet_sync_job_items','finished_at'),('wallet_sync_job_items','detail'),
   ('wallet_sync_scheduler_state','id'),('wallet_sync_scheduler_state','next_run_at'),('wallet_sync_scheduler_state','last_enqueued_at'),
   ('wallet_sync_worker_lock','id'),('wallet_sync_worker_lock','lock_token'),('wallet_sync_worker_lock','locked_until'),
-  ('pi_support_tickets','id'),('pi_support_tickets','ticket_number'),('pi_support_tickets','requester_uid'),('pi_support_tickets','title'),('pi_support_tickets','category'),('pi_support_tickets','priority'),('pi_support_tickets','status'),('pi_support_tickets','assigned_staff_uid'),('pi_support_tickets','assigned_team_id'),('pi_support_tickets','assigned_by_uid'),('pi_support_tickets','created_at'),('pi_support_tickets','updated_at'),('pi_support_tickets','first_response_at'),('pi_support_tickets','resolved_at'),('pi_support_tickets','closed_at'),('pi_support_tickets','last_message_at'),('pi_support_tickets','last_message_by_uid'),('pi_support_tickets','version'),('pi_support_tickets','first_response_due_at'),('pi_support_tickets','resolution_due_at'),('pi_support_tickets','sla_policy_id'),('pi_support_tickets','sla_breached_at'),
-  ('pi_support_ticket_sla_policies','id'),('pi_support_ticket_sla_policies','category'),('pi_support_ticket_sla_policies','priority'),('pi_support_ticket_sla_policies','first_response_target_minutes'),('pi_support_ticket_sla_policies','resolution_target_minutes'),('pi_support_ticket_sla_policies','pause_on_waiting_member'),('pi_support_ticket_sla_policies','is_active'),('pi_support_ticket_sla_policies','created_at'),('pi_support_ticket_sla_policies','updated_at')
+  ('pi_support_tickets','id'),('pi_support_tickets','ticket_number'),('pi_support_tickets','requester_uid'),('pi_support_tickets','title'),('pi_support_tickets','category'),('pi_support_tickets','priority'),('pi_support_tickets','status'),('pi_support_tickets','assigned_staff_uid'),('pi_support_tickets','assigned_team_id'),('pi_support_tickets','assigned_by_uid'),('pi_support_tickets','created_at'),('pi_support_tickets','updated_at'),('pi_support_tickets','first_response_at'),('pi_support_tickets','resolved_at'),('pi_support_tickets','closed_at'),('pi_support_tickets','last_message_at'),('pi_support_tickets','last_message_by_uid'),('pi_support_tickets','version'),('pi_support_tickets','first_response_due_at'),('pi_support_tickets','resolution_due_at'),('pi_support_tickets','sla_policy_id'),('pi_support_tickets','sla_breached_at'),('pi_support_tickets','sla_paused_at'),
+  ('pi_support_ticket_sla_policies','id'),('pi_support_ticket_sla_policies','category'),('pi_support_ticket_sla_policies','priority'),('pi_support_ticket_sla_policies','first_response_target_minutes'),('pi_support_ticket_sla_policies','resolution_target_minutes'),('pi_support_ticket_sla_policies','pause_on_waiting_member'),('pi_support_ticket_sla_policies','is_active'),('pi_support_ticket_sla_policies','created_at'),('pi_support_ticket_sla_policies','updated_at'),
+  ('pi_auth_login_rate_limits','ip_hash'),('pi_auth_login_rate_limits','window_started_at'),('pi_auth_login_rate_limits','attempt_count'),('pi_auth_login_rate_limits','updated_at')
 ),
 actual(table_name,column_name) AS (
   SELECT e.name, p.name
@@ -88,7 +89,7 @@ SELECT
   (SELECT COUNT(*) FROM wallet_sync_state) AS wallet_sync_state,
   (SELECT COUNT(*) FROM wallet_sync_logs) AS wallet_sync_logs;
 
--- QUERY 3: Full Beta schema check. Run AFTER applying migrations 0000-0014.
+-- QUERY 3: Full Beta schema check. Run AFTER applying migrations 0000-0016.
 WITH required(table_name, column_name) AS (
   VALUES
   ('wallets','id'),('wallets','wallet_name'),('wallets','address'),('wallets','history_mode'),('wallets','history_limit'),('wallets','enabled'),('wallets','created_at'),('wallets','updated_at'),
@@ -289,6 +290,7 @@ SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='resolution_due_at') THEN 'PRESENT' ELSE 'MISSING' END) AS resolution_due_at,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='sla_policy_id') THEN 'PRESENT' ELSE 'MISSING' END) AS sla_policy_id,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='sla_breached_at') THEN 'PRESENT' ELSE 'MISSING' END) AS sla_breached_at,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_support_tickets') WHERE name='sla_paused_at') THEN 'PRESENT' ELSE 'MISSING' END) AS sla_paused_at,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_tickets_sla_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_tickets_sla_due,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_support_ticket_sla_policies_active') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_support_ticket_sla_policies_active,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_pi_support_ticket_sla_policy_insert') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_pi_support_ticket_sla_policy_insert,
@@ -308,7 +310,11 @@ SELECT
   (SELECT COUNT(*) FROM pi_support_ticket_sla_policies) AS pi_support_ticket_sla_policies;
 
 
--- QUERY 14: Verify Pi login throttle storage added by migration 0016.
+-- QUERY 14: Verify Pi login throttle storage and columns added by migration 0016.
 SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_auth_login_rate_limits') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_auth_login_rate_limits,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_auth_login_rate_limits') WHERE name='ip_hash') THEN 'PRESENT' ELSE 'MISSING' END) AS ip_hash,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_auth_login_rate_limits') WHERE name='window_started_at') THEN 'PRESENT' ELSE 'MISSING' END) AS window_started_at,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_auth_login_rate_limits') WHERE name='attempt_count') THEN 'PRESENT' ELSE 'MISSING' END) AS attempt_count,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_auth_login_rate_limits') WHERE name='updated_at') THEN 'PRESENT' ELSE 'MISSING' END) AS updated_at,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_auth_login_rate_limits_updated') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_auth_login_rate_limits_updated;
