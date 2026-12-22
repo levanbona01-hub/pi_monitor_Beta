@@ -34,6 +34,7 @@
 - A valid ADMIN_KEY is validated server-side and resolves to `role='admin'`, `uid=null`, with a dedicated internal marker.
 - It is a shared administrative identity, not an individual Pi account. Audit records show the Admin role but cannot attribute actions to a specific human Pi UID.
 - It can manage Admin Center resources but cannot link personal Telegram/Web Push channels or change personal notification preferences. Those personal operations require a real Pi session.
+- Invalid bearer credentials on protected Center and legacy Admin routes are throttled after 10 failures per trusted Cloudflare edge IP / 10 minutes using a namespaced SHA-256 hash in the existing migration-0016 table. Valid key requests are not counted.
 - The key remains a Cloudflare Worker Secret. It is never embedded in frontend code or written to D1.
 
 ## Server-enforced feature flags
