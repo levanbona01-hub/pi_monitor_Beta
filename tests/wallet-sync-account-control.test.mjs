@@ -173,7 +173,7 @@ test('Member Center inline JavaScript remains syntactically valid',async()=>{
 test('Owner can customize per-plan cooldowns and assign an active plan to a Member',async()=>{
   const {mf,db,api,ownerApi}=await fixture();
   try{
-    await db.prepare("INSERT INTO plans(plan_code,plan_name,is_active,is_public) VALUES('BASIC','Basic',1,1),('VIP','VIP',1,1)").run();
+    await db.prepare("INSERT INTO plans(plan_code,plan_name,wallet_limit,history_limit,is_active,is_public) VALUES('BASIC','Basic',3,400,1,1),('VIP','VIP',3,400,1,1)").run();
     const saved=await ownerApi('/api/center/admin/settings',{method:'PATCH',body:{settings:{
       wallet_sync_auto_enabled:true,
       wallet_sync_global_interval_minutes:10,
