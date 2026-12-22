@@ -28,10 +28,25 @@ If the Worker is deployed under another hostname, update this value before publi
 5. In Worker Settings → Variables and Secrets:
    - Add plain-text variable `PI_AUTH_ENABLED` with value `true` when ready to use Pi authentication.
    - Add plain-text variable `PI_NETWORK` with exactly `testnet` or `mainnet`, matching the network selected for the Pi Developer Portal app.
-   - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and transitional legacy administration.
+   - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and transitional legacy administration. In the current Admin Center candidate, a valid ADMIN_KEY also authenticates as a dedicated Admin actor; Owner-only permission administration and Owner transfer still require a real Pi Owner session. ADMIN_KEY has no personal Pi UID, so personal Telegram/Web Push linking is not available in that shared-key session.
 6. Confirm the Worker can access Pi Platform verification (`https://api.minepi.com/v2/me`) and Pi Horizon.
 
 Do not paste `ADMIN_KEY`, Pi access tokens, passphrases, private keys, or other secrets into the HTML or repository.
+
+## Admin Configuration feature flags
+
+The Admin Center exposes server-enforced feature flags in **Gói & cấu hình**. They are stored in the non-secret `app_settings` table in the bound D1 database; keep a separate D1 database for each environment if Beta/Staging/Production must have independent flag values.
+
+| Setting key | Default | Server-side effect |
+|---|---:|---|
+| `feature_flag_support_tickets` | ON | Gates ticket APIs and SLA policy APIs; hides the ticket navigation when OFF. |
+| `feature_flag_wallet_reports` | ON | Gates Wallet CSV/XLSX export APIs; hides report navigation when OFF. |
+| `feature_flag_staff_team_management` | ON | Disables staff-team CRUD and team membership management when OFF; existing teams and grants are preserved. |
+| `feature_flag_scheduled_wallet_sync` | ON | Stops the global automatic Wallet Sync scheduler when OFF; it does not delete queued jobs or affect manual sync. |
+| `feature_flag_telegram_delivery` | ON | Stops scheduled Telegram delivery and blocks new Telegram link-code/test sends when OFF; queued rows are retained. |
+| `feature_flag_web_push_delivery` | OFF | Stops scheduled Web Push delivery and blocks new subscriptions when OFF; existing subscriptions are retained and can still be removed. |
+
+These flags are additional release switches, not replacements for the operational settings `wallet_sync_auto_enabled`, `telegram_enabled`, and `push_enabled`. Web Push also requires VAPID configuration and the Push setting to be enabled. Changes through Admin Configuration are audited. Do not store ADMIN_KEY, Pi tokens, Telegram Bot Token, or VAPID private keys in `app_settings`.
 
 ## 3. D1 database prerequisites and migrations
 
