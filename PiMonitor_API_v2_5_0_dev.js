@@ -2395,6 +2395,18 @@ async function runScheduledWalletSyncControl(env) {
         await env.DB.prepare("UPDATE wallet_sync_jobs SET wallet_count=?,status=CASE WHEN ?=0 THEN 'success' ELSE 'queued' END,finished_at=CASE WHEN ?=0 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(n,n,n,jobId).run();
       }
     }
+  } else {
+    await env.DB.prepare(`UPDATE wallet_sync_job_items SET status='skipped',finished_at=CURRENT_TIMESTAMP,
+      detail='Bỏ qua vì Owner/Admin đã tắt đồng bộ tự động toàn hệ thống.'
+      WHERE status='queued' AND job_id IN (SELECT id FROM wallet_sync_jobs WHERE job_type='global_automatic' AND status IN ('queued','running'))`).run();
+    await env.DB.prepare(`UPDATE wallet_sync_jobs SET
+      completed_count=(SELECT COUNT(*) FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('success','skipped')),
+      failed_count=(SELECT COUNT(*) FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status='failed'),
+      status=CASE WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('queued','running')) THEN 'running'
+        WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status='failed') THEN 'partial' ELSE 'success' END,
+      finished_at=CASE WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('queued','running')) THEN NULL ELSE CURRENT_TIMESTAMP END,
+      detail='Đồng bộ tự động đã tắt; các Wallet chưa bắt đầu đã được bỏ qua.'
+      WHERE job_type='global_automatic' AND status IN ('queued','running')`).run();
   }
   await processWalletSyncQueue(env,3);
   } finally {
