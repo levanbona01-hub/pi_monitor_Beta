@@ -183,3 +183,33 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Còn trước Beta acceptance: backup/preflight và migration D1 Beta (chỉ sau Owner approval), xác minh Cron/WAF, triển khai và smoke test Worker/UI trong Beta, independent Codex/security review, hoàn tất ma trận route RBAC/scope/deny/expiry và ghi nhận Owner acceptance.
 - Không deploy Worker, không chạy migration D1 thật, không thay secrets hoặc Cloudflare settings; không có thao tác Production.
 - Pi Node và mục 37–38 tiếp tục hoãn. Thanh toán Pi/auto subscription activation chưa hoàn tất.
+
+
+## Giao diện Wallet Beta — checkpoint 2026-12-22 UTC
+
+- PR #88 đã được Owner hợp nhất vào `main`, merge commit `990f6e454a319a1e5b8ab2ec238aae6435fead12`; PR #86 đã đóng với trạng thái không merge vì nội dung được thay thế/tích hợp trong #88.
+- Bắt đầu làm mới giao diện trên branch riêng `feature/cloudflare-beta-ui-refresh-2026-12-22`, không sửa trực tiếp `main`.
+- File giao diện: `Nexus_Monitor_Centers_v1.html`. Thay đổi hiện tại: thiết kế lại trang đăng nhập, hệ thống màu/kiểu hiển thị, header, responsive layout và điều hướng nhóm theo vai trò cho Member Center, Staff Center và Admin Center; giữ nguyên API handlers, ID form/control, RBAC và các luồng Wallet/Notification/Ticket/SLA/Reports hiện có.
+- Phạm vi hiển thị bám theo Wallet Beta; không đưa Pi Node hoặc mục 37–38 vào menu/đợt nghiệm thu này. ADMIN_KEY vẫn là Admin actor dùng chung; Owner-only controls vẫn chỉ xuất hiện cho Owner.
+- Commit giao diện hiện tại: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`. CI và kiểm thử trên exact head chưa được xác nhận tại thời điểm ghi mục này; sẽ cập nhật sau khi mở PR.
+- Chưa deploy Worker/UI lên Cloudflare, chưa chạy migration D1 thật, chưa đổi secrets/Cron/WAF và không thao tác Production.
+- Việc tiếp theo: kiểm tra diff và test, mở PR vào main, chờ CI xanh và Owner review/merge; sau đó Owner có thể thử nghiệm trên Cloudflare Beta theo `docs/BETA_INSTALLATION.md`.
+
+
+### Bổ sung UI health và kiểm thử hồi quy — 2026-12-22 UTC
+
+- Trang Tổng quan bổ sung kiểm tra trực tiếp `GET /api/health`; chỉ hiển thị phiên bản Worker và trạng thái D1 khi phản hồi thật xác nhận. Khi lỗi/không có phản hồi, giao diện hiển thị “Chưa xác minh”, không giả lập trạng thái hoạt động.
+- UI ghi rõ Cron Trigger/WAF không thể suy ra từ health endpoint; phải kiểm tra trực tiếp trong Cloudflare Dashboard.
+- Bổ sung test `Wallet Beta UI groups role navigation and reports live Worker/D1 health without inventing Cron status` trong `tests/d1-integration.test.mjs`, đồng thời giữ test parse JavaScript inline hiện có.
+- Commit mới nhất tại checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`. Cần chờ và xác minh CI trên đúng head này.
+
+
+## Kết quả kiểm thử PR #89 — 2026-12-22 UTC
+
+- PR #89 UI Wallet Beta: branch `feature/cloudflare-beta-ui-refresh-2026-12-22`; code/test head đã kiểm tra `fd2c964e93139b4dc97cb3424b8a692a1ed131cd`.
+- Beta Wallet run `51019578300`: SUCCESS — 151/151 passed, 0 failed; migration smoke 0000–0017, indexes, foreign keys và bảo toàn Wallet/history PASS.
+- RBAC Team run `51019577955`: SUCCESS — 151/151 passed, 0 failed; migration smoke PASS.
+- GitHub Pages UI Preview `51019577935`: SUCCESS; deploy job SKIPPED theo thiết kế PR.
+- PR #89 vẫn OPEN, chưa merge; Owner giữ quyền quyết định.
+- Chưa triển khai Cloudflare, chưa chạy migration D1 thật, chưa đổi secrets/Cron/WAF và không chạm Production. Cloudflare browser acceptance còn chờ Owner thử nghiệm.
+- Giao diện có health panel cho Worker/D1 dựa trên response thật; Cron/WAF không được suy diễn từ endpoint này.

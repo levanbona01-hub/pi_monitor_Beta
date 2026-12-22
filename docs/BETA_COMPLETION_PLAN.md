@@ -355,3 +355,30 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Feature flags are stored in `app_settings` and enforced server-side for Support Tickets, Wallet reports, Staff team management, scheduled global Wallet Sync, Telegram delivery and Web Push delivery. Defaults and effects are documented in `docs/BETA_INSTALLATION.md`; Web Push defaults OFF.
 - PR #88 current candidate HEAD at this checkpoint: `5e3a26596834cd0ca8b136b26463ce59a5496682`. Exact-head Beta Wallet run `51016672215` PASS; RBAC run `51016672159` PASS; Pages validate run `51016672164` PASS; deployment job `51016672164` skipped because this is a PR validation workflow. These checks are CI evidence only; the PR is not merged and no Cloudflare deployment/D1 migration occurred.
 - The UI avoids issuing per-user notification/Telegram/Push requests from the shared-key session while continuing to load Admin notification templates and delivery history. Regression assertions are included in the UI integration test.
+
+
+## UI refresh trước Cloudflare Beta — 2026-12-22 UTC
+
+- Nền tảng backend/Admin access: PR #88 đã merge vào main (merge commit `990f6e454a319a1e5b8ab2ec238aae6435fead12`). PR #86 đã đóng, không merge.
+- Đang làm mới giao diện Wallet Beta trên branch riêng `feature/cloudflare-beta-ui-refresh-2026-12-22`; không sửa trực tiếp main.
+- Phần đã thay đổi trên branch: login screen; visual system; app header; responsive layout; role-based grouped navigation. Các trang nghiệp vụ và API handlers hiện có được giữ lại để tránh làm sai lệch luồng D1/API đã kiểm thử.
+- Giao diện giữ ba trung tâm theo role (Member, Staff, Admin), Wallet-first; không đưa Pi Node/sections 37–38 vào Beta. ADMIN_KEY vẫn là Admin actor không có quyền Owner-only.
+- Source commit: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`. CI pending; chưa tuyên bố UI đã nghiệm thu.
+- Gate tiếp theo: kiểm tra diff, mở PR, chạy Pages validate + Beta Wallet + RBAC checks trên exact head, xử lý lỗi nếu có, sau đó chờ Owner merge.
+- Cloudflare: chưa deploy UI/Worker; D1 migrations 0000–0017 chưa được áp dụng vào D1 thật; chưa xác minh Cron Trigger/WAF/secrets trên Dashboard. Chỉ thử nghiệm sau khi Owner thực hiện các bước trong `docs/BETA_INSTALLATION.md`; không thay đổi Production.
+
+
+### UI runtime health và regression test — 2026-12-22 UTC
+
+- Thêm runtime health panel ở Overview; dùng `GET /api/health` không gửi session/ADMIN_KEY, chỉ phản ánh Worker version và D1 connectivity thực tế. Không hiển thị trạng thái Cron/WAF giả định.
+- Thêm UI regression test cho role navigation, health endpoint, D1 status và Wallet Beta scope.
+- Latest commit: `c8ec206499a8b159737ca1573dab959953a358ff`; chờ CI exact-head.
+
+
+### Kết quả CI UI Wallet Beta — 2026-12-22 UTC
+
+- PR #89 code/test head `fd2c964e93139b4dc97cb3424b8a692a1ed131cd` đã PASS Beta Wallet run `51019578300` (151/151), RBAC Team run `51019577955` (151/151) và Pages UI Preview run `51019577935`.
+- SQLite migration smoke 0000–0017, indexes, foreign keys và bảo toàn Wallet/history PASS trong Beta Wallet; RBAC migration smoke PASS.
+- Pages deployment job được SKIPPED đúng thiết kế PR; không có Cloudflare deployment.
+- PR #89 vẫn chờ Owner review/merge. Cloudflare Worker/D1/Cron/WAF chưa được xác minh live; không có thao tác Production.
+- Nếu có commit tài liệu sau exact-head này, phải kiểm tra lại CI trên head cuối cùng trước khi merge.

@@ -356,3 +356,33 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Six server-enforced flags gate Support Tickets, Wallet reports, Staff team management, scheduled Wallet Sync, Telegram delivery and Web Push delivery. Safe boolean states only are exposed through public config; changes are audited.
 - Candidate test evidence at exact HEAD `5e3a26596834cd0ca8b136b26463ce59a5496682`: Beta Wallet run `51016672215` PASS, RBAC run `51016672159` PASS, Pages validate run `51016672164` PASS. These tests are not Cloudflare acceptance.
 - The UI does not issue personal notification/Telegram/Push queries for ADMIN_KEY; it still loads Admin notification templates and delivery history. The candidate matrix is `docs/ADMIN_CENTER_API_MATRIX.md`.
+
+
+## UI Wallet Beta — cập nhật 2026-12-22 UTC
+
+| Yêu cầu giao diện | Áp dụng trong bản làm mới | Trạng thái |
+|---|---|---|
+| Tách Member Center / Staff Center / Admin Center theo vai trò | Điều hướng được nhóm theo vai trò; backend vẫn là nguồn quyết định quyền | Implemented trên branch, chờ CI |
+| Không lộ chức năng chưa có hoặc chức năng ngoài phạm vi | Không thêm Node vào điều hướng Wallet Beta; feature flags tiếp tục ẩn Tickets/Reports khi tắt | Implemented trên branch, chờ CI |
+| Wallet Monitor và dữ liệu thực | Giữ API hiện hữu, dữ liệu tải từ Worker/D1; không thêm dữ liệu giả | Giữ nguyên luồng hiện có |
+| Notification Center, Support Ticket/SLA, Admin configuration, audit và reports | Giữ nguyên trang/handlers/API; cập nhật hệ thống giao diện và điều hướng | Implemented trên branch, chờ CI |
+| Responsive và thao tác trên màn hình nhỏ | Sidebar chuyển thành điều hướng cuộn ngang; bảng có vùng cuộn; form/card thích ứng | Implemented trên branch, chờ CI |
+| Quyền đặc quyền | Owner transfer chỉ hiển thị với Owner; ADMIN_KEY vẫn dùng quyền Admin, không nhận quyền Owner | Giữ nguyên quy tắc đã kiểm thử ở PR #88 |
+
+**Bằng chứng source:** branch `feature/cloudflare-beta-ui-refresh-2026-12-22`, commit `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`, file `Nexus_Monitor_Centers_v1.html`. Chưa có CI exact-head hoặc Cloudflare browser acceptance tại checkpoint này.
+
+
+- Bổ sung runtime health panel trên trang Tổng quan: gọi `GET /api/health` thực tế; hiển thị Worker version và D1 status chỉ theo payload trả về; lỗi hiển thị chưa xác minh.
+- UI không giả định Cron Trigger/WAF hoạt động; ghi rõ hai phần này cần kiểm tra Cloudflare Dashboard.
+- Bổ sung test tự động xác nhận role navigation groups, Worker health request, D1 response binding, Beta label và không quảng bá Node trong Wallet Beta.
+- Latest branch commit tại checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`; CI exact-head đang chờ cập nhật.
+
+
+## PR #89 UI validation — 2026-12-22 UTC
+
+- Exact code/test head: `fd2c964e93139b4dc97cb3424b8a692a1ed131cd`.
+- Beta Wallet run `51019578300`: PASS, 151/151 tests, 0 failed; migrations 0000–0017 SQLite smoke, indexes, foreign keys, Wallet/history preservation PASS.
+- RBAC Team run `51019577955`: PASS, 151/151 tests, 0 failed; migration smoke PASS.
+- Pages UI Preview run `51019577935`: PASS; deploy job skipped for PR validation.
+- PR #89 remains unmerged pending Owner approval. No Cloudflare live acceptance/deployment or D1 migration has occurred.
+- Any documentation-only follow-up commit after this test head requires exact-head CI recheck before merge.
