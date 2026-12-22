@@ -311,3 +311,11 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0016 và Beta scope checks.
 - GitHub hiện không còn Pull Request đang mở trong repository tại thời điểm kiểm tra. Các PR #79–#83 đã tích hợp.
 - Trạng thái main: CI xanh; không đồng nghĩa đã deploy hoặc nghiệm thu Cloudflare Beta.
+
+
+## Xác nhận CI sau sửa D1 preflight — 2026-12-22 UTC
+
+- Commit tài liệu/test cuối `7a45cff4bc2ed7fc217b042b3769d95811079f5f` đã chạy thành công cả hai workflow main: Beta Wallet run `50996811424` SUCCESS; RBAC Team run `50996811428` SUCCESS.
+- Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
+- PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
+- Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
