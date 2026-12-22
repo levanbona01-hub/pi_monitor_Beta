@@ -3,7 +3,7 @@
 **Status:** Governing engineering checklist  
 **Baseline:** Pi Monitor — Đặc tả tổng thể v1.5 (2026-12-11)  
 **Repository:** `levanbona01-hub/pi_monitor_Beta`  
-**Last reviewed:** 2026-12-13
+**Last reviewed:** 2026-12-22
 
 This document is the persistent implementation and acceptance checklist for work in this repository. The complete organized master specification is [PI_MONITOR_SPEC_V1_5.md](PI_MONITOR_SPEC_V1_5.md). Use both documents together; the original source file is preserved separately in the user's Library and this organized copy retains the numbered requirements for reference.
 
@@ -344,3 +344,15 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
 - PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
 - Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
+
+
+## E. ADMIN_KEY Admin Center and feature flags — PR #88 candidate
+
+**Status: IMPLEMENTED / TESTED on candidate branch; merge and target acceptance pending.**
+
+- Admin Center routes: `/api/center/admin/settings`, plans, members, Member Wallet access, Staff directory/assignments/teams, Support Ticket/SLA, notification templates/announcements/delivery history, audit and Wallet reports; Wallet list/detail/sync-status/sync/enrichment paths explicitly recognize the shared ADMIN_KEY actor where required.
+- ADMIN_KEY resolves only server-side to `role='admin'`, `uid=null`, and an explicit internal marker. It is not a Pi identity and is never embedded in frontend code or stored in D1.
+- Owner-only permission grants, Admin role promotion/demotion, and Owner transfer require a real Pi Owner session. Personal Telegram/Web Push linking and personal notification preferences are excluded from shared-key sessions.
+- Six server-enforced flags gate Support Tickets, Wallet reports, Staff team management, scheduled Wallet Sync, Telegram delivery and Web Push delivery. Safe boolean states only are exposed through public config; changes are audited.
+- Candidate test evidence at exact HEAD `b85d9713fa2a88037b01da2f9992b1c10d4395bc`: Beta Wallet run `51013511620` PASS, RBAC run `51013511563` PASS, Pages validate run `51013511572` PASS. These tests are not Cloudflare acceptance.
+- The UI does not issue personal notification/Telegram/Push queries for ADMIN_KEY; it still loads Admin notification templates and delivery history. The candidate matrix is `docs/ADMIN_CENTER_API_MATRIX.md`.
