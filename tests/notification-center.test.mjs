@@ -347,7 +347,7 @@ test('system announcements fan out to active accounts and respect Telegram opt-i
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of splitSqlStatements(sql)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-a','owner','owner','active'),('member-a','member-a','member','active'),('member-b','member-b','member','active'),('disabled-a','disabled','member','suspended')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('member-a','123456'),('member-b','654321')").run();
@@ -383,7 +383,7 @@ test('system announcement API requires notifications.manage and records an audit
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of splitSqlStatements(sql)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-api','owner','owner','active'),('member-api','member','member','active')").run();
     const ownerToken='announcement-owner-session',memberToken='announcement-member-session';
@@ -417,7 +417,7 @@ test('Telegram outbox revalidates channel, event, wallet scope and wallet access
     const db=await mf.getD1Database('DB');
     for(const migration of migrations){
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+      for(const statement of splitSqlStatements(sql))await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('policy-user','policy-user','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Policy wallet','GTEST-WALLET-POLICY')").run();
@@ -465,7 +465,7 @@ test('Telegram outbox rechecks account status at delivery time while allowing su
     const db=await mf.getD1Database('DB');
     for(const migration of migrations) {
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean)) await db.prepare(statement).run();
+      for(const statement of splitSqlStatements(sql)) await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('drain-user','drain-user','member','active')").run();
     await db.prepare("INSERT INTO pi_telegram_links(uid,chat_id) VALUES('drain-user','123456')").run();
@@ -515,7 +515,7 @@ test('wallet feed, daily digest creation and saved reports recheck current walle
     const db=await mf.getD1Database('DB');
     for(const migration of migrations){
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^[ \\t]*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+      for(const statement of splitSqlStatements(sql))await db.prepare(statement).run();
     }
     await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('digest-after','digest-after','member','active'),('digest-before','digest-before','member','active')").run();
     await db.prepare("INSERT INTO wallets(wallet_name,address) VALUES('Private Wallet','GTEST-DIGEST-PRIVATE')").run();
