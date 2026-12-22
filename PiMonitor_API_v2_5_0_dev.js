@@ -349,7 +349,7 @@ export default {
         const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM pi_support_tickets t WHERE '+countWhereSql).bind(...params).first();
         if(cursor!==null){
           filters.push('t.id<?');
-          params.push(cursor);
+          params.push(String(cursor));
         }
         const whereSql=filters.join(' AND ');
         const rows=await env.DB.prepare("SELECT t.*,CASE WHEN t.sla_policy_id IS NULL THEN 'not_configured' WHEN t.sla_paused_at IS NOT NULL THEN 'paused' WHEN t.sla_breached_at IS NOT NULL THEN 'breached' WHEN (t.first_response_at IS NULL AND t.first_response_due_at<=CURRENT_TIMESTAMP AND t.status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) OR (t.resolution_due_at<=CURRENT_TIMESTAMP AND t.status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) THEN 'overdue' ELSE 'on_track' END AS sla_state,m.username AS requester_username,s.username AS assigned_staff_username,tm.team_name AS assigned_team_name FROM pi_support_tickets t LEFT JOIN pi_auth_members m ON m.uid=t.requester_uid LEFT JOIN pi_auth_members s ON s.uid=t.assigned_staff_uid LEFT JOIN pi_auth_staff_teams tm ON tm.id=t.assigned_team_id WHERE "+whereSql+" ORDER BY t.id DESC LIMIT ?")
@@ -460,7 +460,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if(actor.is_legacy_admin_key)return error('ADMIN_KEY không có báo cáo cá nhân.',403);
-        return json({success:true,reports:await getDailyReportSnapshots(env,actor.uid,url.searchParams.get('limit')||30)});
+        return json({success:true,reports:await getDailyReportSnapshots(env,actor.uid,Number(url.searchParams.get('limit'))||30)});
       }
       if (url.pathname === '/api/center/notification-settings' && (method === 'GET' || method === 'PATCH')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
@@ -555,7 +555,7 @@ export default {
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (!await centerAdminAllowed(actor,'notifications.view')) return error('Bạn không có quyền xem lịch sử gửi thông báo.',403);
-        const report=await notificationDeliveryReport(env,url.searchParams.get('limit')||100);
+        const report=await notificationDeliveryReport(env,Number(url.searchParams.get('limit'))||100);
         return json({success:true,...report});
       }
       if (url.pathname === '/api/center/admin/notifications/announcements' && method==='POST') {
@@ -1406,6 +1406,7 @@ export default {
         if (!target || target.role==='owner' || !perm || !scopeId || scopeId.length>200) return error('Tài khoản, mã quyền hoặc phạm vi không hợp lệ.',400);
         if (!['system','members','staff','wallets','notifications','audit','reports','tickets'].includes(permission.split('.')[0])) return error('Nhóm quyền này chưa được triển khai trong Wallet Beta.',400);
         if (scopeType==='global' && scopeId!=='*') return error('Quyền toàn cục phải dùng scope_id là *.',400);
+        if (target.role==='admin' && permission.startsWith('tickets.') && scopeType!=='global') return error('Quyền Ticket cho Admin phải được cấp ở phạm vi toàn cục.',400);
         if (scopeType==='team') {
           if (target.role!=='staff' || !/^\d+$/.test(scopeId)) return error('Quyền theo nhóm chỉ được cấp cho nhân viên và phải dùng ID nhóm hợp lệ.',400);
           const teamScope=await env.DB.prepare('SELECT id FROM pi_auth_staff_teams WHERE id=?').bind(Number(scopeId)).first();
@@ -1418,8 +1419,6 @@ export default {
           const walletScope=await env.DB.prepare('SELECT id FROM wallets WHERE id=?').bind(Number(scopeId)).first();
           if (!walletScope) return error('Không tìm thấy Wallet trong phạm vi cấp quyền.',404);
         } else if (scopeType==='ticket') {
-        if (target.role==='admin' && permission.startsWith('tickets.') && scopeType!=='global')
-          return error('Quyền Ticket cho Admin phải được cấp ở phạm vi toàn cục.',400);
           if (target.role!=='staff' || !permission.startsWith('tickets.') || !/^\d+$/.test(scopeId))
             return error('Quyền theo Ticket chỉ được cấp cho Staff với mã quyền tickets.* và ID phiếu hợp lệ.',400);
           const ticketScope=await env.DB.prepare('SELECT id FROM pi_support_tickets WHERE id=?').bind(Number(scopeId)).first();
@@ -1446,6 +1445,7 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if (!await centerAdminAllowed(actor,'audit.view',true)) return error('Bạn không có quyền xem nhật ký kiểm toán.',403);
         const params=url.searchParams,filters=[],values=[];
+        /** @type {Array<[string,string,number]>} */
         const exactFilters=[
           ['actor_uid','actor_uid',200],['actor_role','actor_role',32],['action','action',120],
           ['target_type','target_type',80],['target_id','target_id',200],
@@ -2411,7 +2411,7 @@ async function syncWallet(env,wallet) {
   const id=wallet.id, started=Date.now(), runId=crypto.randomUUID();
   if(!await acquireWalletSyncLock(env,wallet)) {
     const conflict=new Error('Ví đang được đồng bộ. Vui lòng chờ lượt hiện tại hoàn tất.');
-    conflict.status=409;
+    Object.assign(conflict,{status:409});
     throw conflict;
   }
   await setWalletSyncProgress(env,id,0,'starting','Đang kết nối Pi Horizon.');
@@ -2993,7 +2993,7 @@ async function readPiSession(request, env) {
       AND m.status='active'`).bind(hash).first();
   if (session) return session;
   const limit=await consumeAdminAuthFailure(env,request);
-  if(!limit.allowed){const e=new Error('Quá nhiều lần thử thông tin xác thực. Vui lòng chờ trước khi thử lại.');e.status=429;throw e;}
+  if(!limit.allowed){const e=new Error('Quá nhiều lần thử thông tin xác thực. Vui lòng chờ trước khi thử lại.');Object.assign(e,{status:429});throw e;}
   return null;
 }
 const FEATURE_FLAG_DEFAULTS={support_tickets:true,wallet_reports:true,staff_team_management:true,scheduled_wallet_sync:true,telegram_delivery:true,web_push_delivery:false};
@@ -3008,7 +3008,7 @@ async function isMaintenanceModeEnabled(env) {
 }
 function isValidAdminKeyToken(token,env){if(!env.ADMIN_KEY||token.length!==env.ADMIN_KEY.length)return false;let diff=0;for(let i=0;i<token.length;i++)diff|=token.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return diff===0;}
 async function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(isValidAdminKeyToken(v,env))return null;if(v){const limit=await consumeAdminAuthFailure(env,req);if(!limit.allowed){const e=new Error('Quá nhiều lần thử thông tin xác thực. Vui lòng chờ trước khi thử lại.');e.status=429;throw e;}}return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);}
-async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');e.status=400;throw e;}}
+async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');Object.assign(e,{status:400});throw e;}}
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
 function historyMode(v){return String(v||'').toLowerCase()==='partial'?'partial':'all';}
