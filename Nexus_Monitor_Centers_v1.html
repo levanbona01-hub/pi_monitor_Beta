@@ -182,41 +182,17 @@ function walletForm(w){
  modal(editing?'Sửa cấu hình ví':'Thêm ví Pi',editing?'Địa chỉ ví không thể thay đổi để bảo toàn lịch sử giao dịch.':'Thêm địa chỉ công khai Pi vào danh sách theo dõi.',
  '<div class="field"><label>Tên ví</label><input id="walletName" maxlength="100" value="'+esc(w?.wallet_name||'')+'" placeholder="Ví cá nhân / Ví cửa hàng"></div>'+
  '<div class="field"><label>Địa chỉ ví Pi công khai</label><input id="walletAddress" maxlength="56" value="'+esc(w?.address||'')+'" '+(editing?'disabled':'')+' placeholder="G… (56 ký tự)"></div>'+
- async()=>{const wallet_name=$('walletName').value.trim(),address=$('walletAddress').value.trim().toUpperCase(),history_mode=$('walletHistoryMode').value,history_limit=Number($('walletHistoryLimit').value||400);
  '<div class="sectiongrid"><div class="field"><label>Chế độ lịch sử</label><select id="walletHistoryMode"><option value="all" '+(w?.history_mode==='all'?'selected':'')+'>Toàn bộ lịch sử</option><option value="partial" '+(!w||w.history_mode!=='all'?'selected':'')+'>Quét theo giới hạn</option></select></div><div class="field"><label>Giới hạn quét ban đầu (tối đa 1.000 ở chế độ giới hạn)</label><input id="walletHistoryLimit" type="number" min="1" max="'+(w?.history_mode==='all'?'100000':'1000')+'" value="'+esc(editing?(w?.history_limit||400):'')+'" placeholder="'+(editing?'':'Theo cấu hình hệ thống')+'"></div></div>',
  async()=>{const wallet_name=$('walletName').value.trim(),address=$('walletAddress').value.trim().toUpperCase(),history_mode=$('walletHistoryMode').value,rawHistoryLimit=$('walletHistoryLimit').value.trim(),history_limit=rawHistoryLimit===''?(legacyAdmin?400:null):Number(rawHistoryLimit);
+ if(!wallet_name)return toast('Vui lòng nhập tên ví.');
  if(!editing&&!/^G[A-Z2-7]{55}$/.test(address))return toast('Địa chỉ ví Pi phải gồm 56 ký tự và bắt đầu bằng G.');
- if(history_mode==='partial'&&history_limit>1000)return toast('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.');
  if(history_limit!==null&&(!Number.isInteger(history_limit)||history_limit<1||history_limit>100000))return toast('Giới hạn lịch sử phải từ 1 đến 100.000.');
  if(history_mode==='partial'&&history_limit!==null&&history_limit>1000)return toast('Chế độ quét theo giới hạn chỉ hỗ trợ tối đa 1.000 biến động ban đầu. Hãy giảm giới hạn hoặc chọn Toàn bộ lịch sử.');
+ const path=legacyAdmin?'/api/wallets':'/api/center/admin/wallets';
  const payload={wallet_name,...(!editing?{address}:{}),history_mode,...(history_limit===null?{}:{history_limit})};
  await req(editing?(legacyAdmin?'/api/wallets/':'/api/center/admin/wallets/')+w.id:path,{method:editing?'PATCH':'POST',body:JSON.stringify(payload)});
  closeModal();toast(editing?'Đã cập nhật cấu hình ví.':'Đã thêm ví vào hệ thống.');await loadPage(activePage);
  });
-}
-async function openWalletDetail(id){
- walletDetailId=Number(id);walletDetail=null;walletDetailTab='overview';walletHistoryCursor=null;walletHistoryMore=false;walletHistoryType='';walletHistoryAsset='';walletEnrichAfterId=0;
- $('content').innerHTML='<div class="card empty">Đang tải chi tiết Wallet…</div>';
- await loadWalletDetail(false);
-}
-async function loadWalletDetail(append=false){
- if(!walletDetailId||walletHistoryLoading)return;
- walletHistoryLoading=true;
- try{
-  const params=new URLSearchParams({limit:legacyAdmin?'200':'50'});
-  if(!legacyAdmin&&append&&walletHistoryCursor){params.set('before_time',walletHistoryCursor.time_utc||'');params.set('before_id',String(walletHistoryCursor.id||0))}
-  if(!legacyAdmin&&walletHistoryType)params.set('type',walletHistoryType);
-  if(!legacyAdmin&&walletHistoryAsset)params.set('asset',walletHistoryAsset);
-  const path=(legacyAdmin?'/api/wallets/':'/api/center/wallets/')+walletDetailId+'?'+params.toString();
-  const d=await req(path);
-  if(append&&walletDetail)d.history=[...(walletDetail.history||[]),...(d.history||[])];
-  walletDetail=d;
-  walletHistoryCursor=d.history_page?.next_cursor||null;
-  walletHistoryMore=legacyAdmin?false:!!d.history_page?.has_more;
-  walletHistoryLoading=false;
-  renderWalletDetail();
- }catch(e){$('content').innerHTML='<div class="card notice warn">'+esc(e.message)+'</div>'}
- finally{walletHistoryLoading=false}
 }
 function renderWalletDetail(){
  if(!walletDetail)return;
