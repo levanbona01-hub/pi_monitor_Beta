@@ -244,3 +244,17 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Không dừng Cron, Telegram/Web Push, health check hoặc legacy ADMIN_KEY routes.
 - Test mới: `tests/maintenance-mode-access.test.mjs`. Beta Wallet run `50973883048` và RBAC Team run `50973883032` đều PASS trên cùng commit `a4ef323db92a3bc32b2f2833f2ba48f6d02e4669`.
 - Các setting `app_name`, `default_sync_interval`, `support_url`, `notification_digest_minutes` vẫn chưa có runtime consumer; không đánh dấu hoàn tất. Không deploy Worker hoặc thay đổi D1 thật.
+
+
+## Wallet Sync — yêu cầu Owner xác nhận ngày 2026-12-22
+
+Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature:
+- Refresh chỉ đọc dữ liệu Wallet/history hiện có trong D1; tuyệt đối không gọi Pi API, tạo sync job hoặc tiêu thụ cooldown. Không polling/auto-refresh mỗi 15 giây khi thành viên đăng nhập.
+- Sync là nút cấp tài khoản, đồng bộ tất cả Wallet thuộc tài khoản; không đặt nút riêng từng ví.
+- Owner/Admin có công tắc Global Automatic Wallet Sync và chu kỳ tự động chung cho toàn bộ Wallet enabled.
+- Global ON: Free chỉ Refresh; paid có Sync thủ công. Global OFF: mọi gói có Sync thủ công, không có lịch tự động.
+- Cooldown N giây được cấu hình riêng cho từng gói trong trang Admin và áp dụng theo tài khoản. Mặc định: FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây; Owner/Admin có thể tùy chỉnh từng gói. Server xác định gói hiện hành, enforce cooldown atomic, rate limit, queue/concurrency và chống job trùng.
+- **Trạng thái triển khai:** IMPLEMENTED + AUTOMATED TESTS PASS trên `feature/admin-runtime-settings-sla-2026-12-22`; còn independent security review, Cron Trigger verification và Owner acceptance. Đã thêm migration 0014, account-level queue/cooldown API, global scheduler handler (interval configured in minutes), Admin configuration, member plan assignment và Member Refresh/Sync UI; đã bỏ browser polling.
+- `pi_auth_members.plan_code` mặc định FREE. Owner/Admin có thể gán một gói đang active; checkout/thanh toán và subscription activation tự động vẫn ngoài phạm vi đã hoàn thành, nên chưa được coi là entitlement thương mại tự động.
+- Exact-head CI: Beta Wallet run `50989277069` PASS (134/134 tests); RBAC Team run `50989277179` PASS (134/134 tests). Cả hai chạy trên exact head `b8e0ca6c78120e338709029f54b0aef081abb8d1`; migration smoke 0000–0014, indexes, foreign keys và bảo toàn Wallet/history đều PASS.
+- Còn lại: independent code/security review và xác minh Cron Trigger. Không chạy migration D1 thật hoặc deploy Worker khi chưa có Owner approval.

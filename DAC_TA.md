@@ -96,3 +96,17 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Không dừng Cron, Telegram/Web Push, health check hoặc legacy ADMIN_KEY routes.
 - Test mới: `tests/maintenance-mode-access.test.mjs`. Beta Wallet run `50973883048` và RBAC Team run `50973883032` đều PASS trên cùng commit `a4ef323db92a3bc32b2f2833f2ba48f6d02e4669`.
 - Các setting `app_name`, `default_sync_interval`, `support_url`, `notification_digest_minutes` vẫn chưa có runtime consumer; không đánh dấu hoàn tất. Không deploy Worker hoặc thay đổi D1 thật.
+
+
+## Quy tắc Wallet Sync đã xác nhận — 2026-12-22
+
+- **Refresh** chỉ đọc dữ liệu Wallet/lịch sử đã có trong D1; không gọi Pi API, không tạo tác vụ đồng bộ, không ảnh hưởng cooldown. Không tự động làm mới/polling mỗi 15 giây khi thành viên đăng nhập.
+- **Sync** là thao tác cấp tài khoản: một lần bấm yêu cầu đồng bộ tất cả địa chỉ ví thuộc tài khoản; không có nút Sync riêng cho từng ví.
+- Owner/Admin bật/tắt Global Automatic Wallet Sync và đặt chu kỳ chung theo phút cho toàn bộ Wallet đang bật (1–1.440 phút; giá trị khởi tạo 5 phút, có thể tùy chỉnh).
+- Global ON: Free chỉ có Refresh; paid có thêm Sync thủ công. Global OFF: tất cả gói có Sync thủ công; không tạo lịch tự động mới và các Wallet global còn queued được bỏ qua (Wallet đang chạy được phép hoàn tất). Manual jobs vẫn tiếp tục.
+- Cooldown N giây được Owner/Admin thiết lập riêng theo từng gói trong trang quản trị; mặc định FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây và có thể tùy chỉnh. Giới hạn áp dụng theo tài khoản, lấy N theo gói hiện hành; không áp dụng riêng từng ví.
+- Bắt buộc kiểm soát ở server: gói/quyền lợi, cooldown atomic, rate limit, hàng đợi, concurrency và chống tác vụ trùng. Không xem việc ẩn nút trên giao diện là kiểm soát quyền.
+- **Trạng thái:** Đã hoàn tất code và test tự động trên nhánh `feature/admin-runtime-settings-sla-2026-12-22`.
+- Exact-head CI: Beta Wallet run `50989277069` PASS (134/134 tests); RBAC Team run `50989277179` PASS (134/134 tests). Cả hai chạy trên exact head `b8e0ca6c78120e338709029f54b0aef081abb8d1`; migration smoke 0000–0014, indexes, foreign keys và bảo toàn Wallet/history đều PASS.
+- Independent security review và xác minh Cron Trigger vẫn pending. Chưa merge, chưa deploy Worker và chưa chạy migration D1 thật.
+- `plan_code` của thành viên mặc định FREE; Owner/Admin có thể gán gói đang active. Thanh toán Pi và tự động kích hoạt thuê bao chưa được triển khai.

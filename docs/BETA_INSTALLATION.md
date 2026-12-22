@@ -55,6 +55,10 @@ Before applying migrations to an existing database:
    - `migrations/0008_notification_delivery_settings.sql` (adds member delivery cadence, event preferences and report snapshots)
    - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts and system announcements)
    - `migrations/0010_web_push_delivery.sql` (adds Push settings, subscriptions and bounded delivery outbox; Push defaults OFF)
+   - `migrations/0011_support_tickets.sql`
+   - `migrations/0012_support_ticket_message_idempotency.sql`
+   - `migrations/0013_support_ticket_sla.sql` (one-time additive SLA columns and policy tables)
+   - `migrations/0014_wallet_sync_account_control.sql` (adds account plan code, per-plan cooldowns, account sync queue and worker lease)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
@@ -65,7 +69,7 @@ Before applying migrations to an existing database:
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0010; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0014; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
