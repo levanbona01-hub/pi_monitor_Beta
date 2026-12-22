@@ -2,6 +2,7 @@ name: RBAC team checks
 on:
   push:
     branches:
+      - main
       - feature/staff-team-rbac-ui-v1
   pull_request:
     branches:
