@@ -17,6 +17,7 @@ import {
 import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
 import { createSupportTicket, getSupportTicket, addSupportTicketMessage, updateSupportTicket, listSupportTicketSlaPolicies, saveSupportTicketSlaPolicy, deactivateSupportTicketSlaPolicy, evaluateSupportTicketSla } from './support-tickets.mjs';
 import { handlePiBillingRequest } from './pi-billing.mjs';
+import { handleOwnerAdminRequest, getPublicBillingSettings } from './owner-admin.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -39,6 +40,16 @@ export default {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
+    try {
+      if (url.pathname.startsWith('/api/owner/')) {
+        const ownerResponse = await handleOwnerAdminRequest(request, env);
+        if (ownerResponse) return ownerResponse;
+      }
+      if (url.pathname === '/api/billing/config' && method === 'GET') {
+        const settings = await getPublicBillingSettings(env.DB);
+        return json({success:true,packages:{FREE:{name:settings.free_plan_name,wallet_limit:settings.free_wallet_limit,history_limit:settings.free_history_limit},BASIC:{name:settings.basic_plan_name,price_pi:settings.basic_price_pi,duration_months:settings.basic_duration_months,enabled:settings.basic_enabled,wallet_limit:settings.basic_wallet_limit,history_limit:settings.basic_history_limit}},app_wallet_address:settings.app_wallet_address});
+      }
+    } catch (e) { return error(e.message || 'Owner API error', 500); }
     try {
       if (url.pathname === '/api/telegram/webhook' && method === 'POST') return handleTelegramWebhook(request,env);
       if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Nexus Monitor API', version: '2.5.0', message: 'Worker is running. Use /api/health.' });
