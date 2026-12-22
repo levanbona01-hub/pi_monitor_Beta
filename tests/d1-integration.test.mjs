@@ -556,6 +556,34 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const keyAdminPlan = await db.prepare('SELECT is_active,is_public FROM plans WHERE id=?').bind(keyAdminPlanId).first();
     assert.equal(Number(keyAdminPlan.is_active), 1);
     assert.equal(Number(keyAdminPlan.is_public), 1);
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { plan_code: 'KEYADMIN' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await db.prepare('SELECT plan_code FROM pi_auth_members WHERE uid=?').bind('member-1').first()).plan_code, 'KEYADMIN');
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { plan_code: 'FREE' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/wallets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    const keyWalletList = await response.json();
+    assert.equal(keyWalletList.can_manage, true);
+    assert.ok(keyWalletList.wallets.some(wallet => Number(wallet.id) === walletId));
+    response = await api('/api/center/wallets/' + walletId, { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).wallet.id, walletId);
+    response = await api('/api/center/admin/wallets/' + walletId, {
+      method: 'PATCH', adminKey: true, body: { wallet_name: 'Integration Wallet' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1/wallets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).wallet_ids.includes(walletId));
+    response = await api('/api/center/admin/members/member-1/wallets', {
+      method: 'PUT', adminKey: true, body: { wallet_ids: [walletId] }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
     response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: false, is_public: false } });
     assert.equal(response.status, 200, await response.clone().text());
     // Exercise the complete Admin Center surface with the ADMIN_KEY actor (uid=null).
