@@ -522,7 +522,9 @@ export default {
         if (actor.role!=='member') return error('Đồng bộ cấp tài khoản hiện chỉ dành cho thành viên.',403);
         const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND status='active'").bind(actor.uid).first();
         if (!member) return error('Tài khoản thành viên không hoạt động.',403);
-        const planCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+        const requestedPlanCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+        const activePlan=requestedPlanCode==='FREE'?null:await env.DB.prepare('SELECT is_active FROM plans WHERE plan_code=?').bind(requestedPlanCode).first();
+        const planCode=requestedPlanCode==='FREE'||Number(activePlan?.is_active)===1?requestedPlanCode:'FREE';
         const planSetting=await env.DB.prepare('SELECT cooldown_seconds FROM wallet_sync_plan_settings WHERE plan_code=?').bind(planCode).first();
         const fallbackCooldown={FREE:60,BASIC:30,PREMIUM:15};
         const cooldownSeconds=Math.max(1,Math.min(86400,Number(planSetting?.cooldown_seconds)||fallbackCooldown[planCode]||60));
@@ -558,9 +560,12 @@ export default {
         const created=await env.DB.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,wallet_count,detail) VALUES(?,'manual_account',?,'queued',?,'Yêu cầu đồng bộ toàn bộ Wallet đang bật của tài khoản.') RETURNING id").bind(actor.uid,idempotencyKey,walletIds.length).first();
         const jobId=Number(created?.id||0);
         if (!jobId) return error('Không thể tạo yêu cầu đồng bộ.',500);
-        await env.DB.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,w.id FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1").bind(jobId,actor.uid).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,w.id FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1 AND NOT EXISTS (SELECT 1 FROM wallet_sync_job_items i WHERE i.wallet_id=w.id AND i.status IN ('queued','running'))").bind(jobId,actor.uid).run();
+        const queuedCount=await env.DB.prepare('SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE job_id=?').bind(jobId).first();
+        const actualQueued=Number(queuedCount?.n||0);
+        await env.DB.prepare("UPDATE wallet_sync_jobs SET wallet_count=?,status=CASE WHEN ?=0 THEN 'success' ELSE 'queued' END,finished_at=CASE WHEN ?=0 THEN CURRENT_TIMESTAMP ELSE NULL END,detail=CASE WHEN ?=0 THEN 'Wallet của tài khoản đã có yêu cầu đồng bộ khác trong hàng đợi.' ELSE detail END WHERE id=?").bind(actualQueued,actualQueued,actualQueued,actualQueued,jobId).run();
         await env.DB.prepare("INSERT INTO pi_auth_audit_log(actor_uid,actor_role,action,target_type,target_id,outcome,after_json) VALUES(?,?,'wallet.sync.request','wallet_account',?,'success',?)").bind(actor.uid,actor.role,actor.uid,JSON.stringify({job_id:jobId,wallet_count:walletIds.length,plan_code:planCode,cooldown_seconds:cooldownSeconds})).run();
-        return json({success:true,job_id:jobId,status:'queued',wallet_count:walletIds.length,cooldown_seconds:cooldownSeconds,message:'Đã đưa toàn bộ Wallet đang bật của tài khoản vào hàng đợi đồng bộ.'},202);
+        return json({success:true,job_id:jobId,status:actualQueued?'queued':'success',wallet_count:walletIds.length,queued_wallet_count:actualQueued,cooldown_seconds:cooldownSeconds,message:actualQueued?'Đã đưa toàn bộ Wallet chưa có tác vụ khác vào hàng đợi đồng bộ.':'Các Wallet đã có yêu cầu đồng bộ đang chờ xử lý.'},202);
       }
       const centerWalletSyncMatch=url.pathname.match(/^\/api\/center\/wallets\/(\d+)\/sync$/);
       if (centerWalletSyncMatch && method === 'POST') {
@@ -2336,6 +2341,11 @@ async function syncWallet(env,wallet) {
   }
 }
 async function runScheduledWalletSyncControl(env) {
+  const lockToken=crypto.randomUUID();
+  const lease=await env.DB.prepare(`UPDATE wallet_sync_worker_lock SET lock_token=?,locked_until=datetime('now','+20 minutes')
+    WHERE id=1 AND (lock_token IS NULL OR locked_until<=CURRENT_TIMESTAMP) RETURNING lock_token`).bind(lockToken).first();
+  if(!lease)return;
+  try {
   const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','default_sync_interval')").all();
   const settings=Object.fromEntries((rows.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
   const enabled=['true','1','yes'].includes(String(settings.wallet_sync_auto_enabled||'false').toLowerCase());
@@ -2344,13 +2354,13 @@ async function runScheduledWalletSyncControl(env) {
     const due=await env.DB.prepare(`UPDATE wallet_sync_scheduler_state
       SET next_run_at=datetime('now','+' || ? || ' seconds'),last_enqueued_at=CURRENT_TIMESTAMP
       WHERE id=1 AND next_run_at<=CURRENT_TIMESTAMP
-        AND NOT EXISTS (SELECT 1 FROM wallet_sync_jobs WHERE job_type='global_automatic' AND status IN ('queued','running'))
+        AND NOT EXISTS (SELECT 1 FROM wallet_sync_jobs WHERE status IN ('queued','running'))
       RETURNING last_enqueued_at`).bind(interval).first();
     if (due) {
       const created=await env.DB.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,detail) VALUES(NULL,'global_automatic',?,'queued','Đồng bộ tự động toàn bộ Wallet đang bật.') RETURNING id").bind('global:'+String(due.last_enqueued_at)).first();
       const jobId=Number(created?.id||0);
       if (jobId) {
-        await env.DB.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,id FROM wallets WHERE enabled=1").bind(jobId).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,w.id FROM wallets w WHERE w.enabled=1 AND NOT EXISTS (SELECT 1 FROM wallet_sync_job_items i WHERE i.wallet_id=w.id AND i.status IN ('queued','running'))").bind(jobId).run();
         const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE job_id=?").bind(jobId).first();
         const n=Number(count?.n||0);
         await env.DB.prepare("UPDATE wallet_sync_jobs SET wallet_count=?,status=CASE WHEN ?=0 THEN 'success' ELSE 'queued' END,finished_at=CASE WHEN ?=0 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(n,n,n,jobId).run();
@@ -2358,6 +2368,9 @@ async function runScheduledWalletSyncControl(env) {
     }
   }
   await processWalletSyncQueue(env,1);
+  } finally {
+    await env.DB.prepare("UPDATE wallet_sync_worker_lock SET lock_token=NULL,locked_until=NULL WHERE id=1 AND lock_token=?").bind(lockToken).run();
+  }
 }
 
 async function processWalletSyncQueue(env, maxItems=1) {
@@ -2365,7 +2378,7 @@ async function processWalletSyncQueue(env, maxItems=1) {
   for (let i=0;i<limit;i++) {
     const item=await env.DB.prepare(`UPDATE wallet_sync_job_items
       SET status='running',started_at=CURRENT_TIMESTAMP
-      WHERE id=(SELECT id FROM wallet_sync_job_items WHERE status='queued' ORDER BY id LIMIT 1)
+      WHERE id=(SELECT i.id FROM wallet_sync_job_items i JOIN wallet_sync_jobs j ON j.id=i.job_id WHERE i.status='queued' ORDER BY CASE j.job_type WHEN 'manual_account' THEN 0 ELSE 1 END,i.created_at,i.id LIMIT 1)
         AND status='queued'
       RETURNING id,job_id,wallet_id`).first();
     if (!item) break;
@@ -2379,6 +2392,11 @@ async function processWalletSyncQueue(env, maxItems=1) {
         await env.DB.prepare("UPDATE wallet_sync_job_items SET status='success',finished_at=CURRENT_TIMESTAMP,detail='Đồng bộ thành công.' WHERE id=?").bind(item.id).run();
       }
     } catch (e) {
+      if (Number(e?.status)===409) {
+        await env.DB.prepare("UPDATE wallet_sync_job_items SET status='queued',started_at=NULL,detail='Đang chờ Wallet kết thúc tác vụ đồng bộ hiện tại.' WHERE id=?").bind(item.id).run();
+        await env.DB.prepare("UPDATE wallet_sync_jobs SET status='queued' WHERE id=? AND NOT EXISTS (SELECT 1 FROM wallet_sync_job_items WHERE job_id=? AND status='running')").bind(item.job_id,item.job_id).run();
+        break;
+      }
       const message=String(e?.message||e||'Wallet sync failed').slice(0,500);
       await env.DB.prepare("UPDATE wallet_sync_job_items SET status='failed',finished_at=CURRENT_TIMESTAMP,detail=? WHERE id=?").bind(message,item.id).run();
     }
