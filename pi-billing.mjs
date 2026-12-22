@@ -47,7 +47,7 @@ export async function handlePiBillingRequest(request,env,actor){
    const verified=await piRequest(env,'/payments/'+encodeURIComponent(paymentId));
    if(verified?.status?.developer_completed!==true||!validBasicPayment(verified,actor.uid,cfg))return fail('Pi chưa xác nhận hoàn tất giao dịch.',409);
    await env.DB.prepare("INSERT INTO pi_billing_payments(payment_id,uid,plan_code,amount,currency,status,txid,completed_at) VALUES(?,?,'BASIC',?,'PI','completed',?,CURRENT_TIMESTAMP) ON CONFLICT(payment_id) DO UPDATE SET status='completed',txid=excluded.txid,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(paymentId,actor.uid,String(cfg.basic_price_pi),txid).run();
-   const current=await subscription(env,actor.uid),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=addOneCalendarMonth(base);
+   const current=await subscription(env,actor.uid,cfg),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=addCalendarMonths(base,cfg.basic_duration_months);
    await env.DB.prepare("INSERT INTO pi_subscriptions(uid,plan_code,expires_at,last_payment_id) VALUES(?,'BASIC',?,?) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(actor.uid,expires,paymentId).run();
    return json({success:true,subscription:await subscription(env,actor.uid,cfg)});
   }catch(e){return fail(e.message,e.status||502)}
@@ -57,11 +57,11 @@ export async function handlePiBillingRequest(request,env,actor){
   if(!validId(paymentId)||typeof txid!=='string'||!/^[a-fA-F0-9]{32,128}$/.test(txid))return fail('Payment ID hoặc TxID không hợp lệ.');
   const prior=await env.DB.prepare('SELECT uid,status FROM pi_billing_payments WHERE payment_id=?').bind(paymentId).first();
   if(!prior||prior.uid!==actor.uid)return fail('Không tìm thấy giao dịch đã được phê duyệt cho tài khoản này.',403);
-  if(prior.status==='completed')return json({success:true,already_completed:true,subscription:await subscription(env,actor.uid)});
+  if(prior.status==='completed')return json({success:true,already_completed:true,subscription:await subscription(env,actor.uid,cfg)});
   try{
    const p=await piRequest(env,'/payments/'+encodeURIComponent(paymentId)+'/complete','POST',{txid});
    if(p?.status?.developer_completed!==true||String(p?.transaction?.txid||p?.txid||'')!==txid||!validBasicPayment(p,actor.uid,cfg))return fail('Pi chưa xác nhận hoàn tất; BASIC chưa được kích hoạt.',409);
-   const current=await subscription(env,actor.uid),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=new Date(base+MONTH_MS).toISOString();
+   const current=await subscription(env,actor.uid,cfg),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=new Date(base+MONTH_MS).toISOString();
    await env.DB.prepare("UPDATE pi_billing_payments SET status='completed',txid=?,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE payment_id=? AND uid=?").bind(txid,paymentId,actor.uid).run();
    await env.DB.prepare("INSERT INTO pi_subscriptions(uid,plan_code,expires_at,last_payment_id) VALUES(?,'BASIC',?,?) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(actor.uid,expires,paymentId).run();
    return json({success:true,subscription:await subscription(env,actor.uid)});
