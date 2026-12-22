@@ -16,6 +16,7 @@ import {
 } from './web-push.mjs';
 import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
 import { createSupportTicket, getSupportTicket, addSupportTicketMessage, updateSupportTicket, listSupportTicketSlaPolicies, saveSupportTicketSlaPolicy, deactivateSupportTicketSlaPolicy, evaluateSupportTicketSla } from './support-tickets.mjs';
+import { handlePiBillingRequest } from './pi-billing.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -64,13 +65,11 @@ export default {
         const verified = await verifyPiAccessToken(accessToken);
         if (!verified) return error('Không xác minh được tài khoản Pi. Vui lòng đăng nhập lại.', 401);
         await env.DB.prepare(`INSERT INTO pi_auth_members(uid,username,role,status,created_at,updated_at,last_login_at)
-          VALUES(?,?,'member','pending',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL)
+          VALUES(?,?,'member','active',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL)
           ON CONFLICT(uid) DO UPDATE SET username=excluded.username,updated_at=CURRENT_TIMESTAMP`)
           .bind(verified.uid, verified.username).run();
         const member = await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(verified.uid).first();
-        if (!member || member.status !== 'active') {
-          return json({success:false,account_status:member?.status||'pending',message:'Tài khoản đã được xác minh với Pi nhưng đang chờ Quản trị viên kích hoạt.'},403);
-        }
+        if (!member || member.status !== 'active') return error('Tài khoản Pi hiện không được phép truy cập.',403);
         if (await isMaintenanceModeEnabled(env) && !['owner','admin'].includes(String(member.role||'').toLowerCase())) {
           return json({success:false,code:'MAINTENANCE_MODE',message:'Hệ thống đang bảo trì. Chỉ Owner và Admin được phép truy cập trong thời gian này.'},503);
         }
@@ -90,6 +89,13 @@ export default {
         if (token) await env.DB.prepare('UPDATE pi_auth_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE session_hash=? AND revoked_at IS NULL')
           .bind(await sha256Hex(token)).run();
         return json({success:true,message:'Đã đăng xuất phiên hiện tại.'});
+      }
+      if (url.pathname.startsWith('/api/billing/')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const billingActor = await readPiSession(request,env);
+        if (!billingActor || billingActor.is_legacy_admin_key) return error('Cần đăng nhập bằng tài khoản Pi.',401);
+        const billingResponse = await handlePiBillingRequest(request,env,billingActor);
+        if (billingResponse) return billingResponse;
       }
       // Maintenance mode is enforced server-side for every authenticated Center API.
       // Owner and Admin retain access; Member and Staff sessions are denied.
