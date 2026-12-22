@@ -7,6 +7,23 @@ import { fileURLToPath } from 'node:url';
 import { acquireWalletSyncLock } from '../PiMonitor_API_v2_5_0_dev.js';
 
 const root = new URL('../', import.meta.url);
+function splitSqlStatements(sql) {
+  const statements = [];
+  let current = '', inTrigger = false;
+  for (const line of sql.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!inTrigger && /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\b/i.test(trimmed)) inTrigger = true;
+    current += line + '\n';
+    if (trimmed.endsWith(';') && (!inTrigger || /\bEND;\s*$/i.test(trimmed))) {
+      const statement = current.trim().replace(/;\s*$/, '');
+      if (statement) statements.push(statement);
+      current = '';
+      inTrigger = false;
+    }
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
+}
 const migrations = [
   'migrations/0000_wallet_core.sql',
   'migrations/0001_pi_auth.sql',
@@ -38,9 +55,15 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const db = await mf.getD1Database('DB');
     for (const migration of migrations) {
       const sql = (await readFile(new URL('../' + migration, import.meta.url), 'utf8')).replace(/^\s*--.*$/gm, '').trim();
-        await db.prepare(statement).run();
+      for (const statement of splitSqlStatements(sql)) await db.prepare(statement).run();
     }
-      for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i).map(part=>part.trim().replace(/;\s*$/,'')).filter(Boolean)) await db.prepare(statement).run();
+    // Upgrade path: databases may have applied RBAC 0002 before ticket permission codes existed.
+    await db.prepare("DELETE FROM pi_auth_permissions WHERE resource='tickets'").run();
+    const ticketMigrationSql=(await readFile(new URL('../migrations/0011_support_tickets.sql',import.meta.url),'utf8')).replace(/^[ \t]*--.*$/gm,'').trim();
+    for(const statement of splitSqlStatements(ticketMigrationSql)) await db.prepare(statement).run();
+    const ticketPermissions=await db.prepare("SELECT permission_code FROM pi_auth_permissions WHERE resource='tickets' ORDER BY permission_code").all();
+    assert.deepEqual((ticketPermissions.results||[]).map(row=>row.permission_code),['tickets.manage','tickets.view']);
+
     async function addMember(uid, username, role) {
       await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES(?,?,?,'active')")
     // Upgrade path: databases may have applied RBAC 0002 before ticket permission codes existed.
