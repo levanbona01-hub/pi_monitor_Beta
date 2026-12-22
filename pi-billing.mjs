@@ -12,7 +12,7 @@ async function piRequest(env,path,method='GET',payload){
  return data;
 }
 function validId(v){return typeof v==='string'&&/^[a-zA-Z0-9_-]{8,160}$/.test(v)}
-function validBasicPayment(p,uid,cfg){const m=p?.metadata||{};const addressOk=!cfg.app_wallet_address||String(p?.to_address||'')===cfg.app_wallet_address;return String(p?.user_uid||p?.uid||'')===uid&&Number(p?.amount)===Number(cfg.basic_price_pi)&&addressOk&&m.product==='NEXUS_BASIC_MONTHLY'&&m.plan_code==='BASIC'}
+function validBasicPayment(p,uid,cfg){const m=p?.metadata||{};const addressOk=!cfg.app_wallet_address||String(p?.to_address||'')===cfg.app_wallet_address;return String(p?.user_uid||p?.uid||'')===uid&&Number(p?.amount)===Number(cfg.basic_price_pi)&&addressOk&&m.product==='NEXUS_BASIC_MONTHLY'&&m.plan_code==='BASIC'&&Number(m.billing_period_months||1)===Number(cfg.basic_duration_months)}
 async function subscription(env,uid,cfg){
  const r=await env.DB.prepare('SELECT plan_code,expires_at FROM pi_subscriptions WHERE uid=?').bind(uid).first();
  const active=r?.plan_code==='BASIC'&&r.expires_at&&Date.parse(r.expires_at)>Date.now();
@@ -22,7 +22,7 @@ export async function handlePiBillingRequest(request,env,actor){
  const u=new URL(request.url),method=request.method.toUpperCase(),cfg=await getPublicBillingSettings(env.DB);
  if(u.pathname==='/api/billing/status'&&method==='GET')return json({success:true,subscription:await subscription(env,actor.uid,cfg)});
  if(u.pathname==='/api/billing/approve'&&method==='POST'){
-  const {paymentId}=await readBody(request);if(!validId(paymentId))return fail('Payment ID không hợp lệ.');if(!cfg.basic_enabled)return fail('Gói BASIC hiện đang tạm ngừng đăng ký.',403);
+  const {paymentId}=await readBody(request);if(!validId(paymentId))return fail('Payment ID không hợp lệ.');if(!cfg.basic_enabled)return fail('Gói BASIC hiện đang tạm ngừng đăng ký.',403);if(!cfg.app_wallet_address)return fail('Owner chưa cấu hình public address ví nhận Pi.',503);
   const prior=await env.DB.prepare('SELECT uid,status FROM pi_billing_payments WHERE payment_id=?').bind(paymentId).first();
   if(prior&&prior.uid!==actor.uid)return fail('Payment thuộc tài khoản khác.',403);
   if(prior?.status==='completed')return json({success:true,already_completed:true});
