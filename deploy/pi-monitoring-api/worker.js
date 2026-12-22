@@ -16,7 +16,7 @@ const token = (n=32) => { const b=crypto.getRandomValues(new Uint8Array(n)); ret
 const safeEq = (a,b) => {a=String(a||"");b=String(b||"");let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return d===0;};
 const body = async req => {try{return await req.json()}catch{return null}};
 // Pi Platform API uses api.minepi.com for /v2 endpoints in both app environments.
-const envBase = () => "https://api.minepi.com";
+const envBase = env => env.PI_SANDBOX==="false" ? "https://api.minepi.com" : "https://api.testnet.minepi.com";
 const platform = async (env,path,options={}) => {
   if(!env.PI_API_KEY) throw new Error("PI_API_KEY chưa được cấu hình.");
   const r=await fetch(envBase(env)+path,{...options,headers:{"Authorization":"Key "+env.PI_API_KEY,"Content-Type":"application/json",...(options.headers||{})}});
