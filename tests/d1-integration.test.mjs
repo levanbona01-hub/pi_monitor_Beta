@@ -828,4 +828,5 @@ test('Admin audit log UI exposes all filters, cursor actions and escaped record 
   assert.ok(html.includes('loadAuditLogs(true)'));
   assert.ok(html.includes('Chi tiết thay đổi'));
   assert.ok(html.includes("esc('Request ID: "));
+  assert.ok(html.includes("if(user?.role==='owner')items.push(['owner-transfer','Chuyển nhượng Owner'])"), 'Owner transfer navigation must be limited to a real Pi Owner');
 });
