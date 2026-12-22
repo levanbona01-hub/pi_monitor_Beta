@@ -138,7 +138,7 @@ test('Concurrent account Sync requests cannot bypass the per-account cooldown',a
 
 test('Member Center inline JavaScript remains syntactically valid',async()=>{
   const html=await readFile(new URL('../Nexus_Monitor_Centers_v1.html',import.meta.url),'utf8');
-  const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length>0,'expected an inline application script');
   const applicationScript=scripts.at(-1)[1];
   assert.ok(applicationScript.includes('data-wallet-refresh'));
