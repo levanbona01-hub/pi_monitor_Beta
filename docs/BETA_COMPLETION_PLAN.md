@@ -390,3 +390,13 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Bản sửa dùng `const subtle=/** @type {any} */ (crypto.subtle)` và gọi các phương thức WebCrypto qua `subtle`, loại bỏ các annotation kiểu không được nhận diện, đồng thời giữ nguyên luồng ECDH P-256, xuất public key, derive shared secret và quy trình mã hóa Web Push.
 - Người dùng đã lấy lại toàn bộ mã nguồn từ Raw GitHub; xác nhận các thông báo đỏ trong Editor đã hết.
 - Trạng thái hiện tại: mã nguồn đã cập nhật trên GitHub `main`; người dùng chuẩn bị tự nhấn Deploy trên Cloudflare. **Chưa xác nhận Worker đã deploy hoặc kiểm thử runtime sau deploy.** Sau deploy cần kiểm tra Worker deployment thành công và thực hiện smoke test Web Push theo cấu hình VAPID/D1; không kết luận tính năng gửi Push hoạt động chỉ dựa trên việc hết diagnostics.
+
+## Cloudflare Editor module-resolution deployment fix prepared — 2026-12-22
+
+- Investigated the Cloudflare deployment failure shown by the user: `Module not found: file:///bundle/notification-center.mjs`.
+- Verified that the canonical API entry point imports four sibling ES modules using relative paths and that the four module files exist in the repository root.
+- The repository did not previously contain a `worker.js` entry-point file, while the Cloudflare Dashboard Editor screenshot showed `worker.js` as the active entry tab.
+- Added root-level `worker.js` as an exact copy of `PiMonitor_API_v2_5_0_dev.js`, preserving its four relative module imports. This gives the Dashboard Editor a correctly named entry-point source without changing API behavior.
+- Updated `docs/BETA_INSTALLATION.md` with the Dashboard Editor mapping and exact module filenames.
+- Commits: `aa4f14a` (add `worker.js`), `8944ec9` (installation instructions).
+- **Not deployed:** repository changes do not automatically update the Cloudflare Editor. User must replace the Editor's `worker.js` content with the new repository `worker.js`, ensure the four exact sibling module filenames are present, then click Deploy. Runtime, D1 binding, secrets, and cron behavior remain unverified until deployment and smoke tests succeed.
