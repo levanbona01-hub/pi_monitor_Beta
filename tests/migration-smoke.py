@@ -17,15 +17,16 @@ MIGRATIONS = [
     "migrations/0011_support_tickets.sql",
     "migrations/0012_support_ticket_message_idempotency.sql",
     "migrations/0013_support_ticket_sla.sql",
+    "migrations/0014_wallet_sync_account_control.sql",
 ]
 
 def apply_one(db, relative):
     db.executescript((ROOT / relative).read_text(encoding="utf-8"))
 
 def apply_all(db):
-    # 0013 uses ALTER TABLE ADD COLUMN and is a one-time ordered migration.
-    # Reapply the earlier IF NOT EXISTS migrations, then verify 0013 objects remain.
-    for relative in MIGRATIONS[:-1]:
+    # 0013 and 0014 use ALTER TABLE ADD COLUMN and are one-time ordered migrations.
+    # Reapply earlier IF NOT EXISTS migrations, then verify the additive tables/columns remain.
+    for relative in MIGRATIONS[:-2]:
         apply_one(db, relative)
 
 def scalar(db, sql, args=()):
@@ -102,6 +103,10 @@ def main():
     }
     assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
     assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
+    assert scalar(db, "SELECT COUNT(*) FROM wallet_sync_plan_settings WHERE (plan_code='FREE' AND cooldown_seconds=60) OR (plan_code='BASIC' AND cooldown_seconds=30) OR (plan_code='PREMIUM' AND cooldown_seconds=15)") == 3
+    assert scalar(db, "SELECT COUNT(*) FROM wallet_sync_worker_lock WHERE id=1") == 1
+    assert scalar(db, "SELECT COUNT(*) FROM wallet_sync_scheduler_state WHERE id=1") == 1
+    assert scalar(db, "SELECT plan_code FROM pi_auth_members WHERE uid='member-1'") == 'FREE'
     assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
     telegram_objects = scalar_row(db, queries[7])
     assert len(telegram_objects) == 17 and all(value == "PRESENT" for value in telegram_objects.values()), telegram_objects
@@ -136,11 +141,11 @@ def main():
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0013, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0014, indexes, foreign keys, and wallet/history preservation.")
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0010, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0014, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
