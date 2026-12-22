@@ -25,3 +25,7 @@ Thu muc nay chi deploy Worker giao dien **pi-monitor-dashboard**.
 - KHONG deploy thu muc nay vao `pi-monitoring-api`.
 - Khong can sua D1, secrets, PI Developer Portal hoac Worker API.
 - Giao dien goi API tai `https://pi-monitoring-api.levanbona01.workers.dev`.
+
+## Pi SDK environment
+
+The hosted App URL uses `Pi.init({ version: "2.0", sandbox: false })`, including when the registered app network is Pi Testnet. The SDK sandbox flag is only for the special `sandbox.minepi.com` development URL. The Member page waits for `Pi.init()` before calling `Pi.authenticate()`.
