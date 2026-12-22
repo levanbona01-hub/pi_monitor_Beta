@@ -9,7 +9,7 @@
 | Surface | Reviewed control |
 |---|---|
 | Pi authentication | Pi Platform verifies the access token; browser-supplied UID/role is not trusted. Sessions use random bearer tokens, store SHA-256 token hashes, expire after 30 days, and can be revoked. Inactive/suspended accounts cannot read sessions. |
-| Pi login abuse | Migration 0016 adds hashed trusted-edge-IP rate-limit state. /api/auth/pi allows at most 10 attempts per CF-Connecting-IP in a rolling 10-minute window; caller-supplied X-Forwarded-For is not trusted. Expired rows are cleaned by the scheduled Worker. |
+| Authentication abuse | Pi login allows at most 10 attempts per trusted CF-Connecting-IP in a rolling 10-minute window. Invalid bearer credentials on protected Center and legacy Admin routes are separately throttled after 10 failures per trusted edge IP / 10 minutes. Both buckets store only SHA-256 hashes; caller-supplied X-Forwarded-For is not trusted. Expired rows are cleaned by the scheduled Worker. |
 | Maintenance mode | All /api/center/* routes are gated while maintenance is enabled; Owner/Admin remain allowed, Member/Staff are blocked. Pi login also blocks non-Owner/Admin before issuing a session. |
 | Member data | Notification, push subscription and ticket data are queried by authenticated UID. Ticket reads are limited to requester, permitted Staff scope, Admin permission or Owner. |
 | Wallet data | Member access is tied to pi_member_wallet_access; Staff access requires direct assignment or active team scope plus the appropriate permission grant; Admin requires explicit grants; Owner is global. |
@@ -24,7 +24,7 @@
 
 PR #83 merge commit: c581112fa69568e01a362e2f8af43e37b9b92c4a.
 
-- 10-attempt / 10-minute Pi login throttle using only Cloudflare's trusted edge IP header; raw IP is not stored.
+- 10-attempt / 10-minute Pi login throttle and a separate 10-attempt / 10-minute invalid Admin/Center bearer-credential throttle, both using only Cloudflare's trusted edge IP header; raw IP is not stored. Admin-key failures use a namespaced hash in the existing migration-0016 table; no new migration is required.
 - Migration 0016 creates the rate-limit table and index; migration 0017 adds D1 triggers for Member Wallet plan limits.
 - Scheduled cleanup removes rate-limit records older than one day.
 - Unexpected server-side errors return a generic 500 message; bounded diagnostics are written to server logs. Explicit client errors retain their 4xx status.
@@ -61,7 +61,7 @@ No confirmed cross-account exposure or permission bypass was identified in the r
 
 ## ADMIN_KEY Admin Center candidate — PR #88 (not merged)
 
-- A valid Worker Secret `ADMIN_KEY` is recognized by the Pi session resolver as a dedicated Admin actor with `uid=null`, `role='admin'`, and an explicit internal marker. The key is checked server-side and is not embedded in frontend assets or written to D1.
+- A valid Worker Secret `ADMIN_KEY` is recognized by the Pi session resolver as a dedicated Admin actor with `uid=null`, `role='admin'`, and an explicit internal marker. The key is checked server-side, invalid bearer attempts are throttled at 10 per trusted edge IP per 10 minutes, and it is not embedded in frontend assets or written to D1.
 - The actor receives Admin-scoped permission checks across the Center. Explicit Wallet list/detail/sync/enrichment paths also recognize the key actor instead of incorrectly relying on a Pi UID or per-user permission-grant row. The UI skips personal notification/Telegram/Push reads for this actor while retaining Admin template and delivery-history access.
 - Owner-only permission-grant administration, Owner role changes, and Owner transfer remain restricted to a real Pi Owner session. The UI hides the Owner-transfer page from Admin.
 - Because the key is shared and has no Pi UID, audit records use `actor_role='admin'` with `actor_uid=NULL`; this preserves role/action evidence but cannot identify which human holding the shared key performed an action. Use individual Pi Admin accounts when person-level attribution is required.
