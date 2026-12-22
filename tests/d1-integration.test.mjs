@@ -122,7 +122,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(blockedLegacy.status,429);
     const legacyHash=createHash('sha256').update('admin-auth:198.51.100.78').digest('hex');
     const legacyRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(legacyHash).first();
-    assert.equal(Number(legacyRate.attempt_count),1);
+    assert.equal(Number(legacyRate.attempt_count),11);
 
     const walletAddress = 'G' + 'A'.repeat(55);
     await db.prepare("INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled) VALUES(?,?,'all',400,1)")
