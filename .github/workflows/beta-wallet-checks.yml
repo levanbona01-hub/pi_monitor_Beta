@@ -24,6 +24,7 @@ on:
       - feature/beta-sync-page-progress
       - feature/beta-final-integration
       - feature/admin-key-full-admin-2026-12-22
+      - free-tier-optimization
   pull_request:
     branches:
       - main

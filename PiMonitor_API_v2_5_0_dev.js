@@ -2167,129 +2167,107 @@ export default {
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(env.DB.prepare("DELETE FROM pi_auth_login_rate_limits WHERE updated_at < datetime('now','-1 day')").run());
-    ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => { console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error)); throw error; }));
+    // Keep one high-cost queue active per Cron invocation. On Free, D1 allows
+    // 50 queries per Worker invocation and Workers allow 50 external subrequests.
+    // Wallet Sync runs every minute; the other queues rotate in four UTC-minute slots.
+    const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+    const minute=Math.floor(scheduledAt/60000);
+    const minuteOfDay=((minute%1440)+1440)%1440;
+    const slot=((minute%4)+4)%4;
+
+    // Expired login-rate-limit rows only need daily cleanup, not a full-table
+    // DELETE on every one-minute Cron tick.
+    if(minuteOfDay===0)ctx.waitUntil(env.DB.prepare("DELETE FROM pi_auth_login_rate_limits WHERE updated_at < datetime('now','-1 day')").run());
+
     ctx.waitUntil(runScheduledWalletSyncControl(env).catch(error => {
       console.error('[PiMonitor Cron] wallet sync control failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
       throw error;
     }));
-    ctx.waitUntil(runScheduledEnrichment(env).catch(error => {
+
+    if(slot===0)ctx.waitUntil(runScheduledEnrichment(env).catch(error => {
       console.error('[PiMonitor Cron] scheduled enrichment failed', {
         message: String(error?.message || error || 'Unknown error')
       });
       throw error;
     }));
-    if(await isFeatureFlagEnabled(env,'telegram_delivery'))ctx.waitUntil(processTelegramOutbox(env).catch(error => {
+
+    if(slot===1&&await isFeatureFlagEnabled(env,'telegram_delivery'))ctx.waitUntil(processTelegramOutbox(env,fetch,3).catch(error => {
       console.error('[PiMonitor Cron] Telegram delivery batch failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
       throw error;
     }));
-    if(await isFeatureFlagEnabled(env,'web_push_delivery'))ctx.waitUntil(processWebPushOutbox(env).catch(error => {
+
+    if(slot===2&&await isFeatureFlagEnabled(env,'web_push_delivery'))ctx.waitUntil(processWebPushOutbox(env,fetch,3).catch(error => {
       console.error('[PiMonitor Cron] Web Push delivery batch failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
       });
+      throw error;
+    }));
+
+    if(slot===3)ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => {
+      console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error));
       throw error;
     }));
   }
 };
 
 async function runScheduledEnrichment(env) {
-  const started = Date.now();
-  let wallet = null;
+  const started=Date.now();
+  let wallet=null;
   try {
     await ensureEnrichState(env);
 
-    // Count all incomplete rows separately from rows that still have the
-    // original Effect payload needed to query Horizon. This makes a no-op run
-    // explainable and prevents missing source payloads from being invisible.
-    const stats = await env.DB.prepare(`SELECT
-        COUNT(*) AS incomplete_total,
-        SUM(CASE WHEN COALESCE(h.effect_operation_transaction_json,'')<>'' AND (${ENRICH_RETRY_SQL.replaceAll('enrich_attempts','h.enrich_attempts').replaceAll('enrich_last_attempt_at','h.enrich_last_attempt_at')}) THEN 1 ELSE 0 END) AS eligible_total,
-        SUM(CASE WHEN COALESCE(h.effect_operation_transaction_json,'')='' THEN 1 ELSE 0 END) AS missing_source_total
-      FROM wallet_history h
-      INNER JOIN wallets w ON w.id=h.wallet_id
-      WHERE w.enabled=1 AND (
-        COALESCE(h.tx_hash,'')='' OR COALESCE(h.ledger,0)<=0 OR
-        ((COALESCE(h.from_address,'')='' OR COALESCE(h.to_address,'')='')
-          AND COALESCE(h.enrich_status,'')<>'address_unavailable')
-      )`).first();
+    // Select only an eligible wallet through the partial index. Avoid a
+    // COUNT/SUM over the entire wallet_history table on every Cron tick.
+    wallet=await env.DB.prepare(`SELECT w.* FROM wallets w
+      WHERE w.enabled=1 AND EXISTS (
+        SELECT 1 FROM wallet_history h INDEXED BY idx_wallet_history_enrich_candidates
+        WHERE h.wallet_id=w.id
+          AND COALESCE(h.effect_operation_transaction_json,'')<>''
+          AND (COALESCE(h.tx_hash,'')='' OR COALESCE(h.ledger,0)<=0 OR COALESCE(h.from_address,'')='' OR COALESCE(h.to_address,'')='')
+          AND (
+            COALESCE(h.tx_hash,'')='' OR COALESCE(h.ledger,0)<=0 OR
+            ((COALESCE(h.from_address,'')='' OR COALESCE(h.to_address,'')='')
+              AND COALESCE(h.enrich_status,'')<>'address_unavailable')
+          )
+          AND (${ENRICH_RETRY_SQL.replaceAll('enrich_attempts','h.enrich_attempts').replaceAll('enrich_last_attempt_at','h.enrich_last_attempt_at')})
+      )
+      ORDER BY COALESCE((SELECT s.updated_at FROM wallet_history_enrich_state s WHERE s.wallet_id=w.id),'') ASC,w.id ASC
+      LIMIT 1`).first();
 
-    const incompleteTotal = Number(stats?.incomplete_total || 0);
-    const eligibleTotal = Number(stats?.eligible_total || 0);
-    const missingSourceTotal = Number(stats?.missing_source_total || 0);
-
-    if (eligibleTotal === 0) {
-      const outcome = {
-        outcome: incompleteTotal === 0 ? 'nothing_to_enrich' : (missingSourceTotal >= incompleteTotal ? 'missing_source_payload' : 'waiting_for_retry'),
-        incomplete_total: incompleteTotal,
-        eligible_total: eligibleTotal,
-        missing_source_total: missingSourceTotal,
-        duration_ms: Date.now() - started
-      };
-      console.info('[PiMonitor Cron] no history batch required', outcome);
+    if(!wallet) {
+      const outcome={outcome:'no_eligible_history',duration_ms:Date.now()-started};
+      console.info('[PiMonitor Cron] no eligible history batch',outcome);
       return outcome;
     }
 
-    // Rotate fairly: the wallet least recently processed gets the next batch.
-    wallet = await env.DB.prepare(`SELECT w.* FROM wallets w
-      WHERE w.enabled=1 AND EXISTS (
-        SELECT 1 FROM wallet_history h WHERE h.wallet_id=w.id
-        AND COALESCE(h.effect_operation_transaction_json,'')<>''
-        AND (
-          COALESCE(h.tx_hash,'')='' OR COALESCE(h.ledger,0)<=0 OR
-        ((COALESCE(h.from_address,'')='' OR COALESCE(h.to_address,'')='')
-          AND COALESCE(h.enrich_status,'')<>'address_unavailable')
-        ) AND (${ENRICH_RETRY_SQL.replaceAll('enrich_attempts','h.enrich_attempts').replaceAll('enrich_last_attempt_at','h.enrich_last_attempt_at')})
-      )
-      ORDER BY COALESCE((SELECT s.updated_at FROM wallet_history_enrich_state s WHERE s.wallet_id=w.id),'') ASC, w.id ASC
-      LIMIT 1`).first();
-
-    if (!wallet) {
-      // Defensive consistency check: eligibleTotal was positive, so this
-      // branch should be unreachable unless the wallet changed concurrently.
-      console.warn('[PiMonitor Cron] eligible rows disappeared before selection', {
-        eligible_total: eligibleTotal,
-        duration_ms: Date.now() - started
-      });
-      return { outcome: 'eligible_rows_changed', eligible_total: eligibleTotal };
-    }
-
-    const result = await enrichHistoryRows(env, wallet, 10, null);
-    const duration = Date.now() - started;
-    const status = Number(result.failed || 0) > 0 ? 'failed' : 'success';
-    const detail = `Tự động bổ sung lịch sử (v2.4.4 - oldest-first): cập nhật ${result.updated}/${result.processed}; lỗi ${result.failed}; bản ghi bổ sung một phần ${Math.max(0,(result.errors||[]).length-result.failed)}; còn thiếu nguồn ${missingSourceTotal}. ${result.errors?.length ? JSON.stringify(result.errors.slice(0,5)) : ''}`;
+    const result=await enrichHistoryRows(env,wallet,1,null);
+    const duration=Date.now()-started;
+    const status=Number(result.failed||0)>0?'failed':'success';
+    const detail=`Tự động bổ sung lịch sử (bounded oldest-first): cập nhật ${result.updated}/${result.processed}; lỗi ${result.failed}; bản ghi bổ sung một phần ${Math.max(0,(result.errors||[]).length-result.failed)}. ${result.errors?.length?JSON.stringify(result.errors.slice(0,5)):''}`;
     await env.DB.prepare(`INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail)
       VALUES(?,?,?,?,?,?,?,?,?)`)
-      .bind(crypto.randomUUID(), wallet.id, wallet.wallet_name, wallet.address, wallet.history_mode, wallet.history_limit, status, duration, detail).run();
+      .bind(crypto.randomUUID(),wallet.id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,status,duration,detail).run();
 
-    const outcome = {
-      outcome: status === 'success' ? 'batch_processed' : 'batch_has_errors',
-      wallet_id: wallet.id,
-      processed: result.processed,
-      updated: result.updated,
-      failed: result.failed,
-      incomplete_total: incompleteTotal,
-      eligible_total: eligibleTotal,
-      missing_source_total: missingSourceTotal,
-      duration_ms: duration
-    };
-    console.info('[PiMonitor Cron] enrichment result', outcome);
-    return { ...outcome, errors: result.errors };
-  } catch (error) {
-    const message = String(error?.message || error || 'Unknown error').slice(0, 1500);
-    if (wallet) {
+    const outcome={outcome:status==='success'?'batch_processed':'batch_has_errors',wallet_id:wallet.id,
+      processed:result.processed,updated:result.updated,failed:result.failed,duration_ms:duration};
+    console.info('[PiMonitor Cron] enrichment result',outcome);
+    return {...outcome,errors:result.errors};
+  } catch(error) {
+    const message=String(error?.message||error||'Unknown error').slice(0,1500);
+    if(wallet) {
       try {
         await env.DB.prepare(`INSERT INTO wallet_sync_logs(run_id,wallet_id,wallet_name,wallet_address,history_mode,history_limit,status,duration_ms,detail)
           VALUES(?,?,?,?,?,?,'failed',?,?)`)
-          .bind(crypto.randomUUID(), wallet.id, wallet.wallet_name, wallet.address, wallet.history_mode, wallet.history_limit, Date.now() - started, `Cron bổ sung lịch sử thất bại: ${message}`).run();
-      } catch (logError) {
-        console.error('[PiMonitor Cron] could not persist failure log', String(logError?.message || logError));
+          .bind(crypto.randomUUID(),wallet.id,wallet.wallet_name,wallet.address,wallet.history_mode,wallet.history_limit,Date.now()-started,`Cron bổ sung lịch sử thất bại: ${message}`).run();
+      } catch(logError) {
+        console.error('[PiMonitor Cron] could not persist failure log',String(logError?.message||logError));
       }
     }
-    console.error('[PiMonitor Cron] execution error', { message, duration_ms: Date.now() - started });
+    console.error('[PiMonitor Cron] execution error',{message,duration_ms:Date.now()-started});
     throw error;
   }
 }
@@ -2435,7 +2413,7 @@ async function syncWallet(env,wallet) {
     await setWalletSyncProgress(env,id,68,'history','Đang quét lịch sử giao dịch.');
     const hist=await syncEffectsPage(env,wallet);
     await setWalletSyncProgress(env,id,82,'enrichment','Đang bổ sung mã giao dịch và địa chỉ liên quan.');
-    const backfill=await enrichHistoryRows(env,wallet,10,0,'newest');
+    const backfill=await enrichHistoryRows(env,wallet,1,0,'newest');
     await setWalletSyncProgress(env,id,95,'finalizing','Đang hoàn tất và ghi nhật ký đồng bộ.');
     const duration=Date.now()-started;
     await env.DB.prepare(`UPDATE wallet_sync_state SET sync_status='success',last_success_at=CURRENT_TIMESTAMP,last_error=NULL,total_effects=total_effects+?,scanned_effects=scanned_effects+?,history_complete=?,updated_at=CURRENT_TIMESTAMP WHERE wallet_id=?`)
@@ -2513,7 +2491,7 @@ async function runScheduledWalletSyncControl(env) {
       detail='Đồng bộ tự động đã tắt; các Wallet chưa bắt đầu đã được bỏ qua.'
       WHERE job_type='global_automatic' AND status IN ('queued','running')`).run();
   }
-  await processWalletSyncQueue(env,3);
+  await processWalletSyncQueue(env,1);
   } finally {
     await env.DB.prepare("UPDATE wallet_sync_worker_lock SET lock_token=NULL,locked_until=NULL WHERE id=1 AND lock_token=?").bind(lockToken).run();
   }
@@ -2649,12 +2627,14 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
   const newest=priority==='newest';
   const cursorOperator=newest && cursor>0?'<':'>';
   const cursorEnabled=cursor>0;
-  const stmt=env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history
-    WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'}) AND (
-      COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
-      ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
-        AND COALESCE(enrich_status,'')<>'address_unavailable')
-    ) AND (${ENRICH_RETRY_SQL})
+  const stmt=env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history INDEXED BY idx_wallet_history_enrich_candidates
+    WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'})
+      AND (COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR COALESCE(from_address,'')='' OR COALESCE(to_address,'')='')
+      AND (
+        COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
+        ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
+          AND COALESCE(enrich_status,'')<>'address_unavailable')
+      ) AND (${ENRICH_RETRY_SQL})
       AND COALESCE(effect_operation_transaction_json,'')<>''
     ORDER BY id ${newest?'DESC':'ASC'} LIMIT ?`);
   const rows=cursorEnabled?await stmt.bind(wallet.id,cursor,batchLimit).all():await stmt.bind(wallet.id,batchLimit).all();
@@ -2822,12 +2802,11 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
 
 async function storeEffects(env,wallet,effects) {
   if(!effects.length) return 0;
-  const pending=[];
-  for(const e of effects) {
-    const eid=String(e.id||e.paging_token||''); if(!eid) continue;
-    const exists=await env.DB.prepare('SELECT 1 AS ok FROM wallet_history WHERE wallet_id=? AND effect_id=?').bind(wallet.id,eid).first();
-    if(!exists) pending.push(e);
-  }
+  // Do not SELECT each Effect before inserting. Both destination tables have
+  // UNIQUE(wallet_id,effect_id), so INSERT OR IGNORE is the idempotency guard.
+  // The old per-Effect SELECT caused up to PAGE_SIZE (200) D1 queries in one
+  // Worker invocation and could exceed the Workers Free D1 query limit.
+  const pending=effects.filter(e=>String(e.id||e.paging_token||''));
   if(!pending.length) return 0;
   // IMPORTANT: Do not fetch Operation/Transaction for every new Effect here.
   // That created hundreds of outbound subrequests in one Worker invocation and
