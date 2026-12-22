@@ -222,7 +222,8 @@ export default {
           wallet_scope:scope?.wallet_scope||'all',wallet_ids:(selected.results||[]).map(x=>Number(x.wallet_id)),wallets:visibleWallets});
       }
       if (url.pathname === '/api/center/push/config' && method==='GET') {
-        return json({success:true,...await getWebPushConfig(env)});
+        const config=await getWebPushConfig(env),flag=await isFeatureFlagEnabled(env,'web_push_delivery');
+        return json({success:true,...config,enabled:config.enabled&&flag,feature_enabled:flag});
       }
       if (url.pathname.startsWith('/api/center/push/')) {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
@@ -232,6 +233,7 @@ export default {
           return json({success:true,...await getWebPushStatus(env,actor.uid)});
         }
         if (url.pathname === '/api/center/push/subscription' && method==='POST') {
+          if(!await isFeatureFlagEnabled(env,'web_push_delivery'))return error('Tính năng gửi Web Push đang tắt.',404);
           const body=await readJson(request);
           const result=await saveWebPushSubscription(env,actor.uid,body,request.headers.get('User-Agent')||'');
           if (result.error) return error(result.error,result.status||400);
@@ -463,6 +465,7 @@ export default {
         return json(result);
       }
       if (url.pathname === '/api/center/telegram/link-code' && method === 'POST') {
+        if(!await isFeatureFlagEnabled(env,'telegram_delivery'))return error('Tính năng gửi Telegram đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
@@ -495,6 +498,7 @@ export default {
       }
       const notificationTemplateTest=url.pathname.match(/^\/api\/center\/admin\/notification-templates\/(\d+)\/test$/);
       if (notificationTemplateTest && method==='POST') {
+        if(!await isFeatureFlagEnabled(env,'telegram_delivery'))return error('Tính năng gửi Telegram đang tắt.',404);
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
