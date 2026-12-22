@@ -5,6 +5,7 @@ import { Miniflare, createFetchMock } from 'miniflare';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
+import worker from '../PiMonitor_API_v2_5_0_dev.js';
 
 const migrations=[
   'migrations/0000_wallet_core.sql','migrations/0001_pi_auth.sql','migrations/0002_rbac_audit.sql',
@@ -198,5 +199,22 @@ test('Owner can customize per-plan cooldowns and assign an active plan to a Memb
     assert.equal(memberStatus.cooldown_seconds,25);
     assert.equal(memberStatus.automatic_sync_enabled,true);
     assert.equal(memberStatus.can_sync,true);
+  }finally{await mf.dispose()}
+});
+
+test('Turning global automatic Sync off skips queued global Wallets but leaves manual jobs intact',async()=>{
+  const {mf,db}=await fixture();
+  try{
+    const globalJob=await db.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,wallet_count) VALUES(NULL,'global_automatic','queued-global-off-test','queued',2) RETURNING id").first();
+    await db.prepare("INSERT INTO wallet_sync_job_items(job_id,wallet_id) SELECT ?,id FROM wallets WHERE enabled=1").bind(globalJob.id).run();
+    await db.prepare("UPDATE wallets SET enabled=0").run();
+    const waits=[];
+    worker.scheduled({scheduledTime:Date.now(),cron:'* * * * *'},{DB:db},{waitUntil(p){waits.push(p)}});
+    await Promise.all(waits);
+    const job=await db.prepare("SELECT status,completed_count FROM wallet_sync_jobs WHERE id=?").bind(globalJob.id).first();
+    assert.equal(job.status,'success');
+    assert.equal(job.completed_count,2);
+    const items=await db.prepare("SELECT COUNT(*) AS n FROM wallet_sync_job_items WHERE job_id=? AND status='skipped'").bind(globalJob.id).first();
+    assert.equal(items.n,2);
   }finally{await mf.dispose()}
 });
