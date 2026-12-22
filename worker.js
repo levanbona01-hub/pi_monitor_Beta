@@ -2902,7 +2902,7 @@ async function horizonAbsolute(url,maxAttempts=5,env={}) {
 async function horizonRecords(path,maxPages=20,env={}){let url=path,out=[],seen=new Set(),n=0;while(url&&n<maxPages&&!seen.has(url)){seen.add(url);const p=await horizon(url,5,env),a=p?._embedded?.records;if(!Array.isArray(a))throw new Error('Dữ liệu phân trang Pi Horizon không hợp lệ.');out.push(...a);n++;url=p?._links?.next?.href||'';if(a.length<PAGE_SIZE)break;}return out;}
 async function verifyPiAccessToken(accessToken) {
   // Pi Platform verifies the token; never trust UID/username sent by the browser.
-  const response = await fetch('https://api.minepi.com/v2/me', {
+  const response = await fetch((env.PI_SANDBOX === 'true' ? 'https://api.testnet.minepi.com/v2/me' : 'https://api.minepi.com/v2/me'), {
     method: 'GET',
     headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' }
   });
