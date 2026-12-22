@@ -85,5 +85,7 @@ test('Center UI applies app_name to the browser title and displays support_url i
   assert.ok(html.includes("req('/api/public/config')"));
   assert.ok(html.includes("document.title=appName"));
   assert.ok(html.includes('id="appName"'));
+  assert.ok(html.includes('id="appNameHeader"'));
+  assert.ok(html.includes("$('appNameHeader').textContent=appName"));
   assert.ok(html.includes('publicConfig.support_url'));
 });
