@@ -552,6 +552,16 @@ export default {
         const otherAccountQueue=await env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_sync_job_items i JOIN wallet_sync_jobs j ON j.id=i.job_id
           WHERE i.wallet_id IN (${walletMarks}) AND i.status='queued' AND j.job_type='manual_account' AND j.uid<>?`).bind(...walletIds,actor.uid).first();
         if(Number(otherAccountQueue?.n||0)>0) return error('Một hoặc nhiều Wallet đang nằm trong yêu cầu đồng bộ của tài khoản khác.',409);
+        const cooldownClaim=await env.DB.prepare(`INSERT INTO wallet_sync_account_state(uid,last_manual_sync_at,updated_at)
+          VALUES(?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+          ON CONFLICT(uid) DO UPDATE SET last_manual_sync_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+          WHERE wallet_sync_account_state.last_manual_sync_at IS NULL
+             OR wallet_sync_account_state.last_manual_sync_at<=datetime('now','-' || ? || ' seconds')
+          RETURNING last_manual_sync_at`).bind(actor.uid,cooldownSeconds).first();
+        if (!cooldownClaim) {
+          const remaining=await env.DB.prepare("SELECT MAX(0,unixepoch(last_manual_sync_at)+? - unixepoch('now')) AS seconds FROM wallet_sync_account_state WHERE uid=?").bind(cooldownSeconds,actor.uid).first();
+          return json({success:false,error:'Tài khoản chưa hết thời gian chờ đồng bộ.',cooldown_remaining_seconds:Number(remaining?.seconds||0),cooldown_seconds:cooldownSeconds},429);
+        }
         await env.DB.prepare(`UPDATE wallet_sync_job_items SET status='skipped',finished_at=CURRENT_TIMESTAMP,
           detail='Được thay thế bởi yêu cầu Sync thủ công cấp tài khoản.'
           WHERE wallet_id IN (${walletMarks}) AND status='queued'
@@ -563,16 +573,6 @@ export default {
             WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status='failed') THEN 'partial' ELSE 'success' END,
           finished_at=CASE WHEN EXISTS(SELECT 1 FROM wallet_sync_job_items WHERE job_id=wallet_sync_jobs.id AND status IN ('queued','running')) THEN NULL ELSE CURRENT_TIMESTAMP END
           WHERE job_type='global_automatic' AND status IN ('queued','running')`).run();
-        const cooldownClaim=await env.DB.prepare(`INSERT INTO wallet_sync_account_state(uid,last_manual_sync_at,updated_at)
-          VALUES(?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-          ON CONFLICT(uid) DO UPDATE SET last_manual_sync_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
-          WHERE wallet_sync_account_state.last_manual_sync_at IS NULL
-             OR wallet_sync_account_state.last_manual_sync_at<=datetime('now','-' || ? || ' seconds')
-          RETURNING last_manual_sync_at`).bind(actor.uid,cooldownSeconds).first();
-        if (!cooldownClaim) {
-          const remaining=await env.DB.prepare("SELECT MAX(0,unixepoch(last_manual_sync_at)+? - unixepoch('now')) AS seconds FROM wallet_sync_account_state WHERE uid=?").bind(cooldownSeconds,actor.uid).first();
-          return json({success:false,error:'Tài khoản chưa hết thời gian chờ đồng bộ.',cooldown_remaining_seconds:Number(remaining?.seconds||0),cooldown_seconds:cooldownSeconds},429);
-        }
         const idempotencyKey='manual-account:'+actor.uid+':'+crypto.randomUUID();
         const created=await env.DB.prepare("INSERT INTO wallet_sync_jobs(uid,job_type,idempotency_key,status,wallet_count,detail) VALUES(?,'manual_account',?,'queued',?,'Yêu cầu đồng bộ toàn bộ Wallet đang bật của tài khoản.') RETURNING id").bind(actor.uid,idempotencyKey,walletIds.length).first();
         const jobId=Number(created?.id||0);
