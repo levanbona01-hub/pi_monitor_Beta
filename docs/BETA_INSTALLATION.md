@@ -228,3 +228,12 @@ The repository currently does not include a Wrangler deployment configuration wi
 - Invalid bearer credentials against protected Center and legacy Admin APIs have a separate 10-attempt / 10-minute per-edge-IP throttle. Valid Pi sessions and valid ADMIN_KEY requests are not counted as failures.
 - Only namespaced SHA-256 hashes are stored in the migration-0016 rate-limit table. Client-supplied `X-Forwarded-For` is not trusted.
 - Configure Cloudflare WAF/Rate Limiting as an additional perimeter layer before public Beta use; application throttles do not replace edge protection.
+
+
+## Owner Dashboard and Pi monthly billing (additive migrations 0018–0019)
+
+- Add `pi-billing.mjs` and `owner-admin.mjs` as separate sibling modules alongside the four existing modules.
+- Keep `worker.js` and `PiMonitor_API_v2_5_0_dev.js` synchronized; both now include the billing and Owner routes.
+- Apply `migrations/0018_pi_monthly_billing.sql` and then `migrations/0019_owner_dashboard.sql` only after confirming the existing D1 schema and prior migrations are compatible. These files intentionally use 0018–0019 to avoid colliding with existing migrations 0007–0017.
+- Add Cloudflare Worker Secret `OWNER_ADMIN_KEY` (at least 32 random characters). Never put this key in the HTML or repository. Keep the existing `ADMIN_KEY`, `PI_API_KEY`, DB binding, PI_AUTH_ENABLED, PI_NETWORK, and Cron configuration unchanged.
+- Publish `owner-dashboard.html` separately as a static page. The dashboard talks to the existing API Worker.
