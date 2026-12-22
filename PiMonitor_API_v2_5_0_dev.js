@@ -3007,7 +3007,7 @@ async function isMaintenanceModeEnabled(env) {
   return ['true','1','yes'].includes(String(row?.setting_value||'').trim().toLowerCase());
 }
 function isValidAdminKeyToken(token,env){if(!env.ADMIN_KEY||token.length!==env.ADMIN_KEY.length)return false;let diff=0;for(let i=0;i<token.length;i++)diff|=token.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return diff===0;}
-async function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(isValidAdminKeyToken(v,env))return null;if(v){const limit=await consumeAdminAuthFailure(env,req);if(!limit.allowed){const e=new Error('Quá nhiều lần thử thông tin xác thực. Vui lòng chờ trước khi thử lại.');e.status=429;throw e;}}return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);}
+async function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(isValidAdminKeyToken(v,env))return null;if(v){const limit=await consumeAdminAuthFailure(env,req);if(!limit.allowed){const e=new Error('Quá nhiều lần thử thông tin xác thực. Vui lòng chờ trước khi thử lại.');Object.assign(e,{status:429});throw e;}}return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);}
 async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');Object.assign(e,{status:400});throw e;}}
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
