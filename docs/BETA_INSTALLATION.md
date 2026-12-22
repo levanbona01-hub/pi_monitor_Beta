@@ -28,7 +28,7 @@ If the Worker is deployed under another hostname, update this value before publi
 5. In Worker Settings → Variables and Secrets:
    - Add plain-text variable `PI_AUTH_ENABLED` with value `true` when ready to use Pi authentication.
    - Add plain-text variable `PI_NETWORK` with exactly `testnet` or `mainnet`, matching the network selected for the Pi Developer Portal app.
-   - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and transitional legacy administration. In the current Admin Center candidate, a valid ADMIN_KEY also authenticates as a dedicated Admin actor; Owner-only permission administration and Owner transfer still require a real Pi Owner session. ADMIN_KEY has no personal Pi UID, so personal Telegram/Web Push linking is not available in that shared-key session.
+   - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and authenticating a shared Admin session in the Admin Center. A valid ADMIN_KEY authenticates as a dedicated Admin actor across the Admin Center; Owner-only permission administration, Admin-role promotion/demotion and Owner transfer still require a real Pi Owner session. ADMIN_KEY has no personal Pi UID, so personal Telegram/Web Push linking, personal notification preferences and personal daily reports are not available in that shared-key session.
 6. Confirm the Worker can access Pi Platform verification (`https://api.minepi.com/v2/me`) and Pi Horizon.
 
 Do not paste `ADMIN_KEY`, Pi access tokens, passphrases, private keys, or other secrets into the HTML or repository.
@@ -181,3 +181,11 @@ Migrations 0007–0010 are additive and are part of the open Notification Center
 ## Support Ticket migrations (0011–0012)
 
 Apply `migrations/0011_support_tickets.sql` and `migrations/0012_support_ticket_message_idempotency.sql` only after backup and read-only preflight. Then run Query 10 from `docs/D1_PREFLIGHT.sql`; confirm the Support Ticket tables, columns, indexes and triggers are present. Recheck Query 6 (`PRAGMA foreign_key_check`) and preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
+
+
+### Shared ADMIN_KEY Admin session
+
+- ADMIN_KEY can manage Admin Center resources, including plans, settings, Members/Wallet access, Staff assignments/teams, tickets/SLA, notification templates/announcements/delivery history, audit and Wallet reports.
+- The key is a shared Admin identity with no individual Pi UID. Audit entries record the Admin role and null actor UID; use individual Pi Admin sessions where person-level attribution is required.
+- Owner-only permission grants, Admin-role promotion/demotion and Owner transfer require a real Pi Owner session. Personal Telegram/Web Push channels and personal notification preferences are excluded.
+- Keep the key only in Cloudflare Worker Secrets. Never paste it into GitHub, frontend source, D1 settings, or logs.
