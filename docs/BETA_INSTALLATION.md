@@ -21,17 +21,40 @@ If the Worker is deployed under another hostname, update this value before publi
 
 1. Open Cloudflare Dashboard → Workers & Pages.
 2. Create or open the Worker used for the Pi Monitor API.
-3. Publish the contents of `PiMonitor_API_v2_5_0_dev.js` as an ES module Worker.
+3. Publish the Worker as an **ES module with all local modules**, not as a single pasted file. The entry point is `PiMonitor_API_v2_5_0_dev.js`; it imports these sibling modules from the repository root:
+   - `notification-center.mjs`
+   - `web-push.mjs`
+   - `report-export.mjs`
+   - `support-tickets.mjs`
+   Keep the exact filenames and relative import paths. In the Cloudflare Dashboard code editor, add each imported file as a separate module in the same Worker before saving/deploying. If using a CLI-based deployment, upload the entry point and all four modules together as one Worker project. **Do not deploy only the entry-point file**: unresolved imports will prevent the Worker from starting.
 4. In Worker Settings → Bindings, add a D1 database binding:
    - Variable name: `DB`
    - Database: the existing Pi Monitor database (the Worker header currently documents `pi-monitoring-db`).
 5. In Worker Settings → Variables and Secrets:
    - Add plain-text variable `PI_AUTH_ENABLED` with value `true` when ready to use Pi authentication.
    - Add plain-text variable `PI_NETWORK` with exactly `testnet` or `mainnet`, matching the network selected for the Pi Developer Portal app.
-   - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and transitional legacy administration.
+   - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and authenticating a shared Admin session in the Admin Center. A valid ADMIN_KEY authenticates as a dedicated Admin actor across the Admin Center; Owner-only permission administration, Admin-role promotion/demotion and Owner transfer still require a real Pi Owner session. ADMIN_KEY has no personal Pi UID, so personal in-app notifications, notification preferences/schedules, daily reports, Telegram link status/linking and Web Push status/subscriptions are not available in that shared-key session. Global Push configuration and Admin notification templates/delivery history remain available.
+   - Optional Telegram delivery: add Secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`; add plain-text variable `TELEGRAM_BOT_USERNAME` without the leading `@`. Set the Telegram webhook URL to `https://<worker-host>/api/telegram/webhook` and configure Telegram's webhook `secret_token` to exactly match `TELEGRAM_WEBHOOK_SECRET`. Keep both Telegram secrets out of source and D1.
+   - Optional Web Push delivery: add plain-text variable `VAPID_PUBLIC_KEY`, Secret `VAPID_PRIVATE_KEY`, and plain-text `VAPID_SUBJECT` beginning with `mailto:` or `https://`. The public key must decode to an uncompressed P-256 public key (65 bytes); the private key must decode to 32 bytes. Then enable both the global `push_enabled` setting and `feature_flag_web_push_delivery`. The feature flag defaults OFF.
 6. Confirm the Worker can access Pi Platform verification (`https://api.minepi.com/v2/me`) and Pi Horizon.
+7. The Worker applies a 10-attempt / 10-minute throttle to invalid bearer credentials on protected Center and legacy Admin routes, keyed by a SHA-256 hash of Cloudflare's trusted `CF-Connecting-IP`. Do not rely on this as a replacement for Cloudflare WAF/edge rules.
 
 Do not paste `ADMIN_KEY`, Pi access tokens, passphrases, private keys, or other secrets into the HTML or repository.
+
+## Admin Configuration feature flags
+
+The Admin Center exposes server-enforced feature flags in **Gói & cấu hình**. They are stored in the non-secret `app_settings` table in the bound D1 database; keep a separate D1 database for each environment if Beta/Staging/Production must have independent flag values.
+
+| Setting key | Default | Server-side effect |
+|---|---:|---|
+| `feature_flag_support_tickets` | ON | Gates ticket APIs and SLA policy APIs; hides the ticket navigation when OFF. |
+| `feature_flag_wallet_reports` | ON | Gates Wallet CSV/XLSX export APIs; hides report navigation when OFF. |
+| `feature_flag_staff_team_management` | ON | Disables staff-team CRUD and team membership management when OFF; existing teams and grants are preserved. |
+| `feature_flag_scheduled_wallet_sync` | ON | Stops the global automatic Wallet Sync scheduler when OFF; it does not delete queued jobs or affect manual sync. |
+| `feature_flag_telegram_delivery` | ON | Stops scheduled Telegram delivery and blocks new Telegram link-code/test sends when OFF; queued rows are retained. |
+| `feature_flag_web_push_delivery` | OFF | Stops scheduled Web Push delivery and blocks new subscriptions when OFF; existing subscriptions are retained and can still be removed. |
+
+These flags are additional release switches, not replacements for the operational settings `wallet_sync_auto_enabled`, `telegram_enabled`, and `push_enabled`. Web Push also requires VAPID configuration and the Push setting to be enabled. Changes through Admin Configuration are audited. Do not store ADMIN_KEY, Pi tokens, Telegram Bot Token, or VAPID private keys in `app_settings`.
 
 ## 3. D1 database prerequisites and migrations
 
@@ -122,7 +145,7 @@ Do not share the Owner session or `ADMIN_KEY`.
 
 ## 8. Cron / history enrichment
 
-The Worker implements a `scheduled()` handler for bounded history enrichment, global Wallet Sync scheduling, Support Ticket SLA overdue evaluation, and cleanup of expired Pi login rate-limit records. Configure a Cloudflare Cron Trigger after reviewing D1/Horizon request volume. A one-minute trigger (`* * * * *`) is recommended so the server-side scheduler can honor the configured five-minute default Wallet Sync interval without adding avoidable delay; each invocation still processes bounded work. Confirm the trigger is attached to the correct Beta Worker in Cloudflare Dashboard before testing.
+The Worker implements a `scheduled()` handler for bounded history enrichment, global Wallet Sync scheduling, Support Ticket SLA overdue evaluation, cleanup of expired authentication rate-limit records, and bounded Telegram/Web Push outbox delivery when their feature flags are enabled. Configure a Cloudflare Cron Trigger after reviewing D1/Horizon request volume. A one-minute trigger (`* * * * *`) is recommended so the server-side scheduler can honor the configured five-minute default Wallet Sync interval without adding avoidable delay; each invocation still processes bounded work. Confirm the trigger is attached to the correct Beta Worker in Cloudflare Dashboard before testing.
 
 The Worker also creates/updates the additive `wallet_history_enrich_state` helper table and adds enrichment tracking columns to `wallet_history` when the scheduled enrichment path runs. Back up and inspect the existing schema before enabling Cron for the first time.
 
@@ -145,7 +168,10 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - [ ] Wallet Sync auto mode ON/OFF follows the Owner/Admin setting; Member Refresh reads stored data only; manual Sync enforces plan cooldown.
 - [ ] Owner/Admin can create a category/priority SLA policy; deadlines appear on new tickets; waiting_member pauses and a Member reply resumes the clock.
 - [ ] Member Wallet assignment is rejected when it exceeds plan wallet_limit; reducing a plan limit or downgrading a Member is blocked until excess Wallet access is removed; plan history_limit caps Member history without deleting stored rows.
-- [ ] Pi login returns HTTP 429 after more than 10 attempts from the same trusted edge IP inside 10 minutes.
+- [ ] Pi login returns HTTP 429 on the 11th attempt from the same trusted edge IP inside 10 minutes.
+- [ ] Invalid bearer credentials on protected Center/legacy Admin APIs return HTTP 429 after 10 failures from the same trusted edge IP; valid ADMIN_KEY remains usable.
+- [ ] ADMIN_KEY can access Admin Center plans/settings, members/Wallet access, Staff/team, tickets/SLA, notification templates/delivery history, audit and Wallet reports; Owner-only permission grants/Owner transfer are denied.
+- [ ] ADMIN_KEY receives HTTP 403 for personal notifications, preferences, daily reports, Telegram link status and Push status/subscription; its input is cleared after login/logout.
 - [ ] Unexpected server errors return a generic message; API responses are no-store.
 
 ## 10. Known release blockers / limitations
@@ -158,11 +184,41 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
 
 
-## Notification delivery and report migrations — gated candidate
+## Notification delivery, Web Push and reports — migrations 0007–0010
 
-Migrations 0007–0010 are additive and are part of the open Notification Center integration candidate, not a claim that the user's live D1 has been upgraded. Apply them only after backup and the read-only preflight above, and only under an explicitly authorized release. The Telegram outbox is separate from the legacy `telegram_queue`; Web Push is disabled by default until explicitly configured and accepted.
+These features are merged into `main` and are included in the required migration sequence 0000–0017. Migration 0007 adds the separate Telegram outbox; migration 0008 adds member delivery settings/preferences and report snapshots; migration 0009 seeds safe templates; migration 0010 adds Web Push subscriptions/outbox (Push defaults OFF). Run Query 8 and Query 9 after applying the full sequence. This describes repository schema only; the user's live Cloudflare D1 has not been upgraded.
+
+## Support Ticket and SLA schema — migrations 0011–0015
+
+These features are merged into `main` and are included in the required migration sequence 0000–0017. Migrations 0011–0013 add tickets, message idempotency and SLA policy/deadline data; migration 0015 adds SLA pause/resume. Migration 0014 adds account-level Wallet Sync controls. Run Query 10 and Query 12 for ticket/SLA schema, Query 6 for foreign-key integrity, and Queries 15–16 for Member plan-limit triggers. Preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
 
 
-## Support Ticket migrations (0011–0012)
+### Shared ADMIN_KEY Admin session
 
-Apply `migrations/0011_support_tickets.sql` and `migrations/0012_support_ticket_message_idempotency.sql` only after backup and read-only preflight. Then run Query 10 from `docs/D1_PREFLIGHT.sql`; confirm the Support Ticket tables, columns, indexes and triggers are present. Recheck Query 6 (`PRAGMA foreign_key_check`) and preserve all Wallet/history and legacy Telegram queue data. This is documentation only; no live D1 migration is authorized by this change.
+- ADMIN_KEY can manage Admin Center resources, including plans, settings, Members/Wallet access, Staff assignments/teams, tickets/SLA, notification templates/announcements/delivery history, audit and Wallet reports.
+- The key is a shared Admin identity with no individual Pi UID. Audit entries record the Admin role and null actor UID; use individual Pi Admin sessions where person-level attribution is required.
+- Owner-only permission grants, Admin-role promotion/demotion and Owner transfer require a real Pi Owner session. Personal Telegram/Web Push channels and personal notification preferences are excluded.
+- Keep the key only in Cloudflare Worker Secrets. Never paste it into GitHub, frontend source, D1 settings, or logs.
+
+
+### Worker module inventory and deployment integrity
+
+The API entry point is not standalone. Before any Beta deployment, verify that the Worker editor/project contains all five source modules and that each import resolves:
+
+| File | Role |
+|---|---|
+| `PiMonitor_API_v2_5_0_dev.js` | ES module Worker entry point; routes, auth/RBAC, Wallet Sync and scheduled handler |
+| `notification-center.mjs` | Telegram, notification preferences/templates, announcements and delivery outbox |
+| `web-push.mjs` | VAPID, subscription management and Web Push delivery outbox |
+| `report-export.mjs` | Time-zone-aware CSV/XLSX generation |
+| `support-tickets.mjs` | Support Ticket and SLA business logic |
+
+The repository currently does not include a Wrangler deployment configuration with the real Cloudflare D1 database ID. Do not invent a database ID or run a CLI deploy with a placeholder. For the first controlled Beta setup, use the Cloudflare Dashboard to bind the existing Beta D1 by its actual ID and add the five files above. A reproducible Wrangler config can be added once the target database ID and deployment environment are confirmed.
+
+
+### Authentication abuse protection
+
+- Pi access-token verification is limited to 10 attempts per trusted Cloudflare edge IP in a rolling 10-minute window.
+- Invalid bearer credentials against protected Center and legacy Admin APIs have a separate 10-attempt / 10-minute per-edge-IP throttle. Valid Pi sessions and valid ADMIN_KEY requests are not counted as failures.
+- Only namespaced SHA-256 hashes are stored in the migration-0016 rate-limit table. Client-supplied `X-Forwarded-For` is not trusted.
+- Configure Cloudflare WAF/Rate Limiting as an additional perimeter layer before public Beta use; application throttles do not replace edge protection.

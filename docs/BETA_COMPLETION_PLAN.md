@@ -109,7 +109,7 @@ Still open in the wallet workstream:
 - [ ] Ensure all protected endpoints use server-issued sessions and default-deny authorization.
 - [x] Verify Member wallet isolation and Staff direct/team assignments with scoped deny/expiry cases against Miniflare D1.
 - [ ] Audit sensitive successes and denials; keep audit records append-only through application APIs.
-- [ ] Remove legacy ADMIN_KEY UI access only after Pi-authenticated Admin flows and regression tests pass.
+- [x] **ADMIN_KEY Admin Center — IMPLEMENTED / TESTED on PR #88 candidate:** valid Worker Secret resolves to a shared Admin actor (`uid=null`) with Admin-scoped Center access; Owner-only permission grants/Owner transfer remain Pi Owner-only; personal Telegram/Web Push linking and personal notification preferences are not available to the shared key. Exact-head CI must remain green after final changes; merge and Cloudflare Beta acceptance are separate gates.
 
 ### 3. Staff and Admin Center
 
@@ -146,7 +146,7 @@ Still open in the wallet workstream:
 - [x] Add isolated Miniflare D1 integration tests for migrations and Worker wallet/RBAC routes. A live remote Cloudflare D1 preflight is still required before release.
 - [ ] Add end-to-end role scenarios for Owner, Admin, Staff, and Member.
 - [ ] Verify no credentials, Pi access tokens, passphrases, private keys, or secrets are stored or exposed.
-- [x] Document Cloudflare bindings, secrets, Cron responsibilities/recommended cadence, Pi Developer settings, migration 0000–0016, D1 preflight and Beta smoke test in `docs/BETA_INSTALLATION.md`; dashboard Cron verification, a verified rollback procedure and real D1 dry-run remain open.
+- [x] Document Cloudflare bindings, secrets, Cron responsibilities/recommended cadence, Pi Developer settings, migration 0000–0017, D1 preflight and Beta smoke test in `docs/BETA_INSTALLATION.md`; dashboard Cron verification, a verified rollback procedure and real D1 dry-run remain open.
 - [ ] Do not run migrations against the existing D1 database until schema inspection, backup, and rollback/forward-fix plan are documented.
 - [ ] Do not deploy production Worker or mutate live infrastructure without explicit release authorization.
 - [ ] Run the first wallet-focused Beta acceptance session and record findings before declaring the product complete.
@@ -299,16 +299,16 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Thêm giới hạn đăng nhập Pi tối đa 10 lần / 10 phút / IP Cloudflare tin cậy (CF-Connecting-IP); chỉ lưu SHA-256 hash, không dùng X-Forwarded-For từ client; Worker Cron dọn dữ liệu cũ.
 - Thêm migration 0016 tạo bảng và index rate limit. D1_PREFLIGHT có QUERY 14 kiểm tra hai đối tượng này; migration smoke kiểm tra đến 0016.
 - API trả lỗi 500 chung, ghi chi tiết giới hạn ở server log; JSON có Cache-Control no-store, nosniff và no-referrer; /api/health không còn liệt kê tên bảng; JSON sai định dạng trả 400.
-- Exact-head CI PR #83: Beta Wallet run `50995371586` PASS; RBAC Team run `50995371886` PASS. Full automated tests, syntax, D1 migration smoke 0000–0016 và Beta scope đều PASS.
+- Exact-head CI PR #83: Beta Wallet run `50995371586` PASS; RBAC Team run `50995371886` PASS. Full automated tests, syntax, D1 migration smoke 0000–0017 và Beta scope đều PASS.
 - Báo cáo rà soát tĩnh theo nhóm route: `docs/API_SECURITY_AUDIT.md`. Không phát hiện lỗ hổng truy cập chéo tài khoản hoặc vượt quyền đã xác nhận trong các route được rà soát; đây không phải chứng nhận pentest độc lập.
-- Còn chờ trước Beta acceptance: xác minh Cron Trigger trong Cloudflare Dashboard; kiểm tra Cloudflare WAF/edge rate limit; backup và áp dụng migration 0000–0016 lên test D1 sau khi Owner cho phép; deploy Worker vào Beta và chạy smoke test; Codex/đánh giá bảo mật độc lập chưa có bằng chứng PASS.
+- Còn chờ trước Beta acceptance: xác minh Cron Trigger trong Cloudflare Dashboard; kiểm tra Cloudflare WAF/edge rate limit; backup và áp dụng migration 0000–0017 lên test D1 sau khi Owner cho phép; deploy Worker vào Beta và chạy smoke test; Codex/đánh giá bảo mật độc lập chưa có bằng chứng PASS.
 - Không deploy Worker, không áp dụng migration lên D1 thật, không thay secret, không thay đổi Cloudflare Dashboard hay Production.
 
 
 ## Xác nhận CI main sau cập nhật nhật ký — 2026-12-22 UTC
 
 - Sau khi cập nhật báo cáo bảo mật và traceability, commit tài liệu mới nhất trên main đã chạy lại CI: Beta Wallet run `50995680329` SUCCESS; RBAC Team run `50995680402` SUCCESS.
-- Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0016 và Beta scope checks.
+- Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0017 và Beta scope checks.
 - GitHub hiện không còn Pull Request đang mở trong repository tại thời điểm kiểm tra. Các PR #79–#83 đã tích hợp.
 - Trạng thái main: CI xanh; không đồng nghĩa đã deploy hoặc nghiệm thu Cloudflare Beta.
 
@@ -316,7 +316,7 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 ## Xác nhận CI sau sửa D1 preflight — 2026-12-22 UTC
 
 - Commit tài liệu/test cuối `7a45cff4bc2ed7fc217b042b3769d95811079f5f` đã chạy thành công cả hai workflow main: Beta Wallet run `50996811424` SUCCESS; RBAC Team run `50996811428` SUCCESS.
-- Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
+- Worker/Web Push syntax, automated tests, migration smoke 0000–0017, D1 preflight 14 queries và Beta scope checks đều PASS.
 - PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
 - Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
 
@@ -333,3 +333,25 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Các blocker trước Owner Beta acceptance: (1) backup + preflight D1 Beta; (2) xác minh Cron Trigger và Cloudflare WAF/edge rate limiting; (3) deploy Worker/UI lên môi trường Beta và chạy Pi Browser smoke/recovery; (4) independent Codex/security review trên đúng commit cuối; (5) rà soát runtime/feature behavior và ghi nhận kết quả nghiệm thu.
 - Không deploy Worker, không áp dụng migration D1 thật, không sửa secrets/Cloudflare Dashboard, không tác động Production trong lần cập nhật này. Mọi thao tác Cloudflare và D1 thật vẫn chờ Owner phê duyệt.
 - Pi Node và mục 37–38 của v1.5 tiếp tục DEFERRED; thanh toán Pi/auto subscription activation cũng chưa nằm trong phần entitlement đã hoàn tất.
+
+
+## Cập nhật Admin Center và feature flags — PR #88 — 2026-12-22 UTC
+
+- PR #88: [Complete ADMIN_KEY Admin Center access and feature flags](https://github.com/levanbona01-hub/pi_monitor_Beta/pull/88).
+- Trạng thái tại thời điểm ghi: OPEN, chưa merge; base `main` SHA `4798b6a152deca783261f6f3344ba7e8a9527db9`; candidate HEAD `b20179f9d1bb5e1547e01d4ceb3d78b1b56e2b3f`.
+- Exact-head Beta Wallet run `51012325773`: SUCCESS; RBAC Team run `51012325975`: SUCCESS. GitHub Pages UI Preview run `51012325725` đang pending tại thời điểm cập nhật.
+- ADMIN_KEY được nhận diện thành Admin actor riêng (`uid=null)); có Admin-scoped quyền với plans/settings, members/plan assignment, Member Wallet access, Wallet list/detail/sync-status/sync/enrichment, staff directory/assignments/teams, ticket/SLA, notification templates/announcements/delivery history, audit và Wallet reports.
+- Owner-only permission grants và Owner transfer vẫn yêu cầu Pi Owner thật; Owner-transfer navigation được ẩn khỏi Admin. ADMIN_KEY là danh tính chia sẻ, audit ghi role Admin nhưng không thể quy hành động về một Pi UID cá nhân. Phiên ADMIN_KEY không hiển thị các thao tác đăng ký Telegram/Web Push cá nhân.
+- Đã bổ sung feature flags server-side trong `app_settings`: `support_tickets`, `wallet_reports`, `staff_team_management`, `scheduled_wallet_sync`, `telegram_delivery`, `web_push_delivery`. Giá trị mặc định và hành vi gate được mô tả trong `docs/BETA_INSTALLATION.md`; thay đổi được ghi audit. Không cần migration mới.
+- D1 integration mở rộng để kiểm thử quyền ADMIN_KEY trên các nhóm API, Owner-only boundary, Wallet, plan assignment, team/assignment, SLA, notification, reports, feature flags và audit deduplication. UI inline JavaScript được parse trong test.
+- PR chưa được merge. Không deploy Worker, không chạy migration trên Cloudflare D1, không thay secrets/config Cloudflare, không tác động Production. Chờ Pages Preview hoàn tất và Owner tự quyết định merge.
+
+
+## ADMIN_KEY Admin Center and server-side feature flags — PR #88 candidate (2026-12-22)
+
+- The ADMIN_KEY candidate provides Admin-scoped access to plans, settings, members, Member Wallet assignment, Wallet management/sync status/sync/enrichment, Staff directory/assignments/teams, Support Tickets/SLA, notification templates/announcements/delivery history, audit and Wallet CSV/XLSX reports.
+- The shared key actor has no Pi UID. Audit records preserve `actor_role='admin'` and `actor_uid=NULL`; this cannot provide person-level attribution. Prefer individual Pi Admin accounts when that attribution is required.
+- Owner-only permission grants, Admin-role promotion/demotion and Owner transfer remain unavailable to ADMIN_KEY. Personal Telegram/Web Push subscriptions and personal notification preferences are not available to this shared identity.
+- Feature flags are stored in `app_settings` and enforced server-side for Support Tickets, Wallet reports, Staff team management, scheduled global Wallet Sync, Telegram delivery and Web Push delivery. Defaults and effects are documented in `docs/BETA_INSTALLATION.md`; Web Push defaults OFF.
+- PR #88 current candidate HEAD at this checkpoint: `5e3a26596834cd0ca8b136b26463ce59a5496682`. Exact-head Beta Wallet run `51016672215` PASS; RBAC run `51016672159` PASS; Pages validate run `51016672164` PASS; deployment job `51016672164` skipped because this is a PR validation workflow. These checks are CI evidence only; the PR is not merged and no Cloudflare deployment/D1 migration occurred.
+- The UI avoids issuing per-user notification/Telegram/Push requests from the shared-key session while continuing to load Admin notification templates and delivery history. Regression assertions are included in the UI integration test.

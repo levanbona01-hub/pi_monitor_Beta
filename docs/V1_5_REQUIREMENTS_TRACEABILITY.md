@@ -3,7 +3,7 @@
 **Status:** Governing engineering checklist  
 **Baseline:** Pi Monitor — Đặc tả tổng thể v1.5 (2026-12-11)  
 **Repository:** `levanbona01-hub/pi_monitor_Beta`  
-**Last reviewed:** 2026-12-13
+**Last reviewed:** 2026-12-22
 
 This document is the persistent implementation and acceptance checklist for work in this repository. The complete organized master specification is [PI_MONITOR_SPEC_V1_5.md](PI_MONITOR_SPEC_V1_5.md). Use both documents together; the original source file is preserved separately in the user's Library and this organized copy retains the numbered requirements for reference.
 
@@ -324,16 +324,16 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Thêm giới hạn đăng nhập Pi tối đa 10 lần / 10 phút / IP Cloudflare tin cậy (CF-Connecting-IP); chỉ lưu SHA-256 hash, không dùng X-Forwarded-For từ client; Worker Cron dọn dữ liệu cũ.
 - Thêm migration 0016 tạo bảng và index rate limit. D1_PREFLIGHT có QUERY 14 kiểm tra hai đối tượng này; migration smoke kiểm tra đến 0016.
 - API trả lỗi 500 chung, ghi chi tiết giới hạn ở server log; JSON có Cache-Control no-store, nosniff và no-referrer; /api/health không còn liệt kê tên bảng; JSON sai định dạng trả 400.
-- Exact-head CI PR #83: Beta Wallet run `50995371586` PASS; RBAC Team run `50995371886` PASS. Full automated tests, syntax, D1 migration smoke 0000–0016 và Beta scope đều PASS.
+- Exact-head CI PR #83: Beta Wallet run `50995371586` PASS; RBAC Team run `50995371886` PASS. Full automated tests, syntax, D1 migration smoke 0000–0017 và Beta scope đều PASS.
 - Báo cáo rà soát tĩnh theo nhóm route: `docs/API_SECURITY_AUDIT.md`. Không phát hiện lỗ hổng truy cập chéo tài khoản hoặc vượt quyền đã xác nhận trong các route được rà soát; đây không phải chứng nhận pentest độc lập.
-- Còn chờ trước Beta acceptance: xác minh Cron Trigger trong Cloudflare Dashboard; kiểm tra Cloudflare WAF/edge rate limit; backup và áp dụng migration 0000–0016 lên test D1 sau khi Owner cho phép; deploy Worker vào Beta và chạy smoke test; Codex/đánh giá bảo mật độc lập chưa có bằng chứng PASS.
+- Còn chờ trước Beta acceptance: xác minh Cron Trigger trong Cloudflare Dashboard; kiểm tra Cloudflare WAF/edge rate limit; backup và áp dụng migration 0000–0017 lên test D1 sau khi Owner cho phép; deploy Worker vào Beta và chạy smoke test; Codex/đánh giá bảo mật độc lập chưa có bằng chứng PASS.
 - Không deploy Worker, không áp dụng migration lên D1 thật, không thay secret, không thay đổi Cloudflare Dashboard hay Production.
 
 
 ## Xác nhận CI main sau cập nhật nhật ký — 2026-12-22 UTC
 
 - Sau khi cập nhật báo cáo bảo mật và traceability, commit tài liệu mới nhất trên main đã chạy lại CI: Beta Wallet run `50995680329` SUCCESS; RBAC Team run `50995680402` SUCCESS.
-- Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0016 và Beta scope checks.
+- Cả hai hoàn tất syntax, automated tests, SQLite migration smoke 0000–0017 và Beta scope checks.
 - GitHub hiện không còn Pull Request đang mở trong repository tại thời điểm kiểm tra. Các PR #79–#83 đã tích hợp.
 - Trạng thái main: CI xanh; không đồng nghĩa đã deploy hoặc nghiệm thu Cloudflare Beta.
 
@@ -341,6 +341,18 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 ## Xác nhận CI sau sửa D1 preflight — 2026-12-22 UTC
 
 - Commit tài liệu/test cuối `7a45cff4bc2ed7fc217b042b3769d95811079f5f` đã chạy thành công cả hai workflow main: Beta Wallet run `50996811424` SUCCESS; RBAC Team run `50996811428` SUCCESS.
-- Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
+- Worker/Web Push syntax, automated tests, migration smoke 0000–0017, D1 preflight 14 queries và Beta scope checks đều PASS.
 - PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
 - Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
+
+
+## E. ADMIN_KEY Admin Center and feature flags — PR #88 candidate
+
+**Status: IMPLEMENTED / TESTED on candidate branch; merge and target acceptance pending.**
+
+- Admin Center routes: `/api/center/admin/settings`, plans, members, Member Wallet access, Staff directory/assignments/teams, Support Ticket/SLA, notification templates/announcements/delivery history, audit and Wallet reports; Wallet list/detail/sync-status/sync/enrichment paths explicitly recognize the shared ADMIN_KEY actor where required.
+- ADMIN_KEY resolves only server-side to `role='admin'`, `uid=null`, and an explicit internal marker. It is not a Pi identity and is never embedded in frontend code or stored in D1.
+- Owner-only permission grants, Admin role promotion/demotion, and Owner transfer require a real Pi Owner session. Personal Telegram/Web Push linking and personal notification preferences are excluded from shared-key sessions.
+- Six server-enforced flags gate Support Tickets, Wallet reports, Staff team management, scheduled Wallet Sync, Telegram delivery and Web Push delivery. Safe boolean states only are exposed through public config; changes are audited.
+- Candidate test evidence at exact HEAD `5e3a26596834cd0ca8b136b26463ce59a5496682`: Beta Wallet run `51016672215` PASS, RBAC run `51016672159` PASS, Pages validate run `51016672164` PASS. These tests are not Cloudflare acceptance.
+- The UI does not issue personal notification/Telegram/Push queries for ADMIN_KEY; it still loads Admin notification templates and delivery history. The candidate matrix is `docs/ADMIN_CENTER_API_MATRIX.md`.

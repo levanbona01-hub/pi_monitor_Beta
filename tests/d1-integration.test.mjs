@@ -75,11 +75,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
         .bind(hash, uid, expires).run();
       return token;
     }
-    async function api(path, { method = 'GET', token = ownerToken, body, adminKey = false } = {}) {
+    async function api(path, { method = 'GET', token = ownerToken, body, adminKey = false, extraHeaders = {} } = {}) {
       const headers = {};
       if (token) headers.Authorization = 'Bearer ' + token;
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (adminKey) headers.Authorization = 'Bearer integration-admin-key';
+      Object.assign(headers,extraHeaders);
       return mf.dispatchFetch('https://pi-monitor-test.local' + path, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body)
       });
@@ -96,6 +97,32 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const unlinkedToken = await addSession('member-2', 'unlinked-integration-token');
     const staffToken = await addSession('staff-1', 'staff-integration-token');
     const adminToken = await addSession('admin-1', 'admin-integration-token');
+
+    // Invalid credentials are throttled independently from valid Pi sessions and the Pi-login bucket.
+    const invalidAdminIp='198.51.100.77';
+    for(let attempt=0;attempt<10;attempt++){
+      const invalid=await api('/api/center/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':invalidAdminIp,'X-Forwarded-For':'203.0.113.'+attempt}});
+      assert.equal(invalid.status,401);
+    }
+    const blockedAdmin=await api('/api/center/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':invalidAdminIp}});
+    assert.equal(blockedAdmin.status,429);
+    const invalidAdminHash=createHash('sha256').update('admin-auth:'+invalidAdminIp).digest('hex');
+    const invalidAdminRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(invalidAdminHash).first();
+    assert.equal(Number(invalidAdminRate.attempt_count),11);
+    // A valid shared key remains usable from the same IP after invalid attempts.
+    assert.equal((await api('/api/center/admin/plans',{adminKey:true,extraHeaders:{'CF-Connecting-IP':invalidAdminIp}})).status,200);
+    // Legacy ADMIN_KEY endpoints share the same invalid-credential protection.
+    const legacyInvalid=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
+    assert.equal(legacyInvalid.status,401);
+    for(let attempt=0;attempt<9;attempt++){
+      const invalid=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
+      assert.equal(invalid.status,401);
+    }
+    const blockedLegacy=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
+    assert.equal(blockedLegacy.status,429);
+    const legacyHash=createHash('sha256').update('admin-auth:198.51.100.78').digest('hex');
+    const legacyRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(legacyHash).first();
+    assert.equal(Number(legacyRate.attempt_count),11);
 
     const walletAddress = 'G' + 'A'.repeat(55);
     await db.prepare("INSERT INTO wallets(wallet_name,address,history_mode,history_limit,enabled) VALUES(?,?,'all',400,1)")
@@ -540,6 +567,259 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 403);
     response = await api('/api/center/admin/settings', { token: adminToken });
     assert.equal(response.status, 403);
+    // ADMIN_KEY authenticates as a full Admin actor across the Pi Admin Center APIs.
+    response = await api('/api/center/admin/plans', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/plans', { method: 'POST', adminKey: true, body: {
+      plan_code: 'KEYADMIN', plan_name: 'ADMIN_KEY plan', price_amount: '2', wallet_limit: 5, history_limit: 900,
+      features: { wallet_history: 'full' }, is_active: false, is_public: false
+    }});
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyAdminPlanId = (await response.json()).plan_id;
+    response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: true, is_public: true } });
+    assert.equal(response.status, 200, await response.clone().text());
+    const keyAdminPlan = await db.prepare('SELECT is_active,is_public FROM plans WHERE id=?').bind(keyAdminPlanId).first();
+    assert.equal(Number(keyAdminPlan.is_active), 1);
+    assert.equal(Number(keyAdminPlan.is_public), 1);
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { plan_code: 'KEYADMIN' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await db.prepare('SELECT plan_code FROM pi_auth_members WHERE uid=?').bind('member-1').first()).plan_code, 'KEYADMIN');
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { plan_code: 'FREE' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { role: 'admin' }
+    });
+    assert.equal(response.status, 403, 'ADMIN_KEY must not promote a Member to Admin');
+    assert.equal((await db.prepare('SELECT role FROM pi_auth_members WHERE uid=?').bind('member-1').first()).role, 'member');
+    response = await api('/api/center/admin/members/admin-1', {
+      method: 'PATCH', adminKey: true, body: { status: 'suspended' }
+    });
+    assert.equal(response.status, 403, 'ADMIN_KEY must not modify another Admin account');
+    response = await api('/api/center/wallets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    const keyWalletList = await response.json();
+    assert.equal(keyWalletList.can_manage, true);
+    assert.ok(keyWalletList.wallets.some(wallet => Number(wallet.id) === walletId));
+    response = await api('/api/center/wallets/' + walletId, { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).wallet.id, walletId);
+    response = await api('/api/center/wallets/' + walletId + '/sync-status', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/wallets/' + walletId, {
+      method: 'PATCH', adminKey: true, body: { wallet_name: 'Integration Wallet' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const adminCreatedAddress='G'+'C'.repeat(55);
+    response = await api('/api/center/admin/wallets', {
+      method: 'POST', adminKey: true, body: {
+        wallet_name: 'ADMIN_KEY Created Wallet', address: adminCreatedAddress, history_mode: 'all', history_limit: 400
+      }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const adminCreatedWallet = await db.prepare('SELECT id FROM wallets WHERE address=?').bind(adminCreatedAddress).first();
+    assert.ok(Number(adminCreatedWallet?.id)>0, 'ADMIN_KEY must create a Wallet through the Admin API');
+    response = await api('/api/center/admin/members/member-1/wallets', {
+      method: 'PUT', adminKey: true, body: { wallet_ids: [walletId] }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1/wallets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).wallet_ids.includes(walletId));
+    response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: false, is_public: false } });
+    assert.equal(response.status, 200, await response.clone().text());
+    // Exercise the complete Admin Center surface with the ADMIN_KEY actor (uid=null).
+    response = await api('/api/center/admin/members', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).members.some(member => member.uid === 'member-1'));
+    response = await api('/api/center/admin/staff-directory', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-assignments', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/staff-teams', {
+      method: 'POST', adminKey: true, body: { team_code: 'KEYOPS', team_name: 'ADMIN_KEY Operations' }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyTeamId = (await response.json()).team_id;
+    const keyTeam = await db.prepare('SELECT created_by_uid FROM pi_auth_staff_teams WHERE id=?').bind(keyTeamId).first();
+    assert.equal(keyTeam.created_by_uid, null);
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId + '/members', {
+      method: 'POST', adminKey: true, body: { uid: 'staff-1' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId + '/members', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).members.some(member => member.uid === 'staff-1'), true);
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId, {
+      method: 'PATCH', adminKey: true, body: { team_name: 'ADMIN_KEY Operations Updated', is_active: false }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId + '/members', {
+      method: 'DELETE', adminKey: true, body: { uid: 'staff-1' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId, { method: 'DELETE', adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/staff-assignments', {
+      method: 'POST', adminKey: true, body: { staff_uid: 'staff-1', member_uid: 'member-1' }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyAssignment = await db.prepare('SELECT assigned_by_uid FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?')
+      .bind('staff-1', 'member-1').first();
+    assert.equal(keyAssignment.assigned_by_uid, null);
+    response = await api('/api/center/admin/staff-assignments/staff-1/member-1', { method: 'DELETE', adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { status: 'suspended' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { status: 'active' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/ticket-sla-policies', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/ticket-sla-policies', {
+      method: 'POST', adminKey: true, body: {
+        category: 'technical', priority: 'normal', first_response_target_minutes: 60,
+        resolution_target_minutes: 480, pause_on_waiting_member: true, is_active: true
+      }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keySlaId = (await response.json()).policy.id;
+    response = await api('/api/center/admin/ticket-sla-policies/' + keySlaId, {
+      method: 'PATCH', adminKey: true, body: {
+        category: 'technical', priority: 'normal', first_response_target_minutes: 90,
+        resolution_target_minutes: 600, pause_on_waiting_member: true, is_active: true
+      }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/ticket-sla-policies/' + keySlaId, { method: 'DELETE', adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/notification-templates', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/notification-templates', {
+      method: 'POST', adminKey: true, body: {
+        template_key: 'admin_key_test', channel: 'telegram', title_template: 'Test',
+        body_template: 'Wallet {{wallet_name}}', variables: ['wallet_name']
+      }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyTemplateId = (await response.json()).template_id;
+    response = await api('/api/center/admin/notification-templates/' + keyTemplateId + '/activate', {
+      method: 'POST', adminKey: true
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/admin/notification-templates/' + keyTemplateId + '/test', { method: 'POST', adminKey: true })).status, 403);
+    response = await api('/api/center/admin/notification-deliveries', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/notifications/announcements', {
+      method: 'POST', adminKey: true, body: { title: 'Admin key test announcement', body: 'Admin key announcement delivery test.' }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    response = await api('/api/center/admin/audit', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/tickets/options', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/tickets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/reports/export-options', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).wallets.some(wallet => Number(wallet.id) === walletId));
+    const betaFlags = (await (await api('/api/public/config')).json()).feature_flags;
+    assert.equal(betaFlags.support_tickets, true);
+    assert.equal(betaFlags.wallet_reports, true);
+    assert.equal(betaFlags.staff_team_management, true);
+    assert.equal(betaFlags.web_push_delivery, false);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_support_tickets: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/tickets', { adminKey: true })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_support_tickets: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_wallet_reports: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/reports/export-options', { adminKey: true })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_wallet_reports: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_staff_team_management: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const disabledTeams = await (await api('/api/center/admin/staff-teams', { adminKey: true })).json();
+    assert.equal(disabledTeams.permissions.enabled, false);
+    assert.equal(disabledTeams.teams.length, 0);
+    assert.equal((await api('/api/center/admin/staff-teams', {
+      method: 'POST', adminKey: true, body: { team_code: 'DISABLED', team_name: 'Disabled Team' }
+    })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_staff_team_management: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_telegram_delivery: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/telegram/link-code', { method: 'POST', adminKey: true })).status, 404);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_telegram_delivery: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/telegram/link-code', { method: 'POST', adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notification-preferences', { method: 'PATCH', adminKey: true, body: { telegram: true } })).status, 403);
+    assert.equal((await api('/api/center/notification-settings', { method: 'PATCH', adminKey: true, body: { delivery_mode: 'instant' } })).status, 403);
+    assert.equal((await api('/api/center/notifications', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notifications/read-all', { method: 'POST', adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notifications/1/read', { method: 'POST', adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notification-preferences', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/notification-settings', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/reports/daily', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/telegram/link-status', { adminKey: true })).status, 403);
+    assert.equal((await api('/api/center/push/status', { adminKey: true })).status, 403);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_web_push_delivery: true } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/push/subscription', { method: 'POST', adminKey: true, body: {} })).status, 403);
+    response = await api('/api/center/admin/settings', {
+      method: 'PATCH', adminKey: true, body: { settings: { feature_flag_web_push_delivery: false } }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const pushConfig = await (await api('/api/center/push/config', { adminKey: true })).json();
+    assert.equal(pushConfig.feature_enabled, false);
+    assert.equal((await api('/api/center/push/subscription', { method: 'POST', adminKey: true, body: {} })).status, 404);
+
+    // Owner-only permission administration remains unavailable to ADMIN_KEY.
+    response = await api('/api/center/admin/permission-grants', { adminKey: true });
+    assert.equal(response.status, 403);
+
+    // Owner-only ownership transfer remains protected from ADMIN_KEY.
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', adminKey: true, body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 403);
+    response = await api('/api/center/admin/owner-transfer', { method: 'POST', adminKey: true, body: { target_uid: 'member-2' } });
+    assert.equal(response.status, 403);
+    const keyOwnerDenials = await db.prepare(`SELECT COUNT(*) AS n FROM pi_auth_audit_log
+      WHERE actor_uid IS NULL AND actor_role='admin' AND action='permission.denied'
+        AND target_id='owner_transfer.create' AND scope_id='/api/center/admin/owner-transfer'
+        AND created_at>=datetime('now','-5 minutes')`).first();
+    assert.equal(Number(keyOwnerDenials.n), 1, 'ADMIN_KEY Owner-only denials must be deduplicated even when actor_uid is NULL');
 
     response = await api('/api/center/admin/plans', { method: 'POST', body: {
       plan_code: 'BASIC', plan_name: 'BASIC', description: 'Wallet Beta package',
@@ -697,6 +977,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
 });
 
 
+test('Nexus Center inline JavaScript parses without syntax errors', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+    .map(match => match[1]).filter(source => source.trim());
+  assert.ok(scripts.length > 0, 'expected an inline application script');
+  for (const source of scripts) assert.doesNotThrow(() => new Function(source));
+});
+
 test('Admin audit log UI exposes all filters, cursor actions and escaped record details', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   for (const field of ['q','actor_uid','actor_role','action','target_type','target_id','scope_type','scope_id','outcome','from','to']) {
@@ -707,4 +995,11 @@ test('Admin audit log UI exposes all filters, cursor actions and escaped record 
   assert.ok(html.includes('loadAuditLogs(true)'));
   assert.ok(html.includes('Chi tiết thay đổi'));
   assert.ok(html.includes("esc('Request ID: "));
+  assert.ok(html.includes("if(user?.role==='owner')items.push(['owner-transfer','Chuyển nhượng Owner'])"), 'Owner transfer navigation must be limited to a real Pi Owner');
+  assert.ok(html.includes('const personalChannelPanels=adminKey?'), 'ADMIN_KEY must not show personal Telegram/Web Push subscription controls');
+  assert.ok(html.includes("function showLogin(){sessionToken='';adminKey='';user=null;legacyAdmin=false;$('adminKey').value=''"), 'ADMIN_KEY must be cleared from the input on logout');
+  assert.ok(html.includes("await enterApp();$('adminKey').value=''}catch(e){showLogin();toast(e.message)}"), 'ADMIN_KEY must not remain in the input after login success or failure and failed login must reset the UI');
+  assert.ok(html.includes('async function loadNotifications(){if(legacyAdmin||adminKey){notifications=[];return}'), 'ADMIN_KEY must not request personal in-app notifications');
+  assert.ok(html.includes("if(adminKey){telegramLinkStatus={linked:false};"), 'ADMIN_KEY must not request personal Telegram, Push, or notification-preference records');
+  assert.ok(html.includes("req('/api/center/admin/notification-templates'),req('/api/center/admin/notification-deliveries')"), 'ADMIN_KEY must retain Admin notification template and delivery access');
 });
