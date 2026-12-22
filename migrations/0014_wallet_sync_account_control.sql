@@ -67,3 +67,15 @@ INSERT OR IGNORE INTO wallet_sync_scheduler_state(id,next_run_at) VALUES(1,CURRE
 INSERT OR IGNORE INTO app_settings(setting_key,setting_value) VALUES
   ('wallet_sync_auto_enabled','false'),
   ('default_sync_interval','300');
+
+-- A Wallet may have only one queued/running sync item across all job types.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_sync_job_items_one_active_wallet
+  ON wallet_sync_job_items(wallet_id) WHERE status IN ('queued','running');
+
+-- Lease prevents overlapping Cron invocations from creating unbounded sync concurrency.
+CREATE TABLE IF NOT EXISTS wallet_sync_worker_lock (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  lock_token TEXT,
+  locked_until TEXT
+);
+INSERT OR IGNORE INTO wallet_sync_worker_lock(id,lock_token,locked_until) VALUES(1,NULL,NULL);
