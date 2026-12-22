@@ -653,6 +653,13 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(response.status, 201, await response.clone().text());
     response = await api('/api/center/admin/audit', { adminKey: true });
     assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/tickets/options', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/tickets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/reports/export-options', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).wallets.some(wallet => Number(wallet.id) === walletId));
 
     // Owner-only permission administration remains unavailable to ADMIN_KEY.
     response = await api('/api/center/admin/permission-grants', { adminKey: true });
@@ -824,6 +831,14 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
   }
 });
 
+
+test('Nexus Center inline JavaScript parses without syntax errors', async () => {
+  const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
+  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+    .map(match => match[1]).filter(source => source.trim());
+  assert.ok(scripts.length > 0, 'expected an inline application script');
+  for (const source of scripts) assert.doesNotThrow(() => new Function(source));
+});
 
 test('Admin audit log UI exposes all filters, cursor actions and escaped record details', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
