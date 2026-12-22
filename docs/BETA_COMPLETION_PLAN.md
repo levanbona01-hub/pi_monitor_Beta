@@ -366,3 +366,10 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Source commit: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`. CI pending; chưa tuyên bố UI đã nghiệm thu.
 - Gate tiếp theo: kiểm tra diff, mở PR, chạy Pages validate + Beta Wallet + RBAC checks trên exact head, xử lý lỗi nếu có, sau đó chờ Owner merge.
 - Cloudflare: chưa deploy UI/Worker; D1 migrations 0000–0017 chưa được áp dụng vào D1 thật; chưa xác minh Cron Trigger/WAF/secrets trên Dashboard. Chỉ thử nghiệm sau khi Owner thực hiện các bước trong `docs/BETA_INSTALLATION.md`; không thay đổi Production.
+
+
+### UI runtime health và regression test — 2026-12-22 UTC
+
+- Thêm runtime health panel ở Overview; dùng `GET /api/health` không gửi session/ADMIN_KEY, chỉ phản ánh Worker version và D1 connectivity thực tế. Không hiển thị trạng thái Cron/WAF giả định.
+- Thêm UI regression test cho role navigation, health endpoint, D1 status và Wallet Beta scope.
+- Latest commit: `c8ec206499a8b159737ca1573dab959953a358ff`; chờ CI exact-head.
