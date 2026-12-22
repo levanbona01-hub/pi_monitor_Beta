@@ -42,8 +42,8 @@ export default {
       if (url.pathname === '/api/telegram/webhook' && method === 'POST') return handleTelegramWebhook(request,env);
       if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Nexus Monitor API', version: '2.5.0', message: 'Worker is running. Use /api/health.' });
       if (url.pathname === '/api/health' && method === 'GET') {
-        const r = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
-        return json({ success: true, version: '2.5.0', database: 'pi-monitoring-db', tables: (r.results || []).map(x => x.name) });
+        await env.DB.prepare('SELECT 1 AS connected').first();
+        return json({ success: true, version: '2.5.0', database: 'pi-monitoring-db', database_status: 'connected' });
       }
       // Public branding/help settings only; never expose arbitrary app_settings or secrets.
       if (url.pathname === '/api/public/config' && method === 'GET') {
@@ -2887,7 +2887,7 @@ async function isMaintenanceModeEnabled(env) {
   return ['true','1','yes'].includes(String(row?.setting_value||'').trim().toLowerCase());
 }
 function authorize(req,env){if(!env.ADMIN_KEY)return error('Worker chưa cấu hình Secret ADMIN_KEY.',503);const h=req.headers.get('Authorization')||'',v=h.startsWith('Bearer ')?h.slice(7).trim():'';if(v.length!==env.ADMIN_KEY.length)return error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401);let d=0;for(let i=0;i<v.length;i++)d|=v.charCodeAt(i)^env.ADMIN_KEY.charCodeAt(i);return d?error('Không có quyền truy cập. ADMIN_KEY không hợp lệ.',401):null;}
-async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{throw new Error('Nội dung yêu cầu phải là JSON hợp lệ.');}}
+async function readJson(req){try{const x=await req.json();if(!x||typeof x!=='object'||Array.isArray(x))throw 0;return x;}catch{const e=new Error('Nội dung yêu cầu phải là JSON hợp lệ.');e.status=400;throw e;}}
 function validAddress(s){return /^G[A-Z2-7]{55}$/.test(s||'');}
 function clean(s,n){return String(s||'').trim().slice(0,n);}
 function historyMode(v){return String(v||'').toLowerCase()==='partial'?'partial':'all';}
@@ -2903,6 +2903,6 @@ function signedAmount(e){const n=Number(e.amount??e.starting_balance??0);if(e.ty
 function effectLabel(t){return ({account_credited:'Nhận tài sản',account_debited:'Chuyển tài sản',account_created:'Khởi tạo ví',claimable_balance_created:'Tạo khoản khóa',claimable_balance_claimed:'Nhận khoản khóa',trade:'Giao dịch',offer_created:'Tạo lệnh',offer_removed:'Xóa lệnh',offer_updated:'Cập nhật lệnh'})[t]||t||'Biến động';}
 function compareToken(a,b){a=String(a||'');b=String(b||'');if(/^\d+$/.test(a)&&/^\d+$/.test(b)){a=a.replace(/^0+(?=\d)/,'');b=b.replace(/^0+(?=\d)/,'');return a.length===b.length?(a===b?0:a<b?-1:1):a.length<b.length?-1:1;}return a.localeCompare(b);}
 function vnTime(s){const d=new Date(s);if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(d).replace(',','');}
-function cors(){return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,Idempotency-Key','Content-Type':'application/json; charset=utf-8'};}
+function cors(){return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,Idempotency-Key','Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};}
 function json(x,status=200){return new Response(JSON.stringify(x,null,2),{status,headers:cors()});}
 function error(s,status=400){return json({success:false,error:String(s).slice(0,1800)},status);}
