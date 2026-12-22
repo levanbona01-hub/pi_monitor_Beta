@@ -15,7 +15,7 @@ import {
   enqueuePushForNotification, processWebPushOutbox
 } from './web-push.mjs';
 import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
-import { createSupportTicket, getSupportTicket, addSupportTicketMessage, updateSupportTicket } from './support-tickets.mjs';
+import { createSupportTicket, getSupportTicket, addSupportTicketMessage, updateSupportTicket, listSupportTicketSlaPolicies, saveSupportTicketSlaPolicy, deactivateSupportTicketSlaPolicy, evaluateSupportTicketSla } from './support-tickets.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -240,6 +240,26 @@ export default {
           return json(result);
         }
       }
+      if(url.pathname==='/api/center/admin/ticket-sla-policies'){
+        if(env.PI_AUTH_ENABLED!=='true')return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);if(!actor)return error('Phiên đăng nhập không hợp lệ.',401);
+        if(!['owner','admin'].includes(actor.role))return error('Chỉ Owner/Admin được quản lý chính sách SLA.',403);
+        if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.manage'))return error('Thiếu quyền tickets.manage.',403);
+        if(method==='GET')return json({success:true,policies:await listSupportTicketSlaPolicies(env)});
+        if(method==='POST'){const body=await readJson(request),result=await saveSupportTicketSlaPolicy(env,actor,body);if(result.error)return error(result.error,result.status||400);return json(result,201);}
+        return error('Phương thức không được hỗ trợ cho chính sách SLA.',405);
+      }
+      const slaPolicyRoute=url.pathname.match(/^\\/api\\/center\\/admin\\/ticket-sla-policies\\/(\\d+)$/);
+      if(slaPolicyRoute){
+        if(env.PI_AUTH_ENABLED!=='true')return error('Pi Authentication chưa được bật.',404);
+        const actor=await readPiSession(request,env);if(!actor)return error('Phiên đăng nhập không hợp lệ.',401);
+        if(!['owner','admin'].includes(actor.role))return error('Chỉ Owner/Admin được quản lý chính sách SLA.',403);
+        if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.manage'))return error('Thiếu quyền tickets.manage.',403);
+        const id=Number(slaPolicyRoute[1]);
+        if(method==='PATCH'){const body=await readJson(request),result=await saveSupportTicketSlaPolicy(env,actor,body,id);if(result.error)return error(result.error,result.status||400);return json(result);}
+        if(method==='DELETE'){const result=await deactivateSupportTicketSlaPolicy(env,actor,id);if(result.error)return error(result.error,result.status||400);return json(result);}
+        return error('Phương thức không được hỗ trợ cho chính sách SLA.',405);
+      }
       if (url.pathname === '/api/center/tickets/options' && method==='GET') {
         if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
         const actor=await readPiSession(request,env);
@@ -264,6 +284,7 @@ export default {
         if (!actor) return error('Phiên đăng nhập không hợp lệ.',401);
         if(actor.role==='admin'&&!await centerAdminAllowed(actor,'tickets.view'))return error('Thiếu quyền tickets.view.',403);
         if(!['owner','admin','staff','member'].includes(actor.role))return error('Không có quyền xem phiếu hỗ trợ.',403);
+        await evaluateSupportTicketSla(env);
         const statusFilter=url.searchParams.get('status')||'';
         const limit=Math.max(1,Math.min(50,Number(url.searchParams.get('limit'))||20));
         const cursorRaw=url.searchParams.get('cursor');
@@ -314,7 +335,7 @@ export default {
           params.push(cursor);
         }
         const whereSql=filters.join(' AND ');
-        const rows=await env.DB.prepare('SELECT t.*,m.username AS requester_username,s.username AS assigned_staff_username,tm.team_name AS assigned_team_name FROM pi_support_tickets t LEFT JOIN pi_auth_members m ON m.uid=t.requester_uid LEFT JOIN pi_auth_members s ON s.uid=t.assigned_staff_uid LEFT JOIN pi_auth_staff_teams tm ON tm.id=t.assigned_team_id WHERE '+whereSql+' ORDER BY t.id DESC LIMIT ?')
+        const rows=await env.DB.prepare('SELECT t.*,CASE WHEN t.sla_policy_id IS NULL THEN 'not_configured' WHEN t.sla_paused_at IS NOT NULL THEN 'paused' WHEN t.sla_breached_at IS NOT NULL THEN 'breached' WHEN (t.first_response_at IS NULL AND t.first_response_due_at<=CURRENT_TIMESTAMP) OR (t.resolution_due_at<=CURRENT_TIMESTAMP AND t.status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) THEN 'overdue' ELSE 'on_track' END AS sla_state,m.username AS requester_username,s.username AS assigned_staff_username,tm.team_name AS assigned_team_name FROM pi_support_tickets t LEFT JOIN pi_auth_members m ON m.uid=t.requester_uid LEFT JOIN pi_auth_members s ON s.uid=t.assigned_staff_uid LEFT JOIN pi_auth_staff_teams tm ON tm.id=t.assigned_team_id WHERE '+whereSql+' ORDER BY t.id DESC LIMIT ?')
           .bind(...params,limit+1).all();
         const hasMore=(rows.results||[]).length>limit;
         const tickets=(rows.results||[]).slice(0,limit);
@@ -341,6 +362,7 @@ export default {
         const ticket=await env.DB.prepare('SELECT * FROM pi_support_tickets WHERE id=?').bind(ticketId).first();
         if(!ticket)return error('Không tìm thấy phiếu hỗ trợ.',404);
         if(method==='GET'&&!subroute){
+          await evaluateSupportTicketSla(env);
           if(!await canViewSupportTicket(actor,ticket))return error('Bạn không có quyền xem phiếu hỗ trợ này.',403);
           const canManage=await canManageSupportTicket(actor,ticket);
           return json({success:true,can_manage:canManage,ticket:await getSupportTicket(env,ticketId,{includeInternal:canManage,includeEvents:actor.role!=='member'})});
@@ -2069,6 +2091,7 @@ export default {
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
   // to Cloudflare instead of being silently swallowed by waitUntil().
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(evaluateSupportTicketSla(env).catch(error => { console.error('[PiMonitor Cron] support ticket SLA evaluation failed', String(error?.message||error)); throw error; }));
     ctx.waitUntil(runScheduledWalletSyncControl(env).catch(error => {
       console.error('[PiMonitor Cron] wallet sync control failed', {
         message: String(error?.message || error || 'Unknown error').slice(0,300)
