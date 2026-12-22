@@ -41,14 +41,18 @@ async function fixture(){
   return {mf,db,api};
 }
 
-test('Public config exposes only app branding and validated HTTPS support URL',async()=>{
+test('Public config exposes only app branding, validated HTTPS support URL and safe feature flags',async()=>{
   const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('ADMIN_KEY','do-not-expose'),('private_setting','secret-value')").run();
     const response=await mf.dispatchFetch('https://pi-monitor-settings.local/api/public/config');
     assert.equal(response.status,200);
     const body=await response.json();
-    assert.deepEqual(Object.keys(body).sort(),['app_name','success','support_url']);
+    assert.deepEqual(Object.keys(body).sort(),['app_name','feature_flags','success','support_url']);
+    assert.deepEqual(Object.keys(body.feature_flags).sort(),['scheduled_wallet_sync','staff_team_management','support_tickets','telegram_delivery','wallet_reports','web_push_delivery']);
+    assert.equal(body.feature_flags.support_tickets,true);
+    assert.equal(body.feature_flags.wallet_reports,true);
+    assert.equal(body.feature_flags.web_push_delivery,false);
     assert.equal(body.app_name,'Nexus Monitor');
     assert.equal(body.support_url,'');
     assert.equal(JSON.stringify(body).includes('secret-value'),false);
