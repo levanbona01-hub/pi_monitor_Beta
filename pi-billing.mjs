@@ -47,7 +47,7 @@ export async function handlePiBillingRequest(request,env,actor){
    await piRequest(env,'/payments/'+encodeURIComponent(paymentId)+'/complete','POST',{txid});
    const verified=await piRequest(env,'/payments/'+encodeURIComponent(paymentId));
    if(verified?.status?.developer_completed!==true||!validBasicPayment(verified,actor.uid,paidCfg))return fail('Pi chưa xác nhận hoàn tất giao dịch.',409);
-   await env.DB.prepare("INSERT INTO pi_billing_payments(payment_id,uid,plan_code,amount,currency,status,txid,completed_at) VALUES(?,?,'BASIC',?,'PI',?,?,'completed',?,CURRENT_TIMESTAMP) ON CONFLICT(payment_id) DO UPDATE SET status='completed',txid=excluded.txid,to_address=excluded.to_address,billing_period_months=excluded.billing_period_months,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(paymentId,actor.uid,String(paidCfg.basic_price_pi),String(paidCfg.app_wallet_address||''),paidCfg.basic_duration_months,txid).run();
+   await env.DB.prepare("INSERT INTO pi_billing_payments(payment_id,uid,plan_code,amount,currency,to_address,billing_period_months,status,txid,completed_at) VALUES(?,?,'BASIC',?,'PI',?,?,'completed',?,CURRENT_TIMESTAMP) ON CONFLICT(payment_id) DO UPDATE SET status='completed',txid=excluded.txid,to_address=excluded.to_address,billing_period_months=excluded.billing_period_months,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(paymentId,actor.uid,String(paidCfg.basic_price_pi),String(paidCfg.app_wallet_address||''),paidCfg.basic_duration_months,txid).run();
    const current=await subscription(env,actor.uid,cfg),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=addCalendarMonths(base,paidCfg.basic_duration_months);
    await env.DB.prepare("INSERT INTO pi_subscriptions(uid,plan_code,expires_at,last_payment_id) VALUES(?,'BASIC',?,?) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(actor.uid,expires,paymentId).run();
    return json({success:true,subscription:await subscription(env,actor.uid,cfg)});
@@ -56,7 +56,7 @@ export async function handlePiBillingRequest(request,env,actor){
  if(u.pathname==='/api/billing/complete'&&method==='POST'){
   const {paymentId,txid}=await readBody(request);
   if(!validId(paymentId)||typeof txid!=='string'||!/^[a-fA-F0-9]{32,128}$/.test(txid))return fail('Payment ID hoặc TxID không hợp lệ.');
-  const prior=await env.DB.prepare('SELECT uid,status FROM pi_billing_payments WHERE payment_id=?').bind(paymentId).first();
+  const prior=await env.DB.prepare('SELECT uid,status,amount,to_address,billing_period_months FROM pi_billing_payments WHERE payment_id=?').bind(paymentId).first();
   if(!prior||prior.uid!==actor.uid)return fail('Không tìm thấy giao dịch đã được phê duyệt cho tài khoản này.',403);
   if(prior.status==='completed')return json({success:true,already_completed:true,subscription:await subscription(env,actor.uid,cfg)});
   try{
