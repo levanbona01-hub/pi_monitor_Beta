@@ -842,7 +842,7 @@ liệu phải được thiết kế nền tảng từ đầu để tránh phải
 ### Chế độ đồng bộ toàn hệ thống
 - Owner/Admin có thể bật hoặc tắt Global Automatic Wallet Sync và cấu hình chu kỳ chung theo **phút** trong trang quản trị (1–1.440 phút). Giá trị khởi tạo hiện tại là 5 phút; Owner/Admin có thể thay đổi.
 - Khi bật: máy chủ tự đồng bộ toàn bộ Wallet đang được bật theo chu kỳ phút cố định chung do Owner/Admin cấu hình. Member dùng Refresh để đọc dữ liệu đã lưu; gói Free không có Sync thủ công. Gói trả phí có thêm Sync thủ công cấp tài khoản.
-- Khi tắt: không chạy đồng bộ tự động toàn cục; tất cả gói được phép yêu cầu Sync thủ công, tuân theo cooldown của gói tương ứng.
+- Khi tắt: không tạo lịch đồng bộ tự động mới; các Wallet global còn queued được bỏ qua, Wallet đang chạy tại thời điểm tắt được phép hoàn tất. Tất cả gói được phép yêu cầu Sync thủ công, tuân theo cooldown của gói tương ứng.
 - Nút Sync của tài khoản tạo một yêu cầu cho toàn bộ địa chỉ ví thuộc tài khoản đó. Server phải kiểm tra quyền lợi gói, trạng thái Wallet, cooldown, rate limit, hàng đợi, concurrency và chống tạo job trùng.
 
 ### Cooldown theo tài khoản và cấu hình riêng từng gói
