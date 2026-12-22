@@ -2364,7 +2364,7 @@ async function runScheduledWalletSyncControl(env) {
       }
     }
   }
-  await processWalletSyncQueue(env,1);
+  await processWalletSyncQueue(env,3);
   } finally {
     await env.DB.prepare("UPDATE wallet_sync_worker_lock SET lock_token=NULL,locked_until=NULL WHERE id=1 AND lock_token=?").bind(lockToken).run();
   }
