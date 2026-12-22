@@ -184,6 +184,7 @@ WHERE type='index' AND name IN (
   'idx_wallet_sync_logs_wallet_time',
   'idx_wallet_history_wallet_time',
   'idx_wallet_history_wallet_effect',
+  'idx_wallet_history_enrich_candidates',
   'idx_wallet_history_tx_hash',
   'idx_wallet_effects_wallet_created',
   'idx_pi_auth_single_owner',
