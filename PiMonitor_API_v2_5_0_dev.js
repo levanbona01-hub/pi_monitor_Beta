@@ -1768,7 +1768,8 @@ export default {
             env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all()
           ]);
           const canManage=await centerAdminAllowed(actor,'members.manage') && await centerAdminAllowed(actor,'wallets.manage');
-          return json({success:true,member,wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
+          const planLimits=await getMemberPlanLimits(env,memberUid),assignedCount=(accessRows.results||[]).length;
+          return json({success:true,member,plan_limits:planLimits,assigned_wallet_count:assignedCount,over_limit_count:Math.max(0,assignedCount-Number(planLimits?.wallet_limit||0)),wallets:walletRows.results||[],wallet_ids:(accessRows.results||[]).map(x=>Number(x.wallet_id)),can_manage:canManage});
         }
         if (!await centerAdminAllowed(actor,'members.manage',true) || !await centerAdminAllowed(actor,'wallets.manage',true))
           return error('Cần đồng thời quyền members.manage và wallets.manage để thay đổi quyền truy cập ví.',403);
@@ -1783,6 +1784,8 @@ export default {
           const found=new Set((existing.results||[]).map(x=>Number(x.id)));
           if (walletIds.some(id=>!found.has(id))) return error('Có ví không tồn tại trong hệ thống.',400);
         }
+        const planLimits=await getMemberPlanLimits(env,memberUid);
+        if(walletIds.length>Number(planLimits?.wallet_limit||0))return json({success:false,error:'Số Wallet vượt giới hạn của gói '+String(planLimits?.plan_code||'FREE')+'. Gói này cho phép tối đa '+Number(planLimits?.wallet_limit||0)+' Wallet.',plan_limits:planLimits,requested_wallet_count:walletIds.length},409);
         const currentLinks=await env.DB.prepare('SELECT wallet_id FROM pi_member_wallet_access WHERE uid=? ORDER BY wallet_id').bind(memberUid).all();
         const previousWalletIds=(currentLinks.results||[]).map(x=>Number(x.wallet_id));
         const statements=[
@@ -1794,7 +1797,7 @@ export default {
           VALUES(?,?,'member.wallet_access.update','member',?,'success',?,?)`)
           .bind(actor.uid,actor.role,memberUid,JSON.stringify({wallet_ids:previousWalletIds}),
             JSON.stringify({wallet_ids:walletIds})).run();
-        return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds});
+        return json({success:true,message:'Đã cập nhật quyền truy cập Wallet cho thành viên.',wallet_ids:walletIds,plan_limits:planLimits,assigned_wallet_count:walletIds.length});
       }
       const auth = authorize(request, env); if (auth) return auth;
       // Beta foundation admin APIs. These remain ADMIN_KEY-only until Pi Auth + member authorization is enabled.
