@@ -33,6 +33,24 @@ export async function handlePiBillingRequest(request,env,actor){
    return json({success:true,approved:true});
   }catch(e){return fail(e.message,e.status||502)}
  }
+ if(u.pathname==='/api/billing/recover'&&method==='POST'){
+  const {paymentId,txid}=await readBody(request);
+  if(!validId(paymentId)||typeof txid!=='string'||!/^[a-fA-F0-9]{32,128}$/.test(txid))return fail('Payment ID hoặc TxID không hợp lệ.');
+  const prior=await env.DB.prepare('SELECT uid,status FROM pi_billing_payments WHERE payment_id=?').bind(paymentId).first();
+  if(prior&&prior.uid!==actor.uid)return fail('Payment thuộc tài khoản khác.',403);
+  if(prior?.status==='completed')return json({success:true,subscription:await subscription(env,actor.uid)});
+  try{
+   const payment=await piRequest(env,'/payments/'+encodeURIComponent(paymentId));
+   if(!validBasicPayment(payment,actor.uid)||payment?.status?.transaction_verified!==true||String(payment?.transaction?.txid||'')!==txid)return fail('Thanh toán chưa được Pi xác minh hoặc không khớp.',409);
+   await piRequest(env,'/payments/'+encodeURIComponent(paymentId)+'/complete','POST',{txid});
+   const verified=await piRequest(env,'/payments/'+encodeURIComponent(paymentId));
+   if(verified?.status?.developer_completed!==true||!validBasicPayment(verified,actor.uid))return fail('Pi chưa xác nhận hoàn tất giao dịch.',409);
+   await env.DB.prepare("INSERT INTO pi_billing_payments(payment_id,uid,plan_code,amount,currency,status,txid,completed_at) VALUES(?,?,'BASIC','2','PI','completed',?,CURRENT_TIMESTAMP) ON CONFLICT(payment_id) DO UPDATE SET status='completed',txid=excluded.txid,completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(paymentId,actor.uid,txid).run();
+   const current=await subscription(env,actor.uid),base=current.plan_code==='BASIC'&&current.expires_at?Math.max(Date.now(),Date.parse(current.expires_at)):Date.now(),expires=new Date(base+MONTH_MS).toISOString();
+   await env.DB.prepare("INSERT INTO pi_subscriptions(uid,plan_code,expires_at,last_payment_id) VALUES(?,'BASIC',?,?) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(actor.uid,expires,paymentId).run();
+   return json({success:true,subscription:await subscription(env,actor.uid)});
+  }catch(e){return fail(e.message,e.status||502)}
+ }
  if(u.pathname==='/api/billing/complete'&&method==='POST'){
   const {paymentId,txid}=await readBody(request);
   if(!validId(paymentId)||typeof txid!=='string'||!/^[a-fA-F0-9]{32,128}$/.test(txid))return fail('Payment ID hoặc TxID không hợp lệ.');
