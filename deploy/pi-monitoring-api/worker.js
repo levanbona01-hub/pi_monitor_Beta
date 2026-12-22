@@ -96,9 +96,9 @@ async function route(req,env){
  if(method==="OPTIONS") return new Response(null,{status:204,headers:cors(req,env)});
  if(path==="/health"||path==="/api/health"){
   const db=!!env.DB; let dbOk=false;try{if(db){await env.DB.prepare("SELECT 1").first();dbOk=true;}}catch{}
-  return json({success:true,app:"Pi Wallet Basic",version:"2026-12-22-owner-key",environment:env.PI_SANDBOX==="false"?"MAINNET":"TESTNET",ready:{database:dbOk,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY},optional:{oauth_client_id_configured:!!env.PI_APP_ID}},200);
+  return json({success:true,app:"Nexus Monitor",version:"2026-12-23-mainnet-wallet-testnet-billing",environment:"TESTNET",data_network:"MAINNET",payment_network:"TESTNET",ready:{database:dbOk,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY},optional:{oauth_client_id_configured:!!env.PI_APP_ID}},200);
  }
- if(path==="/api/public-config"&&method==="GET") return json({success:true,app_id:env.PI_APP_ID||"",testnet:env.PI_SANDBOX!=="false",plans:await publicPlans(env.DB)});
+ if(path==="/api/public-config"&&method==="GET") return json({success:true,app_id:env.PI_APP_ID||"",testnet:env.PI_SANDBOX!=="false",data_network:"MAINNET",payment_network:"TESTNET",plans:await publicPlans(env.DB)});
  if(path==="/api/auth/pi"&&method==="POST"){
   const b=await body(req);if(!b?.accessToken)return fail("Thiếu Pi access token.");
   const me=await fetch(envBase(env)+"/v2/me",{headers:{Authorization:"Bearer "+b.accessToken}});
@@ -123,8 +123,10 @@ async function route(req,env){
  if(path==="/api/me"&&method==="GET"){const u=await requireMember(req,env);return json({success:true,user:await memberInfo(env.DB,u)});}
  if(path==="/api/wallets"&&method==="GET"){
   const u=await requireMember(req,env),p=await planFor(env.DB,u.uid);
-  const r=await env.DB.prepare("SELECT w.id,w.label,w.address,w.is_enabled,w.created_at,s.available_pi,s.locked_pi,s.total_pi,s.synced_at FROM wallets w LEFT JOIN wallet_snapshots s ON s.wallet_id=w.id WHERE w.uid=? ORDER BY w.id DESC").bind(u.uid).all();
-  return json({success:true,wallets:r.results||[],limit:p.wallet_limit});
+  const r=await env.DB.prepare("SELECT w.id,w.label,w.address,w.is_enabled,w.created_at,s.available_pi,s.locked_pi,s.total_pi,s.account_json,s.synced_at FROM wallets w LEFT JOIN wallet_snapshots s ON s.wallet_id=w.id WHERE w.uid=? ORDER BY w.id DESC").bind(u.uid).all();
+  const wallets=(r.results||[]).map(w=>{let snap={};try{snap=JSON.parse(w.account_json||"{}")}catch{};return {...w,token_count:(snap.account?.balances||[]).length,claimable_count:(snap.claimables||[]).length,data_network:"MAINNET"};});
+  const totals=wallets.reduce((a,w)=>({available_pi:a.available_pi+Number(w.available_pi||0),locked_pi:a.locked_pi+Number(w.locked_pi||0),total_pi:a.total_pi+Number(w.total_pi||0)}),{available_pi:0,locked_pi:0,total_pi:0});
+  return json({success:true,wallets,totals,limit:p.wallet_limit,data_network:"MAINNET",payment_network:"TESTNET"});
  }
  if(path==="/api/wallets"&&method==="POST"){
   const u=await requireMember(req,env),b=await body(req);const address=String(b?.address||"").trim(),label=String(b?.label||"").trim().slice(0,80);
@@ -154,7 +156,10 @@ async function route(req,env){
   const u=await requireMember(req,env),id=Number(detailMatch[1]),w=await env.DB.prepare("SELECT * FROM wallets WHERE id=? AND uid=?").bind(id,u.uid).first();if(!w)return fail("Không tìm thấy ví.",404);
   const snap=await env.DB.prepare("SELECT * FROM wallet_snapshots WHERE wallet_id=?").bind(id).first();
   const tx=await env.DB.prepare("SELECT effect_id,tx_hash,occurred_at,transaction_type,amount,fee,from_address,to_address,memo,ledger_sequence FROM wallet_transactions WHERE wallet_id=? ORDER BY occurred_at DESC,id DESC LIMIT 50").bind(id).all();
-  return json({success:true,wallet:w,snapshot:snap,transactions:tx.results||[]});
+  let saved={};try{saved=JSON.parse(snap?.account_json||"{}")}catch{}
+  const tokens=(saved.account?.balances||[]).map(b=>{const native=b.asset_type==="native",amount=Number(b.balance||0),selling=Number(b.selling_liabilities||0);return {display_name:native?"Pi Network (PI)":String(b.asset_code||"Token"),asset_type:b.asset_type||"",asset_code:native?"PI":String(b.asset_code||""),asset_issuer:b.asset_issuer||"",total_balance:amount,available_balance:amount-selling,selling_liabilities:selling,buying_liabilities:Number(b.buying_liabilities||0),updated_at:snap?.synced_at||null};});
+  const claimables=(saved.claimables||[]).map(c=>({balance_id:c.id||"",amount:Number(c.amount||0),unlock_at:JSON.stringify(c.claimants||[]),last_modified_ledger:c.last_modified_ledger||null,asset_type:c.asset_type||"",asset_code:c.asset_code||"PI",asset_issuer:c.asset_issuer||""}));
+  return json({success:true,wallet:w,snapshot:snap,account:{available_pi:snap?.available_pi||"0",locked_pi:snap?.locked_pi||"0",total_pi_assets:snap?.total_pi||"0"},tokens,claimables,transactions:tx.results||[],data_network:"MAINNET"});
  }
  if(path==="/api/billing/status"&&method==="GET"){const u=await requireMember(req,env),p=await planFor(env.DB,u.uid),s=await env.DB.prepare("SELECT * FROM subscriptions WHERE uid=?").bind(u.uid).first(),payments=await env.DB.prepare("SELECT payment_id,status,amount_pi,created_at,completed_at FROM pi_payments WHERE uid=? ORDER BY created_at DESC LIMIT 10").bind(u.uid).all();return json({success:true,plan:p,subscription:s,payments:payments.results||[]});}
  if(path==="/api/billing/approve"&&method==="POST"){
@@ -220,19 +225,38 @@ async function route(req,env){
 }
 function clampInt(v,min,max,fallback){const n=Number(v);return Number.isInteger(n)?Math.max(min,Math.min(max,n)):fallback;}
 async function syncWallet(db,env,w){
- const base=env.PI_SANDBOX==="false"?"https://api.mainnet.minepi.com":"https://api.testnet.minepi.com";
- const ar=await fetch(base+"/accounts/"+encodeURIComponent(w.address));const account=await ar.json().catch(()=>({}));if(!ar.ok)throw new Error(account.detail||"Không đọc được tài khoản từ Pi Horizon.");
- const native=(account.balances||[]).find(x=>x.asset_type==="native"),available=native?.balance||"0";
- const locked="0",total=String(Number(available)+Number(locked));
- const page=await fetch(base+"/accounts/"+encodeURIComponent(w.address)+"/payments?limit=50&order=desc");const pd=await page.json().catch(()=>({}));if(!page.ok)throw new Error(pd.detail||"Không đọc được lịch sử giao dịch.");
+ // Wallet balances/tokens/claimables always come from Pi MAINNET.
+ const base="https://api.mainnet.minepi.com";
+ const ar=await fetch(base+"/accounts/"+encodeURIComponent(w.address),{headers:{Accept:"application/json"}});
+ const account=await ar.json().catch(()=>{});
+ if(!ar.ok)throw new Error(account.detail||"Không đọc được tài khoản từ Pi Mainnet Horizon (HTTP "+ar.status+").");
+ if(!Array.isArray(account.balances))throw new Error("Pi Mainnet không trả về danh sách số dư hợp lệ.");
+ const claimUrl=base+"/claimable_balances?claimant="+encodeURIComponent(w.address)+"&limit=200&order=desc";
+ const cr=await fetch(claimUrl,{headers:{Accept:"application/json"}});
+ const cd=await cr.json().catch(()=>{});
+ if(!cr.ok)throw new Error(cd.detail||"Không đọc được Pi khóa/Claimable từ Mainnet (HTTP "+cr.status+").");
+ let claimables=cd._embedded?.records||[],next=cd._links?.next?.href||"",pages=1;
+ while(next&&pages<10){
+  const nr=await fetch(next,{headers:{Accept:"application/json"}}),nd=await nr.json().catch(()=>{});
+  if(!nr.ok)throw new Error("Không tải hết danh sách Pi khóa trên Mainnet.");
+  const batch=nd._embedded?.records||[];claimables.push(...batch);next=nd._links?.next?.href||"";pages++;
+  if(!batch.length)break;
+ }
+ const native=account.balances.find(x=>x.asset_type==="native");
+ const available=String(native?.balance||"0");
+ const locked=String(claimables.filter(x=>x.asset_type==="native").reduce((sum,x)=>sum+Number(x.amount||0),0));
+ const total=String(Number(available)+Number(locked));
+ const page=await fetch(base+"/accounts/"+encodeURIComponent(w.address)+"/payments?limit=50&order=desc",{headers:{Accept:"application/json"}});
+ const pd=await page.json().catch(()=>({}));if(!page.ok)throw new Error(pd.detail||"Không đọc được lịch sử giao dịch Mainnet.");
  const effects=pd._embedded?.records||[];
- await db.prepare("INSERT INTO wallet_snapshots(wallet_id,available_pi,locked_pi,total_pi,ledger_sequence,account_json,synced_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(wallet_id) DO UPDATE SET available_pi=excluded.available_pi,locked_pi=excluded.locked_pi,total_pi=excluded.total_pi,ledger_sequence=excluded.ledger_sequence,account_json=excluded.account_json,synced_at=excluded.synced_at").bind(w.id,available,locked,total,String(account.sequence||""),JSON.stringify({account_id:account.id,sequence:account.sequence}),now()).run();
+ const snapshot={account_id:account.id,sequence:account.sequence,account,claimables};
+ await db.prepare("INSERT INTO wallet_snapshots(wallet_id,available_pi,locked_pi,total_pi,ledger_sequence,account_json,synced_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(wallet_id) DO UPDATE SET available_pi=excluded.available_pi,locked_pi=excluded.locked_pi,total_pi=excluded.total_pi,ledger_sequence=excluded.ledger_sequence,account_json=excluded.account_json,synced_at=excluded.synced_at").bind(w.id,available,locked,total,String(account.sequence||""),JSON.stringify(snapshot),now()).run();
  for(const e of effects){
   const id=String(e.id||e.paging_token||e.transaction_hash||"");if(!id)continue;
   await db.prepare("INSERT OR IGNORE INTO wallet_transactions(wallet_id,effect_id,tx_hash,occurred_at,transaction_type,amount,fee,asset_code,from_address,to_address,memo,ledger_sequence,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(w.id,id,e.transaction_hash||"",e.created_at||"",e.type||e.type_i||"payment",e.amount||"0",e.fee_charged||"0",e.asset_code||"PI",e.from||"",e.to||"",e.memo||"",String(e.ledger||""),JSON.stringify(e)).run();
  }
  const owner=await db.prepare("SELECT uid FROM wallets WHERE id=?").bind(w.id).first();const plan=owner?await planFor(db,owner.uid):null;const keep=Number(plan?.transaction_limit||50);await db.prepare("DELETE FROM wallet_transactions WHERE wallet_id=? AND id NOT IN(SELECT id FROM wallet_transactions WHERE wallet_id=? ORDER BY occurred_at DESC,id DESC LIMIT ?)").bind(w.id,w.id,keep).run();
- return {id:w.id,address:w.address,success:true,available_pi:available,transactions_received:effects.length,synced_at:now()};
+ return {id:w.id,address:w.address,success:true,available_pi:available,locked_pi:locked,total_pi:total,token_count:account.balances.length,claimable_count:claimables.length,transactions_received:effects.length,synced_at:now(),data_network:"MAINNET"};
 }
 export default {async fetch(req,env){
  const headers=cors(req,env);
