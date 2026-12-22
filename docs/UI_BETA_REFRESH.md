@@ -50,3 +50,13 @@ Use `docs/BETA_INSTALLATION.md` for the Worker module inventory, D1 preflight an
 - The UI explicitly states that Cron Trigger and WAF are not reported by this health endpoint and must be checked in Cloudflare Dashboard.
 - Added an automated UI regression test covering grouped navigation, live Worker health, D1 status, Beta labeling and exclusion of deferred Node branding.
 - Latest source/test commit at this checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`; final CI is pending.
+
+
+## Exact-head CI result
+
+- Code/test head validated: `fd2c964e93139b4dc97cb3424b8a692a1ed131cd`.
+- Beta Wallet run `51019578300`: SUCCESS — 151/151 tests, 0 failures; migrations 0000–0017 SQLite smoke, indexes, foreign keys and Wallet/history preservation passed.
+- RBAC Team run `51019577955`: SUCCESS — 151/151 tests, 0 failures; migration smoke passed.
+- GitHub Pages UI Preview run `51019577935`: SUCCESS; PR deploy job skipped by design.
+- PR #89 remains open/unmerged for Owner approval. Cloudflare browser acceptance and deployment remain pending.
+- If documentation-only commits are added after this validated head, rerun exact-head CI before merge.
