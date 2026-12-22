@@ -1832,6 +1832,8 @@ export default {
         const walletLimit=Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit??1))));
         const nodeLimit=Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit??0))));
         const historyLimitValue=Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit??400))));
+        const overLimitMembers=await getPlanWalletOverLimitMembers(env,code,walletLimit);
+        if(overLimitMembers.length)return json({success:false,error:'Không thể tạo gói với giới hạn Wallet thấp hơn số Wallet đang gán cho Member thuộc mã gói này.',over_limit_members:overLimitMembers},409);
         try{
           const after={plan_code:code,plan_name:name,description:clean(b.description,500),price_amount:String(b.price_amount??'0'),price_currency:clean(b.price_currency||'PI',8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:'monthly',wallet_limit:walletLimit,node_limit:nodeLimit,history_limit:historyLimitValue,features:b.features||{},is_active:b.is_active===false?0:1,is_public:b.is_public===false?0:1,sort_order:Math.floor(Number(b.sort_order||0))};
           const batch=await env.DB.batch([
@@ -1850,6 +1852,8 @@ export default {
         if(!old)return error('Không tìm thấy gói dịch vụ.',404);
         const b=await readJson(request);
         const n={plan_name:clean(b.plan_name??old.plan_name,80),description:clean(b.description??old.description,500),price_amount:String(b.price_amount??old.price_amount),price_currency:clean(b.price_currency??old.price_currency,8).toUpperCase(),billing_period:['monthly','yearly','lifetime'].includes(b.billing_period)?b.billing_period:old.billing_period,wallet_limit:b.wallet_limit===undefined?old.wallet_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.wallet_limit)))),node_limit:b.node_limit===undefined?old.node_limit:Math.max(0,Math.min(10000,Math.floor(Number(b.node_limit)))),history_limit:b.history_limit===undefined?old.history_limit:Math.max(1,Math.min(1000000,Math.floor(Number(b.history_limit)))),features_json:b.features===undefined?old.features_json:JSON.stringify(b.features),is_active:b.is_active===undefined?old.is_active:(b.is_active?1:0),is_public:b.is_public===undefined?old.is_public:(b.is_public?1:0),sort_order:b.sort_order===undefined?old.sort_order:Math.floor(Number(b.sort_order))};
+        const overLimitMembers=await getPlanWalletOverLimitMembers(env,old.plan_code,Number(n.wallet_limit));
+        if(overLimitMembers.length)return json({success:false,error:'Không thể giảm wallet_limit thấp hơn số Wallet đang gán cho Member của gói này. Hãy gỡ bớt quyền truy cập Wallet trước.',over_limit_members:overLimitMembers},409);
         const beforeExpr=`json_object('plan_code',plan_code,'plan_name',plan_name,'description',description,'price_amount',price_amount,
           'price_currency',price_currency,'billing_period',billing_period,'wallet_limit',wallet_limit,'node_limit',node_limit,
           'history_limit',history_limit,'features_json',features_json,'is_active',is_active,'is_public',is_public,'sort_order',sort_order)`;
