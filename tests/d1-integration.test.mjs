@@ -588,12 +588,18 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal((await response.json()).can_manage, true);
     response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: {
       app_name: 'Nexus Monitor Beta', maintenance_mode: false, default_history_limit: 500,
-      default_sync_interval: 3600, telegram_enabled: false, notification_digest_minutes: 5,
-      support_url: 'https://example.com/support'
+      telegram_enabled: false, support_url: 'https://example.com/support'
     } } });
     assert.equal(response.status, 200);
     const appName = await db.prepare("SELECT setting_value FROM app_settings WHERE setting_key='app_name'").first();
     assert.equal(appName.setting_value, 'Nexus Monitor Beta');
+    const publicConfig = await (await api('/api/public/config')).json();
+    assert.equal(publicConfig.app_name, 'Nexus Monitor Beta');
+    assert.equal(publicConfig.support_url, 'https://example.com/support');
+    response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: { default_sync_interval: 3600 } } });
+    assert.equal(response.status, 400);
+    response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: { notification_digest_minutes: 5 } } });
+    assert.equal(response.status, 400);
     response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: { ADMIN_KEY: 'must-not-be-stored' } } });
     assert.equal(response.status, 400);
     response = await api('/api/center/admin/settings', { method: 'PATCH', token: adminToken, body: { settings: { default_history_limit: 0 } } });
