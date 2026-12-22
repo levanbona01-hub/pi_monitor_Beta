@@ -66,7 +66,7 @@ async function getIdempotentTicket(env,uid,key){
   return await env.DB.prepare('SELECT t.id,t.title,t.category,m.body AS initial_body FROM pi_support_tickets t LEFT JOIN pi_support_ticket_messages m ON m.ticket_id=t.id AND m.author_uid=t.requester_uid AND m.idempotency_key=t.idempotency_key WHERE t.requester_uid=? AND t.idempotency_key=?').bind(uid,key).first();
 }
 export async function getSupportTicket(env,ticketId,{includeInternal=false,includeEvents=false}={}){
-  const ticket=await env.DB.prepare('SELECT * FROM pi_support_tickets WHERE id=?').bind(ticketId).first();
+  const ticket=await env.DB.prepare("SELECT *,CASE WHEN sla_policy_id IS NULL THEN 'not_configured' WHEN sla_paused_at IS NOT NULL THEN 'paused' WHEN sla_breached_at IS NOT NULL THEN 'breached' WHEN (first_response_at IS NULL AND first_response_due_at<=CURRENT_TIMESTAMP) OR (resolution_due_at<=CURRENT_TIMESTAMP AND status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) THEN 'overdue' ELSE 'on_track' END AS sla_state FROM pi_support_tickets WHERE id=?").bind(ticketId).first();
   if(!ticket)return null;
   const messages=await env.DB.prepare('SELECT id,ticket_id,author_uid,author_role,message_type,body,created_at FROM pi_support_ticket_messages WHERE ticket_id=? '+(includeInternal?'':"AND message_type<>'internal_note'")+' ORDER BY created_at ASC,id ASC').bind(ticketId).all();
   const events=includeEvents?await env.DB.prepare('SELECT id,actor_uid,action,from_status,to_status,details_json,created_at FROM pi_support_ticket_events WHERE ticket_id=? ORDER BY created_at ASC,id ASC').bind(ticketId).all():{results:[]};
@@ -126,6 +126,7 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
     else next='waiting_member';
   }
   const firstResponse=actor.role!=='member'&&!internal&&!ticket.first_response_at;
+  if(firstResponse)await env.DB.prepare('UPDATE pi_support_tickets SET sla_breached_at=COALESCE(sla_breached_at,CURRENT_TIMESTAMP) WHERE id=? AND first_response_due_at IS NOT NULL AND first_response_due_at<=CURRENT_TIMESTAMP').bind(ticketId).run();
   // Keep the hourly quota predicate inside this INSERT ... SELECT. A pre-read count is not safe:
   // concurrent replies across different tickets must serialize against the same atomic message write.
   const batch=await env.DB.batch([
@@ -152,6 +153,7 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
   return {success:true,duplicate:false,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
 }
 export async function updateSupportTicket(env,actor,ticketId,changes){
+  await evaluateSupportTicketSla(env);
   const ticket=await env.DB.prepare('SELECT * FROM pi_support_tickets WHERE id=?').bind(ticketId).first();
   if(!ticket)return {error:'Không tìm thấy phiếu hỗ trợ.',status:404};
   const nextStatus=changes?.status===undefined?ticket.status:String(changes.status);
