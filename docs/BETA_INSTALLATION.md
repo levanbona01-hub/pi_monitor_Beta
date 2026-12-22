@@ -35,6 +35,7 @@ If the Worker is deployed under another hostname, update this value before publi
    - Add plain-text variable `PI_NETWORK` with exactly `testnet` or `mainnet`, matching the network selected for the Pi Developer Portal app.
    - Add Secret `ADMIN_KEY` with a strong random value. It is used for one-time Owner bootstrap and authenticating a shared Admin session in the Admin Center. A valid ADMIN_KEY authenticates as a dedicated Admin actor across the Admin Center; Owner-only permission administration, Admin-role promotion/demotion and Owner transfer still require a real Pi Owner session. ADMIN_KEY has no personal Pi UID, so personal Telegram/Web Push linking, personal notification preferences and personal daily reports are not available in that shared-key session.
 6. Confirm the Worker can access Pi Platform verification (`https://api.minepi.com/v2/me`) and Pi Horizon.
+7. The Worker applies a 10-attempt / 10-minute throttle to invalid bearer credentials on protected Center and legacy Admin routes, keyed by a SHA-256 hash of Cloudflare's trusted `CF-Connecting-IP`. Do not rely on this as a replacement for Cloudflare WAF/edge rules.
 
 Do not paste `ADMIN_KEY`, Pi access tokens, passphrases, private keys, or other secrets into the HTML or repository.
 
@@ -209,3 +210,11 @@ The API entry point is not standalone. Before any Beta deployment, verify that t
 | `support-tickets.mjs` | Support Ticket and SLA business logic |
 
 The repository currently does not include a Wrangler deployment configuration with the real Cloudflare D1 database ID. Do not invent a database ID or run a CLI deploy with a placeholder. For the first controlled Beta setup, use the Cloudflare Dashboard to bind the existing Beta D1 by its actual ID and add the five files above. A reproducible Wrangler config can be added once the target database ID and deployment environment are confirmed.
+
+
+### Authentication abuse protection
+
+- Pi access-token verification is limited to 10 attempts per trusted Cloudflare edge IP in a rolling 10-minute window.
+- Invalid bearer credentials against protected Center and legacy Admin APIs have a separate 10-attempt / 10-minute per-edge-IP throttle. Valid Pi sessions and valid ADMIN_KEY requests are not counted as failures.
+- Only namespaced SHA-256 hashes are stored in the migration-0016 rate-limit table. Client-supplied `X-Forwarded-For` is not trusted.
+- Configure Cloudflare WAF/Rate Limiting as an additional perimeter layer before public Beta use; application throttles do not replace edge protection.
