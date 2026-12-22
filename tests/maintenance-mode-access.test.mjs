@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +10,8 @@ const migrations=[
   'migrations/0006_plans_settings.sql','migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
   'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql','migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql'
 ];
+const roles=['owner','admin','member','staff'];
+const piTokens=Object.fromEntries(roles.map(role=>['pi-token-'+role,role+'-1']));
 
 async function fixture(){
   const mf=new Miniflare({
@@ -18,67 +19,93 @@ async function fixture(){
     scriptPath:fileURLToPath(new URL('../PiMonitor_API_v2_5_0_dev.js',import.meta.url)),
     d1Databases:{DB:'pi-monitor-maintenance-mode'},
     bindings:{PI_AUTH_ENABLED:'true'},
-    compatibilityDate:'2026-12-12'
+    compatibilityDate:'2026-12-12',
+    outboundService:async request=>{
+      const url=new URL(request.url);
+      if(url.origin!=='https://api.minepi.com'||url.pathname!=='/v2/me')return new Response('Not found',{status:404});
+      const token=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');
+      const uid=piTokens[token];
+      if(!uid)return new Response('Unauthorized',{status:401});
+      return Response.json({uid,username:uid.replace('-1','')});
+    }
   });
   const db=await mf.getD1Database('DB');
   for(const migration of migrations){
     const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8'))
-      .replace(/^[ \t]*--.*$/gm,'').trim();
-    const statements=sql.split(/;\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\b)/i)
-      .map(statement=>statement.trim().replace(/;\s*$/,'')).filter(Boolean);
+      .replace(/^[ \\t]*--.*$/gm,'').trim();
+    const statements=sql.split(/;\\s*(?=(?:CREATE|INSERT|UPDATE|DELETE|ALTER|DROP|PRAGMA|WITH|SELECT)\\b)/i)
+      .map(statement=>statement.trim().replace(/;\\s*$/,'')).filter(Boolean);
     for(const statement of statements)await db.prepare(statement).run();
   }
   await db.prepare("INSERT INTO pi_auth_members(uid,username,role,status) VALUES('owner-1','owner','owner','active'),('admin-1','admin','admin','active'),('member-1','member','member','active'),('staff-1','staff','staff','active')").run();
-  const tokens={};
-  for(const role of ['owner','admin','member','staff']){
-    const token='maintenance-session-'+role;
-    const hash=createHash('sha256').update(token).digest('hex');
-    await db.prepare("INSERT INTO pi_auth_sessions(session_hash,uid,expires_at) VALUES(?,?, '2099-01-01T00:00:00.000Z')")
-      .bind(hash,role+'-1').run();
-    tokens[role]=token;
-  }
-  return {mf,db,tokens};
+  // Admin remains subject to ordinary RBAC. Give this test Admin the explicit
+  // global permissions needed to view and change system settings.
+  await db.prepare("INSERT INTO pi_auth_permission_grants(uid,permission_code,effect,scope_type,scope_id,reason) VALUES('admin-1','system.view','allow','global','*','maintenance access test'),('admin-1','system.configure','allow','global','*','maintenance access test')").run();
+  return {mf,db};
 }
 
-test('Maintenance mode keeps Owner and Admin access while blocking Member and Staff APIs',async()=>{
-  const {mf,db,tokens}=await fixture();
+async function piLogin(mf,role){
+  return mf.dispatchFetch('https://pi-monitor-maintenance.local/api/auth/pi',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({access_token:'pi-token-'+role})
+  });
+}
+async function centerApi(mf,role,token,path,options={}){
+  return mf.dispatchFetch('https://pi-monitor-maintenance.local'+path,{
+    ...options,
+    headers:{Authorization:'Bearer '+token,...(options.headers||{})}
+  });
+}
+
+test('Pi login during maintenance permits Owner/Admin and blocks Member/Staff',async()=>{
+  const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('maintenance_mode','true')").run();
-    async function api(role,path){
-      return mf.dispatchFetch('https://pi-monitor-maintenance.local'+path,{
-        headers:{Authorization:'Bearer '+tokens[role]}
-      });
-    }
-
-    for(const role of ['owner','admin']){
-      const response=await api(role,'/api/center/notifications');
-      assert.equal(response.status,200,role+' must retain Center access during maintenance');
-      const me=await api(role,'/api/auth/me');
-      assert.equal(me.status,200,role+' must retain session access during maintenance');
-    }
-
-    for(const role of ['member','staff']){
-      const response=await api(role,'/api/center/notifications');
-      assert.equal(response.status,503,role+' must be blocked during maintenance');
+    const sessions={};
+    for(const role of roles){
+      const response=await piLogin(mf,role);
       const payload=await response.json();
-      assert.equal(payload.code,'MAINTENANCE_MODE');
-      const me=await api(role,'/api/auth/me');
-      assert.equal(me.status,200,'session identity remains readable so the client can show maintenance status');
+      if(['owner','admin'].includes(role)){
+        assert.equal(response.status,200,role+' must be able to complete Pi login during maintenance');
+        assert.equal(payload.success,true);
+        assert.equal(payload.user.role,role);
+        sessions[role]=payload.session_token;
+      }else{
+        assert.equal(response.status,503,role+' must be denied at Pi login during maintenance');
+        assert.equal(payload.code,'MAINTENANCE_MODE');
+      }
+    }
+
+    // Owner and Admin can reach settings and disable maintenance. Admin's
+    // normal system.configure permission is still required by the API.
+    for(const role of ['owner','admin']){
+      const settings=await centerApi(mf,role,sessions[role],'/api/center/admin/settings');
+      assert.equal(settings.status,200,role+' must be able to view settings when authorized');
+      const update=await centerApi(mf,role,sessions[role],'/api/center/admin/settings',{
+        method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({settings:{maintenance_mode:false}})
+      });
+      assert.equal(update.status,200,role+' must be able to disable maintenance when authorized');
+      await db.prepare("UPDATE app_settings SET setting_value='true' WHERE setting_key='maintenance_mode'").run();
     }
   }finally{
     await mf.dispose();
   }
 });
 
-test('Disabling maintenance mode restores Member and Staff Center API access',async()=>{
-  const {mf,db,tokens}=await fixture();
+test('Disabling maintenance restores Member and Staff Pi login and Center API access',async()=>{
+  const {mf,db}=await fixture();
   try{
     await db.prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('maintenance_mode','false')").run();
-    for(const role of ['owner','admin','member','staff']){
-      const response=await mf.dispatchFetch('https://pi-monitor-maintenance.local/api/center/notifications',{
-        headers:{Authorization:'Bearer '+tokens[role]}
-      });
-      assert.equal(response.status,200,role+' must regain Center access when maintenance is disabled');
+    for(const role of roles){
+      const response=await piLogin(mf,role);
+      const payload=await response.json();
+      assert.equal(response.status,200,role+' must be able to complete Pi login after maintenance ends');
+      assert.equal(payload.success,true);
+      const center=await centerApi(mf,role,payload.session_token,'/api/center/notifications');
+      assert.equal(center.status,200,role+' must regain Center API access after maintenance ends');
     }
   }finally{
     await mf.dispose();
