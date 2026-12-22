@@ -99,7 +99,7 @@ def main():
     assert set(row[0] for row in db.execute(queries[5])) >= {
         "idx_wallets_enabled", "idx_wallet_history_wallet_time", "idx_pi_auth_single_owner",
         "idx_pi_auth_sessions_expiry", "idx_pi_member_notifications_dedupe",
-        "idx_pi_owner_transfer_one_pending_per_owner", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key"
+        "idx_pi_owner_transfer_one_pending_per_owner", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key", "idx_wallet_sync_job_items_one_active_wallet"
     }
     assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
     assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
