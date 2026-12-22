@@ -254,5 +254,6 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Owner/Admin có công tắc Global Automatic Wallet Sync và chu kỳ tự động chung cho toàn bộ Wallet enabled.
 - Global ON: Free chỉ Refresh; paid có Sync thủ công. Global OFF: mọi gói có Sync thủ công, không có lịch tự động.
 - Cooldown N giây được cấu hình riêng cho từng gói trong trang Admin và áp dụng theo tài khoản. Mặc định: FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây; Owner/Admin có thể tùy chỉnh từng gói. Server xác định gói hiện hành, enforce cooldown atomic, rate limit, queue/concurrency và chống job trùng.
-- Cần xác minh định nghĩa paid/free trong dữ liệu subscription hiện có trước khi code; không tự suy đoán entitlement.
-- Acceptance phải bao gồm kiểm thử API/server và giao diện; CI PASS không thay thế review bảo mật độc lập. Không chạy migration D1 thật hoặc deploy Worker khi chưa có Owner approval.
+- **Trạng thái triển khai:** IN PROGRESS trên `feature/admin-runtime-settings-sla-2026-12-22`. Đã thêm migration 0014, account-level queue/cooldown API, global scheduler handler, Admin configuration, member plan assignment và Member Refresh/Sync UI; đã bỏ browser polling.
+- `pi_auth_members.plan_code` mặc định FREE. Owner/Admin có thể gán một gói đang active; checkout/thanh toán và subscription activation tự động vẫn ngoài phạm vi đã hoàn thành, nên chưa được coi là entitlement thương mại tự động.
+- Đã thêm test `tests/wallet-sync-account-control.test.mjs`; migration smoke và D1 preflight đã được cập nhật. Chờ exact-head CI, review code/security và xác minh Cron Trigger. Không chạy migration D1 thật hoặc deploy Worker khi chưa có Owner approval.
