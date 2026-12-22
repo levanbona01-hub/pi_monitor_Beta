@@ -22,7 +22,7 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS trg_plan_wallet_limit_update
 BEFORE UPDATE OF wallet_limit ON plans
-WHEN EXISTS (
+WHEN NEW.wallet_limit<OLD.wallet_limit AND EXISTS (
   SELECT 1 FROM pi_auth_members m
   WHERE m.role='member' AND UPPER(COALESCE(m.plan_code,'FREE'))=UPPER(OLD.plan_code)
     AND (SELECT COUNT(*) FROM pi_member_wallet_access a WHERE a.uid=m.uid)>NEW.wallet_limit
@@ -33,7 +33,7 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS trg_member_plan_wallet_limit_update
 BEFORE UPDATE OF plan_code,role ON pi_auth_members
-WHEN NEW.role='member'
+WHEN NEW.role='member' AND (NEW.plan_code<>OLD.plan_code OR NEW.role<>OLD.role)
  AND (SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid=NEW.uid) >
      COALESCE((SELECT wallet_limit FROM plans WHERE plan_code=NEW.plan_code),1)
 BEGIN
