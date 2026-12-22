@@ -49,7 +49,7 @@ export default {
       if (url.pathname === '/api/public/config' && method === 'GET') {
         const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('app_name','support_url')").all();
         const values = Object.fromEntries((rows.results || []).map(row => [row.setting_key, String(row.setting_value || '')]));
-        return json({success:true,app_name:values.app_name || 'Nexus Monitor',support_url:/^https:\/\/[^\\s]+$/i.test(values.support_url || '') ? values.support_url : ''});
+        return json({success:true,app_name:values.app_name || 'Nexus Monitor',support_url:/^https:\/\/[^\s]+$/i.test(values.support_url || '') ? values.support_url : ''});
       }
       // Pi Auth endpoints are feature-gated and independent of legacy ADMIN_KEY routes.
       if (url.pathname === '/api/auth/pi' && method === 'POST') {
