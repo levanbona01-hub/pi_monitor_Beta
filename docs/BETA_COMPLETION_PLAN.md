@@ -270,3 +270,24 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Chưa có bằng chứng Codex consolidated review PASS. Cron Trigger trên Cloudflare chưa được xác minh; migration 0014 chưa chạy trên D1 thật; Worker chưa deploy. Không thực hiện thao tác production.
 - Các hạng mục vẫn mở: runtime consumers cho `app_name` và `support_url`; quyết định chuẩn hóa/xóa cấu hình legacy `default_sync_interval` và `notification_digest_minutes`; hoàn thiện Support Ticket SLA (policy CRUD/API, deadline, pause/resume, overdue, UI và tests); audit bảo mật route-by-route; Cloudflare Beta test và Owner acceptance.
 - Không dispatch GitHub Agent/Codex vì không có công cụ dispatch khả dụng trong phiên này; không ghi nhận giả rằng Agent đã nhận task.
+
+
+## Cập nhật hoàn thành các hạng mục Beta — 2026-12-22 UTC
+
+### Đã tích hợp lên main
+- PR #79 Maintenance Pi login regression test — merge commit `1f1b78c1de5e49a3b0e537f49faee48804b1d791`.
+- PR #80 Account-level Wallet Sync, plan cooldown, global scheduler và migration 0014 — merge commit `2713172c204b8bdfdcb6abd53c157e4cbe539bae`. Exact-head Beta Wallet `50990575302` PASS; RBAC Team `50990575351` PASS.
+- PR #81 Admin Runtime Settings — merge commit `2a0f9e800f81abd7eebc4fbad03d323d12a21fb6`. Exact-head Beta Wallet `50992131901` PASS; RBAC Team `50992131889` PASS. `app_name` is used in login/authenticated headers and browser title; `support_url` is displayed in Support Center; public config exposes only these two safe fields; legacy `default_sync_interval` and `notification_digest_minutes` writes are rejected while stored values are retained.
+- PR #82 Support Ticket SLA — merge commit `7b56d4aa9dbbb02ae4e47ebb9103d9a419a6f457`. Exact-head Beta Wallet `50993986553` PASS; RBAC Team `50993986602` PASS. Includes Owner/Admin SLA policy CRUD/audit, category/priority targets, response/resolution deadlines, waiting_member pause/resume, reopen reset, overdue evaluator, Cron/API invocation, UI controls and migration 0015.
+
+### Migration and test status
+- Additive migration sequence now reaches 0015. Migration 0015 adds `sla_paused_at`; existing ticket rows, Wallets and history are preserved.
+- D1 integration fixtures in tests were aligned through migration 0015. SQLite migration smoke checks 0000–0015, indexes, foreign keys and preservation checks PASS on PR #82 exact head.
+- Exact-head CI for PR #82 ran full automated tests, syntax checks and migration smoke in both Beta Wallet and RBAC workflows; both PASS.
+
+### Remaining before Cloudflare Beta
+- Perform route-by-route API security audit: RBAC permissions/scopes, account isolation, session expiry, rate limits, maintenance-mode behavior, Admin endpoints and Wallet Sync endpoints; fix any findings and run exact-head CI.
+- Inspect actual deployment configuration and verify Cloudflare Cron Trigger schedule against Worker scheduled handler. Repository root currently has no Wrangler configuration file, so dashboard-side configuration still needs verification.
+- Prepare test D1 backup and migration preflight; apply migrations to test D1 only after Owner authorizes the Cloudflare test operation.
+- Deploy to Cloudflare Beta and smoke-test authentication, RBAC, maintenance mode, Wallet Sync, notifications, Support Ticket SLA and recovery. No Production deployment or live D1 migration has occurred.
+- Codex independent review has not been verified; GPT static review is not represented as Codex approval.
