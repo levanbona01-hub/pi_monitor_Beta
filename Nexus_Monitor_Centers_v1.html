@@ -345,6 +345,10 @@ $('content').addEventListener('submit',async e=>{
  }catch(x){toast(x.message)}finally{if(submit)submit.disabled=false}
 });
 $('content').addEventListener('click',async e=>{
+ const slaEdit=e.target.closest('[data-sla-edit]'),slaDisable=e.target.closest('[data-sla-disable]'),slaReset=e.target.closest('[data-sla-reset]');
+ if(slaReset){const form=$('ticketSlaPolicyForm');form.reset();form.dataset.policyId='';form.querySelector('button[type="submit"]').textContent='Lưu chính sách';return}
+ if(slaEdit){const p=ticketSlaPolicies.find(x=>Number(x.id)===Number(slaEdit.dataset.slaEdit)),form=$('ticketSlaPolicyForm');if(!p||!form)return;form.dataset.policyId=String(p.id);for(const key of ['category','priority','first_response_target_minutes','resolution_target_minutes'])form.elements.namedItem(key).value=p[key];form.elements.namedItem('pause_on_waiting_member').value=Number(p.pause_on_waiting_member)?'true':'false';form.elements.namedItem('is_active').value=Number(p.is_active)?'true':'false';form.querySelector('button[type="submit"]').textContent='Cập nhật chính sách';form.scrollIntoView({behavior:'smooth',block:'center'});return}
+ if(slaDisable){slaDisable.disabled=true;try{await req('/api/center/admin/ticket-sla-policies/'+slaDisable.dataset.slaDisable,{method:'DELETE'});toast('Đã tạm ngưng chính sách SLA.');await loadPage('tickets')}catch(x){toast(x.message);slaDisable.disabled=false}return}
  const open=e.target.closest('[data-ticket-open]'),back=e.target.closest('[data-ticket-back]'),more=e.target.closest('[data-ticket-more]');
   if(more){more.disabled=true;try{await loadTicketPage(true);renderPage('tickets')}catch(x){more.disabled=false;toast(x.message)}return}
  if(back){activeTicket=null;activeTicketCanManage=false;renderPage('tickets');return}
@@ -355,6 +359,11 @@ $('content').addEventListener('click',async e=>{
 });
 $('content').addEventListener('submit',async e=>{
  const form=e.target;
+ if(form.id==='ticketSlaPolicyForm'){
+  e.preventDefault();const data=new FormData(form),payload={category:String(data.get('category')),priority:String(data.get('priority')),first_response_target_minutes:Number(data.get('first_response_target_minutes')),resolution_target_minutes:Number(data.get('resolution_target_minutes')),pause_on_waiting_member:data.get('pause_on_waiting_member')==='true',is_active:data.get('is_active')==='true'};
+  const id=form.dataset.policyId,button=form.querySelector('button[type="submit"]');button.disabled=true;
+  try{await req('/api/center/admin/ticket-sla-policies'+(id?'/'+id:''),{method:id?'PATCH':'POST',body:JSON.stringify(payload)});toast(id?'Đã cập nhật chính sách SLA.':'Đã tạo chính sách SLA.');await loadPage('tickets')}catch(x){toast(x.message)}finally{button.disabled=false}return;
+ }
  if(!['ticketCreateForm','ticketReplyForm','ticketUpdateForm'].includes(form.id))return;
  e.preventDefault();
  const data=new FormData(form),submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
