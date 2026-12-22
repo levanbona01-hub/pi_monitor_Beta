@@ -816,23 +816,33 @@ export default {
         const wallet = await env.DB.prepare('SELECT id,wallet_name,address,history_mode,history_limit,enabled,created_at,updated_at FROM wallets WHERE id=?').bind(walletId).first();
         if (!wallet) return error('Không tìm thấy ví.',404);
         const memberPlanLimits=actor.role==='member'?await getMemberPlanLimits(env,actor.uid):null;
-        const historyCap=memberPlanLimits?Math.max(1,Number(memberPlanLimits.history_limit||400)):1000000;
-        const limit = Math.max(1,Math.min(100,historyCap,Math.floor(Number(url.searchParams.get('limit')||50))));
+        const historyCap=memberPlanLimits?Math.max(1,Number(memberPlanLimits.history_limit||400)):null;
+        const limit = Math.max(1,Math.min(100,memberPlanLimits?historyCap:100,Math.floor(Number(url.searchParams.get('limit')||50))));
         const beforeTime=clean(url.searchParams.get('before_time'),64);
         const beforeId=Math.max(0,Math.floor(Number(url.searchParams.get('before_id')||0)));
         const typeFilter=clean(url.searchParams.get('type'),80);
         const assetFilter=clean(url.searchParams.get('asset'),20);
+        const historySql=memberPlanLimits
+          ? `SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
+             FROM (SELECT * FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?) h
+             WHERE (?='' OR change_type=? OR effect_type=?)
+               AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
+               AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
+             ORDER BY time_utc DESC,id DESC LIMIT ?`
+          : `SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
+             FROM wallet_history WHERE wallet_id=?
+               AND (?='' OR change_type=? OR effect_type=?)
+               AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
+               AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
+             ORDER BY time_utc DESC,id DESC LIMIT ?`;
+        const historyParams=memberPlanLimits
+          ? [walletId,historyCap,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1]
+          : [walletId,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1];
         const [account,tokens,claimables,history,logs,state,progress] = await Promise.all([
           env.DB.prepare('SELECT * FROM wallet_accounts WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT * FROM wallet_tokens WHERE wallet_id=? ORDER BY asset_type,asset_code').bind(walletId).all(),
           env.DB.prepare('SELECT * FROM wallet_claimables WHERE wallet_id=? ORDER BY unlock_at LIMIT 100').bind(walletId).all(),
-          env.DB.prepare(`SELECT id,time_vn,time_utc,change_type,effect_type,asset_amount,fee_stroops,from_address,to_address,source_account,ledger,memo_type,memo,tx_hash,effect_id,asset_type,asset_code,asset_issuer,enrich_status,enrich_attempts
-            FROM (SELECT * FROM wallet_history WHERE wallet_id=? ORDER BY time_utc DESC,id DESC LIMIT ?) h
-            WHERE (?='' OR change_type=? OR effect_type=?)
-              AND (?='' OR asset_code=? OR asset_type=? OR (?='PI' AND asset_type='native'))
-              AND (?='' OR time_utc<? OR (time_utc=? AND id<?))
-            ORDER BY time_utc DESC,id DESC LIMIT ?`)
-            .bind(walletId,historyCap,typeFilter,typeFilter,typeFilter,assetFilter,assetFilter,assetFilter,assetFilter,beforeTime,beforeTime,beforeTime,beforeId,limit+1).all(),
+          env.DB.prepare(historySql).bind(...historyParams).all(),
           env.DB.prepare('SELECT id,run_id,history_mode,history_limit,status,duration_ms,detail,created_at FROM wallet_sync_logs WHERE wallet_id=? ORDER BY id DESC LIMIT 20').bind(walletId).all(),
           env.DB.prepare('SELECT last_sync_at,last_success_at,last_error,sync_status,history_complete,total_effects,scanned_effects FROM wallet_sync_state WHERE wallet_id=?').bind(walletId).first(),
           env.DB.prepare('SELECT progress,stage,message,started_at,updated_at FROM wallet_sync_progress WHERE wallet_id=?').bind(walletId).first()
