@@ -66,7 +66,7 @@ async function getIdempotentTicket(env,uid,key){
   return await env.DB.prepare('SELECT t.id,t.title,t.category,m.body AS initial_body FROM pi_support_tickets t LEFT JOIN pi_support_ticket_messages m ON m.ticket_id=t.id AND m.author_uid=t.requester_uid AND m.idempotency_key=t.idempotency_key WHERE t.requester_uid=? AND t.idempotency_key=?').bind(uid,key).first();
 }
 export async function getSupportTicket(env,ticketId,{includeInternal=false,includeEvents=false}={}){
-  const ticket=await env.DB.prepare("SELECT *,CASE WHEN sla_policy_id IS NULL THEN 'not_configured' WHEN sla_paused_at IS NOT NULL THEN 'paused' WHEN sla_breached_at IS NOT NULL THEN 'breached' WHEN (first_response_at IS NULL AND first_response_due_at<=CURRENT_TIMESTAMP) OR (resolution_due_at<=CURRENT_TIMESTAMP AND status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) THEN 'overdue' ELSE 'on_track' END AS sla_state FROM pi_support_tickets WHERE id=?").bind(ticketId).first();
+  const ticket=await env.DB.prepare("SELECT *,CASE WHEN sla_policy_id IS NULL THEN 'not_configured' WHEN sla_paused_at IS NOT NULL THEN 'paused' WHEN sla_breached_at IS NOT NULL THEN 'breached' WHEN (first_response_at IS NULL AND first_response_due_at<=CURRENT_TIMESTAMP AND status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) OR (resolution_due_at<=CURRENT_TIMESTAMP AND status IN ('open','assigned','in_progress','waiting_member','waiting_staff','escalated')) THEN 'overdue' ELSE 'on_track' END AS sla_state FROM pi_support_tickets WHERE id=?").bind(ticketId).first();
   if(!ticket)return null;
   const messages=await env.DB.prepare('SELECT id,ticket_id,author_uid,author_role,message_type,body,created_at FROM pi_support_ticket_messages WHERE ticket_id=? '+(includeInternal?'':"AND message_type<>'internal_note'")+' ORDER BY created_at ASC,id ASC').bind(ticketId).all();
   const events=includeEvents?await env.DB.prepare('SELECT id,actor_uid,action,from_status,to_status,details_json,created_at FROM pi_support_ticket_events WHERE ticket_id=? ORDER BY created_at ASC,id ASC').bind(ticketId).all():{results:[]};
@@ -151,6 +151,7 @@ export async function addSupportTicketMessage(env,actor,ticketId,input,{internal
     return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi phản hồi.',status:409};
   }
   await syncTicketSlaPause(env,ticketId,from,next,ticket.sla_policy_id);
+  if(from==='resolved'&&next==='open')await applyTicketSlaPolicy(env,ticketId,ticket.category,ticket.priority);
   return {success:true,duplicate:false,ticket:await getSupportTicket(env,ticketId,{includeInternal:actor.role!=='member',includeEvents:actor.role!=='member'})};
 }
 export async function updateSupportTicket(env,actor,ticketId,changes){
@@ -174,7 +175,7 @@ export async function updateSupportTicket(env,actor,ticketId,changes){
   }
   const assignmentChanged=nextStaff!==ticket.assigned_staff_uid||nextTeam!==ticket.assigned_team_id;
   const resolvedAt=nextStatus==='resolved'?(ticket.resolved_at||new Date().toISOString()):(nextStatus==='open'?null:ticket.resolved_at);
-  const closedAt=nextStatus==='closed'?(ticket.closed_at||new Date().toISOString()):ticket.closed_at;
+  const closedAt=nextStatus==='closed'?(ticket.closed_at||new Date().toISOString()):(nextStatus==='open'?null:ticket.closed_at);
   const details={priority_before:ticket.priority,priority_after:nextPriority,assigned_staff_before:ticket.assigned_staff_uid,assigned_staff_after:nextStaff,assigned_team_before:ticket.assigned_team_id,assigned_team_after:nextTeam};
   const batch=await env.DB.batch([
     env.DB.prepare('UPDATE pi_support_tickets SET status=?,priority=?,assigned_staff_uid=?,assigned_team_id=?,\n      assigned_by_uid=CASE WHEN ?=1 THEN ? ELSE assigned_by_uid END,\n      resolved_at=?,closed_at=?,updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE id=? AND version=?')
@@ -187,6 +188,7 @@ export async function updateSupportTicket(env,actor,ticketId,changes){
   if(Number(batch[0]?.meta?.changes||0)===0)return {error:'Phiếu đã được thay đổi đồng thời; vui lòng tải lại trước khi cập nhật.',status:409};
   await syncTicketSlaPause(env,ticketId,ticket.status,nextStatus,ticket.sla_policy_id);
   if(nextPriority!==ticket.priority)await applyTicketSlaPolicy(env,ticketId,ticket.category,nextPriority,nextStatus==='waiting_member');
+  else if(['resolved','closed'].includes(ticket.status)&&nextStatus==='open')await applyTicketSlaPolicy(env,ticketId,ticket.category,nextPriority);
   return {success:true,ticket:await getSupportTicket(env,ticketId,{includeInternal:true,includeEvents:true})};
 }
 export function ticketIsActive(status){return ACTIVE_STATUSES.includes(status)}
