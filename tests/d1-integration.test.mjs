@@ -556,6 +556,8 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     const keyAdminPlan = await db.prepare('SELECT is_active,is_public FROM plans WHERE id=?').bind(keyAdminPlanId).first();
     assert.equal(Number(keyAdminPlan.is_active), 1);
     assert.equal(Number(keyAdminPlan.is_public), 1);
+    response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: false, is_public: false } });
+    assert.equal(response.status, 200, await response.clone().text());
     // Owner-only ownership transfer remains protected from ADMIN_KEY.
     response = await api('/api/center/admin/owner-transfer', { method: 'POST', adminKey: true, body: { target_uid: 'member-2' } });
     assert.equal(response.status, 403);
