@@ -1503,22 +1503,19 @@ export default {
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=MAX_LIMIT,
             default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
             wallet_sync_auto_enabled:v=>typeof v==='boolean',
-            wallet_sync_cooldown_free_seconds:v=>Number.isSafeInteger(v)&&v>=1&&v<=86400,
-            wallet_sync_cooldown_basic_seconds:v=>Number.isSafeInteger(v)&&v>=1&&v<=86400,
-            wallet_sync_cooldown_premium_seconds:v=>Number.isSafeInteger(v)&&v>=1&&v<=86400,
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
             notification_digest_minutes:v=>Number.isSafeInteger(v)&&v>=0&&v<=1440,
             notification_batch_minutes_default:v=>Number.isSafeInteger(v)&&v>=1&&v<=60,
             support_url:v=>typeof v==='string'&&v.length<=500&&(!v||/^https:\/\/[^\s]+$/i.test(v))
           };
-          for (const [key,value] of entries) if (!rules[key]||!rules[key](value)) return error('Giá trị cấu hình không hợp lệ hoặc khóa không được phép: '+key,400);
+          for (const [key,value] of entries) { const cooldownMatch=key.match(/^wallet_sync_cooldown_([A-Z0-9_-]{2,24})_seconds$/i); const valid=cooldownMatch?(Number.isSafeInteger(value)&&value>=1&&value<=86400):(!!rules[key]&&rules[key](value)); if(!valid) return error('Giá trị cấu hình không hợp lệ hoặc khóa không được phép: '+key,400); }
           const keys=entries.map(([key])=>key),placeholders=keys.map(()=>'?').join(',');
           const previous=await env.DB.prepare('SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('+placeholders+')').bind(...keys).all();
           const before=Object.fromEntries((previous.results||[]).map(x=>[x.setting_key,x.setting_value]));
           const after=Object.fromEntries(entries.map(([key,value])=>[key,String(value)]));
           const statements=entries.map(([key,value])=>{
-            const cooldownMatch=key.match(/^wallet_sync_cooldown_(free|basic|premium)_seconds$/);
+            const cooldownMatch=key.match(/^wallet_sync_cooldown_([a-z0-9_-]{2,24})_seconds$/i);
             if(cooldownMatch){
               const planCode=cooldownMatch[1].toUpperCase();
               return env.DB.prepare(`INSERT INTO wallet_sync_plan_settings(plan_code,cooldown_seconds,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
