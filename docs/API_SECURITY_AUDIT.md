@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22 UTC  
 **Scope:** Pi Auth, Admin Center, Wallet/Wallet Sync, Member/Staff access, notifications, Web Push, reports, Support Tickets/SLA, legacy ADMIN_KEY routes and shared ADMIN_KEY Admin Center actor.  
-**Status:** Static route-by-route review and automated CI checks completed. Cloudflare runtime validation and independent penetration review remain pending.
+**Status:** Static route review and automated CI checks completed through the current Beta candidate. Migration 0017 is merged and covered by CI migration smoke tests; it has not been applied to Cloudflare D1 Beta. Cloudflare runtime validation and independent penetration review remain pending.
 
 ## Security controls verified in source
 
@@ -41,13 +41,15 @@ PR #83 merge commit: c581112fa69568e01a362e2f8af43e37b9b92c4a.
 - PR #81 Admin Runtime Settings: Beta Wallet and RBAC exact-head CI PASS.
 - PR #82 Support Ticket SLA: Beta Wallet and RBAC exact-head CI PASS; migration smoke through 0015.
 - PR #83 API hardening exact-head commit 2f7712ccf4d6abdd76c03025af40afd1cc9b4fb0: Beta Wallet run 50995371586 PASS; RBAC Team run 50995371886 PASS; migration smoke through 0016 and all automated tests PASS.
+- PR #84 Member plan Wallet/history enforcement: merge commit 4c46b5eebb33e52eda6ec3fead706ba0566e04e5; Beta Wallet run 51001994513 PASS; RBAC Team run 51001994639 PASS; migration 0017 smoke PASS.
+- PR #85 documentation refresh: merge commit 0be98edc0eb87d859ade4a4b5ae43f6d37a94227; Beta Wallet run 51003892903 PASS; RBAC Team run 51003892925 PASS.
 - Tests include cross-account ticket isolation, role/scope enforcement, login throttling, ignored X-Forwarded-For, expired throttle window reset, generic 500 responses, public health schema concealment and no-store headers.
 
 ## Residual items before Beta acceptance
 
 1. Cloudflare Dashboard must confirm the scheduled Cron Trigger is enabled and invokes the Worker at the intended cadence. The repository has no Wrangler deployment configuration or deployment workflow; no dashboard state can be inferred from GitHub.
 2. Cloudflare edge/WAF rate limiting should be reviewed as an additional layer. The application-level login limiter is not a substitute for edge protection against distributed IPs.
-3. Apply migrations 0000–0016 to a backed-up test D1 only after Owner authorizes the test operation; verify migration 0016 and query 14.
+3. Apply migrations 0000–0017 to a backed-up Beta/test D1 only after Owner authorizes the test operation; verify migration 0016 and QUERY 14, then QUERY 15 (zero over-limit Members) and QUERY 16 (all five migration-0017 triggers).
 4. Deploy Worker to the Cloudflare Beta environment and smoke-test auth, RBAC, maintenance, Wallet Sync, notification delivery, Support Ticket SLA, scheduled cleanup and recovery.
 5. Independent Codex/security review and penetration testing have not been evidenced. GPT static review is not represented as an independent approval.
 6. Production remains untouched. No Worker deployment, live D1 migration, secret change or Cloudflare dashboard mutation was performed in this work.
