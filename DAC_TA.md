@@ -104,6 +104,6 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - **Sync** là thao tác cấp tài khoản: một lần bấm yêu cầu đồng bộ tất cả địa chỉ ví thuộc tài khoản; không có nút Sync riêng cho từng ví.
 - Owner/Admin bật/tắt Global Automatic Wallet Sync và đặt một chu kỳ chung cho toàn bộ Wallet đang bật.
 - Global ON: Free chỉ có Refresh; paid có thêm Sync thủ công. Global OFF: tất cả gói có Sync thủ công; không chạy đồng bộ tự động.
-- Cooldown N phút được Owner/Admin thiết lập riêng theo từng gói trong trang quản trị; giới hạn được áp dụng theo tài khoản và lấy N theo gói hiện hành. Không áp dụng cooldown riêng từng ví.
+- Cooldown N giây được Owner/Admin thiết lập riêng theo từng gói trong trang quản trị; mặc định FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây và có thể tùy chỉnh. Giới hạn áp dụng theo tài khoản, lấy N theo gói hiện hành; không áp dụng riêng từng ví.
 - Bắt buộc kiểm soát ở server: gói/quyền lợi, cooldown atomic, rate limit, hàng đợi, concurrency và chống tác vụ trùng. Không xem việc ẩn nút trên giao diện là kiểm soát quyền.
 - Đây là yêu cầu đã thống nhất, chưa phải xác nhận đã triển khai; cần code, migration, test và nghiệm thu trước khi đánh dấu hoàn tất.
