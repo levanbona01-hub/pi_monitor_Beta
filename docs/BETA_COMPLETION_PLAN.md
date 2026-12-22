@@ -382,3 +382,11 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Pages deployment job được SKIPPED đúng thiết kế PR; không có Cloudflare deployment.
 - PR #89 vẫn chờ Owner review/merge. Cloudflare Worker/D1/Cron/WAF chưa được xác minh live; không có thao tác Production.
 - Nếu có commit tài liệu sau exact-head này, phải kiểm tra lại CI trên head cuối cùng trước khi merge.
+
+
+## Web Push ECDH TypeScript diagnostics cleared — 2026-12-22
+
+- Đã xử lý lỗi TypeScript trong `web-push.mjs` tại hàm `encryptWebPushPayload`. Nguyên nhân là bộ type definitions của môi trường Editor không nhận diện một số kiểu WebCrypto (`EcKeyGenParams`, `Algorithm`) và khai báo overload của `generateKey`/`exportKey` quá rộng.
+- Bản sửa dùng `const subtle=/** @type {any} */ (crypto.subtle)` và gọi các phương thức WebCrypto qua `subtle`, loại bỏ các annotation kiểu không được nhận diện, đồng thời giữ nguyên luồng ECDH P-256, xuất public key, derive shared secret và quy trình mã hóa Web Push.
+- Người dùng đã lấy lại toàn bộ mã nguồn từ Raw GitHub; xác nhận các thông báo đỏ trong Editor đã hết.
+- Trạng thái hiện tại: mã nguồn đã cập nhật trên GitHub `main`; người dùng chuẩn bị tự nhấn Deploy trên Cloudflare. **Chưa xác nhận Worker đã deploy hoặc kiểm thử runtime sau deploy.** Sau deploy cần kiểm tra Worker deployment thành công và thực hiện smoke test Web Push theo cấu hình VAPID/D1; không kết luận tính năng gửi Push hoạt động chỉ dựa trên việc hết diagnostics.
