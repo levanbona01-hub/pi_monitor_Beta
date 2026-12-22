@@ -675,6 +675,7 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       method: 'POST', adminKey: true
     });
     assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await api('/api/center/admin/notification-templates/' + keyTemplateId + '/test', { method: 'POST', adminKey: true })).status, 403);
     response = await api('/api/center/admin/notification-deliveries', { adminKey: true });
     assert.equal(response.status, 200, await response.clone().text());
     response = await api('/api/center/admin/notifications/announcements', {
