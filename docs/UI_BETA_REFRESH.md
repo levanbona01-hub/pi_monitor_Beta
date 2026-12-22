@@ -1,0 +1,44 @@
+# Nexus Monitor — Wallet Beta UI Refresh
+
+**Date:** 2026-12-22 UTC  
+**Repository:** `levanbona01-hub/pi_monitor_Beta`  
+**Specification:** `DAC_TA.md` and `docs/PI_MONITOR_SPEC_V1_5.md`  
+**Scope:** Wallet Beta only. Pi Node and sections 37–38 remain deferred.
+
+## Design goals
+
+- Provide distinct role-based entry points for Member Center, Staff Center and Admin Center without implying that frontend navigation grants permissions.
+- Keep Worker APIs and D1 as the source of truth. Do not create demo balances, fake service-health states or sample records in production UI.
+- Make the interface usable on desktop, tablet and mobile, including compact horizontal navigation and scrollable data tables.
+- Preserve existing API routes, form IDs, event handlers and data workflows while improving presentation to reduce regression risk.
+- Clearly identify the interface as Wallet Beta; do not label the Cloudflare service as connected until an actual request succeeds.
+
+## Changes in this refresh
+
+1. Reworked the sign-in panel and ADMIN_KEY disclosure. Kept Pi login and one-time Owner bootstrap controls and their existing IDs.
+2. Replaced the visual system with a consistent dark operations-console theme, improved spacing, contrast, focus states, table readability and responsive breakpoints.
+3. Reworked the application header with a Beta label and retained identity, refresh and logout controls.
+4. Grouped navigation into Overview, People & Access, Operations, System Administration and Account sections; groups only render entries allowed by the current role and feature flags.
+5. Added semantic navigation labeling, current-page state and reduced-motion support.
+6. Preserved Wallet, Member, Staff, Notification Center, Support Ticket/SLA, Audit, Plans/Settings, Reports and Owner-transfer page logic.
+
+## Security and scope invariants
+
+- Backend RBAC remains authoritative; hiding a navigation item is not an authorization control.
+- ADMIN_KEY remains a shared Admin actor with no Pi UID. Owner-only permission grants, Admin-role changes and Owner transfer remain unavailable to that identity.
+- Owner transfer navigation is shown only to a real Owner.
+- Maintenance mode behavior, account-level Wallet Sync and per-plan cooldowns remain server-enforced.
+- No secrets or API credentials are embedded in the UI.
+- No Pi Node menu, Node dashboard, multi-server management or Node connector is included in Wallet Beta.
+
+## Validation status
+
+- Source branch: `feature/cloudflare-beta-ui-refresh-2026-12-22`.
+- UI source commit at initial checkpoint: `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`.
+- GitHub Pages validation, Beta Wallet tests and RBAC tests must pass on the final PR head before merge.
+- No Cloudflare deployment or live D1 migration has occurred as part of this UI refresh.
+- Browser acceptance against the actual Beta Worker/D1 remains an Owner test after Cloudflare setup.
+
+## Cloudflare test handoff
+
+Use `docs/BETA_INSTALLATION.md` for the Worker module inventory, D1 preflight and migrations 0000–0017, Worker variables/secrets, Pi Sandbox/Testnet configuration, Cron responsibilities and smoke-test checklist. Do not deploy only the Worker entry point. Do not run migrations against an existing D1 before backup and read-only preflight. Do not touch Production.
