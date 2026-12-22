@@ -138,6 +138,8 @@ chép địa chỉ đầy đủ; không cần nút Copy riêng.
 ## 12. Cấu hình hệ thống
                                                                sao lưu/khôi phục.
 
+**Quy tắc chế độ bảo trì (`maintenance_mode`):** Khi bật, hệ thống chặn đăng nhập mới và mọi API nghiệp vụ của Member/Staff. Owner và Admin vẫn được đăng nhập và sử dụng Admin Center, bao gồm quyền xem/thay đổi cấu hình để tắt bảo trì. Quyền RBAC thông thường của Admin vẫn được áp dụng; chế độ bảo trì không tự cấp thêm quyền. `/api/auth/me` vẫn hoạt động để giao diện nhận diện vai trò. Phiên Member/Staff không bị thu hồi; quyền truy cập được khôi phục sau khi tắt bảo trì. Tác vụ nền/Cron, Telegram/Web Push, health check công khai và cổng ADMIN_KEY chuyển tiếp không bị dừng bởi cờ này.
+
 
 Admin Center cần tìm kiếm menu, thu gọn nhóm, thông báo quản trị, hướng dẫn ngay tại trang và lịch sử thao
 tác. Những module chưa triển khai phải ghi rõ “Chưa triển khai” hoặc “Đang phát triển”, không mô phỏng như đã
