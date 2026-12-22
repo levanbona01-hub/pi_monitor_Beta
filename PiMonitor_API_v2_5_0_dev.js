@@ -1048,7 +1048,7 @@ export default {
                 SELECT ?,?,'permission.denied','permission',?,'route',?,'denied',?,?
                 WHERE NOT EXISTS (
                   SELECT 1 FROM pi_auth_audit_log
-                  WHERE actor_uid=? AND action='permission.denied' AND target_type='permission'
+                  WHERE actor_uid IS ? AND action='permission.denied' AND target_type='permission'
                     AND target_id=? AND scope_type='route' AND scope_id=? AND outcome='denied'
                     AND created_at>=datetime('now','-5 minutes')
                 )`)
@@ -1074,7 +1074,7 @@ export default {
             SELECT ?,?,'permission.denied','permission',?,'route',?,'denied','Owner role is required.',?
             WHERE NOT EXISTS (
               SELECT 1 FROM pi_auth_audit_log
-              WHERE actor_uid=? AND action='permission.denied' AND target_type='permission'
+              WHERE actor_uid IS ? AND action='permission.denied' AND target_type='permission'
                 AND target_id=? AND scope_type='route' AND scope_id=? AND outcome='denied'
                 AND created_at>=datetime('now','-5 minutes')
             )`)
@@ -1093,7 +1093,7 @@ export default {
             SELECT ?,?,'permission.denied','permission',?,?,?,'denied','Permission scope did not include the requested resource.',?
             WHERE NOT EXISTS (
               SELECT 1 FROM pi_auth_audit_log
-              WHERE actor_uid=? AND action='permission.denied' AND target_type='permission'
+              WHERE actor_uid IS ? AND action='permission.denied' AND target_type='permission'
                 AND target_id=? AND scope_type=? AND scope_id=? AND outcome='denied'
                 AND created_at>=datetime('now','-5 minutes')
             )`)
