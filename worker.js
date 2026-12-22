@@ -126,10 +126,12 @@ async function route(req,env){
  if(path==="/api/billing/approve"&&method==="POST"){
   const u=await requireMember(req,env),b=await body(req),id=String(b?.paymentId||"");if(!id)return fail("Thiếu paymentId.");
   const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
-  if(pay.user_uid!==u.uid||Number(pay.amount)!==2)return fail("Payment không khớp tài khoản hoặc giá BASIC.",403);
+  const basic=await env.DB.prepare("SELECT * FROM plans WHERE plan_code='BASIC'").first();
+  if(!basic||!basic.is_enabled)return fail("Gói BASIC hiện không mở đăng ký.",409);
+  if(pay.user_uid!==u.uid||Number(pay.amount)!==Number(basic.price_pi))return fail("Payment không khớp tài khoản hoặc giá BASIC.",403);
   const destination=await setting(env.DB,"billing_app_wallet_address","");
   if(destination&&pay.to_address!==destination)return fail("Địa chỉ nhận payment không khớp cấu hình tham chiếu.",403);
-  await env.DB.prepare("INSERT INTO pi_payments(payment_id,uid,plan_code,amount_pi,destination_address,billing_period_months,status) VALUES(?,?,'BASIC',? ,?,1,'created') ON CONFLICT(payment_id) DO NOTHING").bind(id,u.uid,String(pay.amount),String(pay.to_address||"")).run();
+  await env.DB.prepare("INSERT INTO pi_payments(payment_id,uid,plan_code,amount_pi,destination_address,billing_period_months,status) VALUES(?,?,'BASIC',? ,?,?,'created') ON CONFLICT(payment_id) DO NOTHING").bind(id,u.uid,String(pay.amount),String(pay.to_address||""),Number(basic.duration_months||1)).run();
   if(pay.status==="approved"||pay.status==="completed")return json({success:true,status:pay.status});
   await platform(env,"/v2/payments/"+encodeURIComponent(id)+"/approve",{method:"POST",body:"{}"});
   await env.DB.prepare("UPDATE pi_payments SET status='approved',updated_at=CURRENT_TIMESTAMP WHERE payment_id=? AND uid=?").bind(id,u.uid).run();
@@ -138,11 +140,12 @@ async function route(req,env){
  if(path==="/api/billing/complete"&&method==="POST"){
   const u=await requireMember(req,env),b=await body(req),id=String(b?.paymentId||""),txid=String(b?.txid||"");if(!id||!txid)return fail("Thiếu paymentId hoặc txid.");
   const pay=await platform(env,"/v2/payments/"+encodeURIComponent(id));
-  if(pay.user_uid!==u.uid||Number(pay.amount)!==2||pay.transaction?.txid!==txid)return fail("Không xác minh được giao dịch thanh toán.",403);
+  const basic=await env.DB.prepare("SELECT * FROM plans WHERE plan_code='BASIC'").first();
+  if(!basic||pay.user_uid!==u.uid||Number(pay.amount)!==Number(basic.price_pi)||pay.transaction?.txid!==txid)return fail("Không xác minh được giao dịch thanh toán.",403);
   const row=await env.DB.prepare("SELECT * FROM pi_payments WHERE payment_id=? AND uid=?").bind(id,u.uid).first();if(!row)return fail("Payment chưa được server phê duyệt.",409);
   if(row.status!=="completed"){
    if(pay.status!=="completed")await platform(env,"/v2/payments/"+encodeURIComponent(id)+"/complete",{method:"POST",body:JSON.stringify({txid})});
-   const start=now(),expires=new Date(Date.now()+30*86400000).toISOString();
+   const start=now(),months=Number(row.billing_period_months||basic.duration_months||1),end=new Date();end.setMonth(end.getMonth()+months);const expires=end.toISOString();
    await env.DB.batch([
     env.DB.prepare("UPDATE pi_payments SET status='completed',txid=?,completed_at=?,updated_at=CURRENT_TIMESTAMP WHERE payment_id=?").bind(txid,start,id),
     env.DB.prepare("INSERT INTO subscriptions(uid,plan_code,starts_at,expires_at,last_payment_id,updated_at) VALUES(?,'BASIC',?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET plan_code='BASIC',starts_at=excluded.starts_at,expires_at=excluded.expires_at,last_payment_id=excluded.last_payment_id,updated_at=CURRENT_TIMESTAMP").bind(u.uid,start,expires,id)
@@ -195,6 +198,7 @@ async function syncWallet(db,env,w){
   const id=String(e.id||e.paging_token||e.transaction_hash||"");if(!id)continue;
   await db.prepare("INSERT OR IGNORE INTO wallet_transactions(wallet_id,effect_id,tx_hash,occurred_at,transaction_type,amount,fee,asset_code,from_address,to_address,memo,ledger_sequence,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(w.id,id,e.transaction_hash||"",e.created_at||"",e.type||e.type_i||"payment",e.amount||"0",e.fee_charged||"0",e.asset_code||"PI",e.from||"",e.to||"",e.memo||"",String(e.ledger||""),JSON.stringify(e)).run();
  }
+ const owner=await db.prepare("SELECT uid FROM wallets WHERE id=?").bind(w.id).first();const plan=owner?await planFor(db,owner.uid):null;const keep=Number(plan?.transaction_limit||50);await db.prepare("DELETE FROM wallet_transactions WHERE wallet_id=? AND id NOT IN(SELECT id FROM wallet_transactions WHERE wallet_id=? ORDER BY occurred_at DESC,id DESC LIMIT ?)").bind(w.id,w.id,keep).run();
  return {id:w.id,address:w.address,success:true,available_pi:available,transactions_received:effects.length,synced_at:now()};
 }
 export default {async fetch(req,env){
