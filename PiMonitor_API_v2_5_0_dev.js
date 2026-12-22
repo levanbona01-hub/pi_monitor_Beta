@@ -16,6 +16,8 @@ import {
 } from './web-push.mjs';
 import { reportDateRangeToUtc, defaultReportDateRange, buildWalletHistoryCsv, buildWalletHistoryXlsx, validReportTimeZone } from './report-export.mjs';
 import { createSupportTicket, getSupportTicket, addSupportTicketMessage, updateSupportTicket, listSupportTicketSlaPolicies, saveSupportTicketSlaPolicy, deactivateSupportTicketSlaPolicy, evaluateSupportTicketSla } from './support-tickets.mjs';
+import { handlePiBillingRequest } from './pi-billing.mjs';
+import { handleOwnerAdminRequest, getPublicBillingSettings } from './owner-admin.mjs';
 
 const HORIZON_MAINNET = 'https://api.mainnet.minepi.com';
 const HORIZON_TESTNET = 'https://api.testnet.minepi.com';
@@ -38,6 +40,16 @@ export default {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
+    try {
+      if (url.pathname.startsWith('/api/owner/')) {
+        const ownerResponse = await handleOwnerAdminRequest(request, env);
+        if (ownerResponse) return ownerResponse;
+      }
+      if (url.pathname === '/api/billing/config' && method === 'GET') {
+        const settings = await getPublicBillingSettings(env.DB);
+        return json({success:true,packages:{FREE:{name:settings.free_plan_name,wallet_limit:settings.free_wallet_limit,history_limit:settings.free_history_limit},BASIC:{name:settings.basic_plan_name,price_pi:settings.basic_price_pi,duration_months:settings.basic_duration_months,enabled:settings.basic_enabled,wallet_limit:settings.basic_wallet_limit,history_limit:settings.basic_history_limit}},app_wallet_address:settings.app_wallet_address});
+      }
+    } catch (e) { return error(e.message || 'Owner API error', 500); }
     try {
       if (url.pathname === '/api/telegram/webhook' && method === 'POST') return handleTelegramWebhook(request,env);
       if (url.pathname === '/' && method === 'GET') return json({ success: true, service: 'Nexus Monitor API', version: '2.5.0', message: 'Worker is running. Use /api/health.' });
@@ -64,13 +76,11 @@ export default {
         const verified = await verifyPiAccessToken(accessToken);
         if (!verified) return error('Không xác minh được tài khoản Pi. Vui lòng đăng nhập lại.', 401);
         await env.DB.prepare(`INSERT INTO pi_auth_members(uid,username,role,status,created_at,updated_at,last_login_at)
-          VALUES(?,?,'member','pending',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL)
+          VALUES(?,?,'member','active',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL)
           ON CONFLICT(uid) DO UPDATE SET username=excluded.username,updated_at=CURRENT_TIMESTAMP`)
           .bind(verified.uid, verified.username).run();
         const member = await env.DB.prepare('SELECT uid,username,role,status FROM pi_auth_members WHERE uid=?').bind(verified.uid).first();
-        if (!member || member.status !== 'active') {
-          return json({success:false,account_status:member?.status||'pending',message:'Tài khoản đã được xác minh với Pi nhưng đang chờ Quản trị viên kích hoạt.'},403);
-        }
+        if (!member || member.status !== 'active') return error('Tài khoản Pi hiện không được phép truy cập.',403);
         if (await isMaintenanceModeEnabled(env) && !['owner','admin'].includes(String(member.role||'').toLowerCase())) {
           return json({success:false,code:'MAINTENANCE_MODE',message:'Hệ thống đang bảo trì. Chỉ Owner và Admin được phép truy cập trong thời gian này.'},503);
         }
@@ -90,6 +100,13 @@ export default {
         if (token) await env.DB.prepare('UPDATE pi_auth_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE session_hash=? AND revoked_at IS NULL')
           .bind(await sha256Hex(token)).run();
         return json({success:true,message:'Đã đăng xuất phiên hiện tại.'});
+      }
+      if (url.pathname.startsWith('/api/billing/')) {
+        if (env.PI_AUTH_ENABLED !== 'true') return error('Pi Authentication chưa được bật.',404);
+        const billingActor = await readPiSession(request,env);
+        if (!billingActor || billingActor.is_legacy_admin_key) return error('Cần đăng nhập bằng tài khoản Pi.',401);
+        const billingResponse = await handlePiBillingRequest(request,env,billingActor);
+        if (billingResponse) return billingResponse;
       }
       // Maintenance mode is enforced server-side for every authenticated Center API.
       // Owner and Admin retain access; Member and Staff sessions are denied.
@@ -2896,7 +2913,7 @@ async function horizonAbsolute(url,maxAttempts=5,env={}) {
 async function horizonRecords(path,maxPages=20,env={}){let url=path,out=[],seen=new Set(),n=0;while(url&&n<maxPages&&!seen.has(url)){seen.add(url);const p=await horizon(url,5,env),a=p?._embedded?.records;if(!Array.isArray(a))throw new Error('Dữ liệu phân trang Pi Horizon không hợp lệ.');out.push(...a);n++;url=p?._links?.next?.href||'';if(a.length<PAGE_SIZE)break;}return out;}
 async function verifyPiAccessToken(accessToken) {
   // Pi Platform verifies the token; never trust UID/username sent by the browser.
-  const response = await fetch('https://api.minepi.com/v2/me', {
+  const response = await fetch((env.PI_SANDBOX === 'true' ? 'https://api.testnet.minepi.com/v2/me' : 'https://api.minepi.com/v2/me'), {
     method: 'GET',
     headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' }
   });
@@ -2963,10 +2980,12 @@ async function consumePiLoginAttempt(env,request){
 async function getMemberPlanLimits(env,uid){
   const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND role='member'").bind(uid).first();
   if(!member)return null;
-  const planCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+  const billing=await env.DB.prepare('SELECT plan_code,expires_at FROM pi_subscriptions WHERE uid=?').bind(uid).first();
+  const billingManaged=!!billing;
+  const billingActive=billingManaged&&billing.plan_code==='BASIC'&&billing.expires_at&&Date.parse(billing.expires_at)>Date.now();
+  const planCode=billingManaged?(billingActive?'BASIC':'FREE'):(String(member.plan_code||'FREE').trim().toUpperCase()||'FREE');
   const plan=await env.DB.prepare('SELECT wallet_limit,history_limit FROM plans WHERE plan_code=?').bind(planCode).first();
-  // If the Owner has not created the default plan row yet, use the schema defaults
-  // (wallet_limit=1, history_limit=400) rather than granting an unlimited entitlement.
+  // Billing subscriptions override the legacy manual plan assignment; an expired BASIC returns to FREE.
   return {plan_code:planCode,wallet_limit:Math.max(0,Number(plan?.wallet_limit??1)),history_limit:Math.max(1,Number(plan?.history_limit??400)),configured:!!plan};
 }
 async function getMemberWalletAssignmentCount(env,uid){
