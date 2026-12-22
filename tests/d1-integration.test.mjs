@@ -577,13 +577,13 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       method: 'PATCH', adminKey: true, body: { wallet_name: 'Integration Wallet' }
     });
     assert.equal(response.status, 200, await response.clone().text());
-    response = await api('/api/center/admin/members/member-1/wallets', { adminKey: true });
-    assert.equal(response.status, 200, await response.clone().text());
-    assert.ok((await response.json()).wallet_ids.includes(walletId));
     response = await api('/api/center/admin/members/member-1/wallets', {
       method: 'PUT', adminKey: true, body: { wallet_ids: [walletId] }
     });
     assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1/wallets', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).wallet_ids.includes(walletId));
     response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: false, is_public: false } });
     assert.equal(response.status, 200, await response.clone().text());
     // Exercise the complete Admin Center surface with the ADMIN_KEY actor (uid=null).
