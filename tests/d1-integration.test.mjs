@@ -592,6 +592,15 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
       method: 'PATCH', adminKey: true, body: { plan_code: 'FREE' }
     });
     assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { role: 'admin' }
+    });
+    assert.equal(response.status, 403, 'ADMIN_KEY must not promote a Member to Admin');
+    assert.equal((await db.prepare('SELECT role FROM pi_auth_members WHERE uid=?').bind('member-1').first()).role, 'member');
+    response = await api('/api/center/admin/members/admin-1', {
+      method: 'PATCH', adminKey: true, body: { status: 'suspended' }
+    });
+    assert.equal(response.status, 403, 'ADMIN_KEY must not modify another Admin account');
     response = await api('/api/center/wallets', { adminKey: true });
     assert.equal(response.status, 200, await response.clone().text());
     const keyWalletList = await response.json();
