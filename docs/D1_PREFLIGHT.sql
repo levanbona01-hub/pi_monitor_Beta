@@ -332,3 +332,12 @@ WHERE m.role='member'
 GROUP BY m.uid,m.username,m.plan_code,p.wallet_limit
 HAVING COUNT(a.wallet_id)>COALESCE(p.wallet_limit,1)
 ORDER BY assigned_wallet_count DESC,m.username;
+
+
+-- QUERY 16: Verify all D1 triggers that enforce Member Wallet plan limits.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_member_wallet_limit_insert') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_member_wallet_limit_insert,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_member_wallet_limit_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_member_wallet_limit_update,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_plan_wallet_limit_insert') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_plan_wallet_limit_insert,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_plan_wallet_limit_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_plan_wallet_limit_update,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_member_plan_wallet_limit_update') THEN 'PRESENT' ELSE 'MISSING' END) AS trg_member_plan_wallet_limit_update;
