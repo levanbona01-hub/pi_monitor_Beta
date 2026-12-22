@@ -25,7 +25,7 @@ Required binding:
 - `DB`: D1 database binding for `pi-monitoring-db`.
 
 Worker variables (not secrets):
-- `PI_SANDBOX=true`: use Pi Testnet. Set to `false` only when deliberately moving to Mainnet.
+- `PI_SANDBOX=true`: use Pi Testnet. Set to `false` only when deliberately moving to Mainnet. This legacy variable controls the Pi app network and Horizon/payment network selection; it does **not** mean the Pi SDK Sandbox.
 - `PI_APP_ID`: optional OAuth Client ID. It is not used by the current Pi SDK login flow; it may remain configured but is not required.
 
 Worker Secrets:
@@ -36,10 +36,10 @@ Worker Secrets:
 ## 3. Pi SDK and login
 
 - Load the official SDK from `https://sdk.minepi.com/pi-sdk.js`.
-- Initialize the SDK with the selected environment (`sandbox: true` for Testnet).
+- For the registered hosted App URL (`pi-monitor-dashboard.levanbona01.workers.dev`), initialize the SDK with `sandbox: false` even when the registered Pi app network is Testnet. The SDK `sandbox` flag is only `true` when opening the special `sandbox.minepi.com` development URL. Await `Pi.init()` before calling `Pi.authenticate()`.
 - Authenticate with the permissions actually needed by the app (login and payments).
 - Send the returned `accessToken` to the Worker over HTTPS.
-- The Worker must verify that token with the matching Testnet/Mainnet Pi Platform `/v2/me` endpoint. Never trust a UID or username supplied by the browser.
+- The Worker verifies that token with `GET https://api.minepi.com/v2/me` using `Authorization: Bearer <accessToken>`. The Pi Platform `/me` verification endpoint is separate from the Horizon Testnet/Mainnet endpoints used for wallet ledger reads. Never trust a UID or username supplied by the browser.
 
 The App ID is managed by the Developer Portal app registration; do not invent an App ID or hardcode a placeholder as if it were valid.
 
