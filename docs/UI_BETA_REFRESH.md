@@ -42,3 +42,11 @@
 ## Cloudflare test handoff
 
 Use `docs/BETA_INSTALLATION.md` for the Worker module inventory, D1 preflight and migrations 0000–0017, Worker variables/secrets, Pi Sandbox/Testnet configuration, Cron responsibilities and smoke-test checklist. Do not deploy only the Worker entry point. Do not run migrations against an existing D1 before backup and read-only preflight. Do not touch Production.
+
+
+## Runtime health and regression coverage follow-up
+
+- Overview now calls the real public `GET /api/health` endpoint without attaching a Pi session or ADMIN_KEY. It renders only the returned Worker version and D1 connection state; request failure is shown as “not verified”.
+- The UI explicitly states that Cron Trigger and WAF are not reported by this health endpoint and must be checked in Cloudflare Dashboard.
+- Added an automated UI regression test covering grouped navigation, live Worker health, D1 status, Beta labeling and exclusion of deferred Node branding.
+- Latest source/test commit at this checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`; final CI is pending.
