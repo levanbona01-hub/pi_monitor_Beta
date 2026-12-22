@@ -1,0 +1,33 @@
+name: Pi Wallet Basic checks
+on:
+  push:
+    branches:
+      - pi-wallet-basic
+  pull_request:
+    branches:
+      - pi-wallet-basic
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker syntax
+        run: node --experimental-default-type=module --check worker.js
+      - name: Validate clean D1 schema
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(":memory:")
+          db.executescript(Path("migrations/0000_pi_wallet_basic.sql").read_text())
+          expected = {"members", "member_sessions", "wallets", "wallet_snapshots", "wallet_transactions", "plans", "app_settings", "subscriptions", "pi_payments", "owner_sessions"}
+          actual = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          missing = expected - actual
+          assert not missing, f"Missing tables: {sorted(missing)}"
+          plans = dict(db.execute("SELECT plan_code, price_pi FROM plans"))
+          assert plans == {"FREE": "0", "BASIC": "2"}, plans
+          print("Pi Wallet Basic schema OK")
+          PY
