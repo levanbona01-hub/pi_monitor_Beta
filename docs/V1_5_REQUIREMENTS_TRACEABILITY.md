@@ -370,3 +370,9 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 | Quyền đặc quyền | Owner transfer chỉ hiển thị với Owner; ADMIN_KEY vẫn dùng quyền Admin, không nhận quyền Owner | Giữ nguyên quy tắc đã kiểm thử ở PR #88 |
 
 **Bằng chứng source:** branch `feature/cloudflare-beta-ui-refresh-2026-12-22`, commit `c8a543a82c1cdb8644a82bd878842d8b7df5b28f`, file `Nexus_Monitor_Centers_v1.html`. Chưa có CI exact-head hoặc Cloudflare browser acceptance tại checkpoint này.
+
+
+- Bổ sung runtime health panel trên trang Tổng quan: gọi `GET /api/health` thực tế; hiển thị Worker version và D1 status chỉ theo payload trả về; lỗi hiển thị chưa xác minh.
+- UI không giả định Cron Trigger/WAF hoạt động; ghi rõ hai phần này cần kiểm tra Cloudflare Dashboard.
+- Bổ sung test tự động xác nhận role navigation groups, Worker health request, D1 response binding, Beta label và không quảng bá Node trong Wallet Beta.
+- Latest branch commit tại checkpoint: `c8ec206499a8b159737ca1573dab959953a358ff`; CI exact-head đang chờ cập nhật.
