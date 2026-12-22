@@ -2227,6 +2227,7 @@ async function runScheduledEnrichment(env) {
         SELECT 1 FROM wallet_history h INDEXED BY idx_wallet_history_enrich_candidates
         WHERE h.wallet_id=w.id
           AND COALESCE(h.effect_operation_transaction_json,'')<>''
+          AND (COALESCE(h.tx_hash,'')='' OR COALESCE(h.ledger,0)<=0 OR COALESCE(h.from_address,'')='' OR COALESCE(h.to_address,'')='')
           AND (
             COALESCE(h.tx_hash,'')='' OR COALESCE(h.ledger,0)<=0 OR
             ((COALESCE(h.from_address,'')='' OR COALESCE(h.to_address,'')='')
@@ -2627,11 +2628,13 @@ async function enrichHistoryRows(env,wallet,limit=5,afterId=null,priority='oldes
   const cursorOperator=newest && cursor>0?'<':'>';
   const cursorEnabled=cursor>0;
   const stmt=env.DB.prepare(`SELECT id,effect_id,effect_type,effect_operation_transaction_json FROM wallet_history INDEXED BY idx_wallet_history_enrich_candidates
-    WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'}) AND (
-      COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
-      ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
-        AND COALESCE(enrich_status,'')<>'address_unavailable')
-    ) AND (${ENRICH_RETRY_SQL})
+    WHERE wallet_id=? AND (${cursorEnabled?`id ${cursorOperator} ?`:'1=1'})
+      AND (COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR COALESCE(from_address,'')='' OR COALESCE(to_address,'')='')
+      AND (
+        COALESCE(tx_hash,'')='' OR COALESCE(ledger,0)<=0 OR
+        ((COALESCE(from_address,'')='' OR COALESCE(to_address,'' )='')
+          AND COALESCE(enrich_status,'')<>'address_unavailable')
+      ) AND (${ENRICH_RETRY_SQL})
       AND COALESCE(effect_operation_transaction_json,'')<>''
     ORDER BY id ${newest?'DESC':'ASC'} LIMIT ?`);
   const rows=cursorEnabled?await stmt.bind(wallet.id,cursor,batchLimit).all():await stmt.bind(wallet.id,batchLimit).all();
