@@ -100,10 +100,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
 
     // Invalid credentials are throttled independently from valid Pi sessions and the Pi-login bucket.
     const invalidAdminIp='198.51.100.77';
-    for(let attempt=0;attempt<11;attempt++){
+    for(let attempt=0;attempt<10;attempt++){
       const invalid=await api('/api/center/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':invalidAdminIp,'X-Forwarded-For':'203.0.113.'+attempt}});
       assert.equal(invalid.status,401);
     }
+    const blockedAdmin=await api('/api/center/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':invalidAdminIp}});
+    assert.equal(blockedAdmin.status,429);
     const invalidAdminHash=createHash('sha256').update('admin-auth:'+invalidAdminIp).digest('hex');
     const invalidAdminRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(invalidAdminHash).first();
     assert.equal(Number(invalidAdminRate.attempt_count),11);
@@ -112,6 +114,12 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     // Legacy ADMIN_KEY endpoints share the same invalid-credential protection.
     const legacyInvalid=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
     assert.equal(legacyInvalid.status,401);
+    for(let attempt=0;attempt<9;attempt++){
+      const invalid=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
+      assert.equal(invalid.status,401);
+    }
+    const blockedLegacy=await api('/api/admin/plans',{token:'wrong-admin-secret',extraHeaders:{'CF-Connecting-IP':'198.51.100.78'}});
+    assert.equal(blockedLegacy.status,429);
     const legacyHash=createHash('sha256').update('admin-auth:198.51.100.78').digest('hex');
     const legacyRate=await db.prepare('SELECT attempt_count FROM pi_auth_login_rate_limits WHERE ip_hash=?').bind(legacyHash).first();
     assert.equal(Number(legacyRate.attempt_count),1);
