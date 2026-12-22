@@ -2350,7 +2350,8 @@ async function runScheduledWalletSyncControl(env) {
   const settings=Object.fromEntries((rows.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
   const enabled=['true','1','yes'].includes(String(settings.wallet_sync_auto_enabled||'false').toLowerCase());
   if (enabled) {
-    const intervalMinutes=Math.max(1,Math.min(1440,Math.floor(Number(settings.wallet_sync_global_interval_minutes)||5)));\n    const interval=intervalMinutes*60;
+    const intervalMinutes=Math.max(1,Math.min(1440,Math.floor(Number(settings.wallet_sync_global_interval_minutes)||5)));
+    const interval=intervalMinutes*60;
     const due=await env.DB.prepare(`UPDATE wallet_sync_scheduler_state
       SET next_run_at=datetime('now','+' || ? || ' seconds'),last_enqueued_at=CURRENT_TIMESTAMP
       WHERE id=1 AND next_run_at<=CURRENT_TIMESTAMP
