@@ -319,3 +319,17 @@ Yêu cầu đã chốt, cần triển khai và kiểm thử trên nhánh feature
 - Worker/Web Push syntax, automated tests, migration smoke 0000–0016, D1 preflight 14 queries và Beta scope checks đều PASS.
 - PR #79–#83 đã đóng/merge; không còn PR mở tại lần kiểm tra gần nhất.
 - Chưa có Worker deploy hoặc migration lên Cloudflare D1. Main xanh không được hiểu là Beta/Production đã nghiệm thu.
+
+
+## Trạng thái nghiệm thu mới nhất sau PR #84 — 2026-12-22 UTC
+
+- PR #84 — Enforce Member plan Wallet and history limits — đã merge vào `main`; merge commit `4c46b5eebb33e52eda6ec3fead706ba0566e04e5`. Migration additive `0017_enforce_member_plan_wallet_limits.sql` và D1 preflight QUERY 15–16 hiện nằm trong main.
+- Exact-main CI trên đúng SHA merge: Beta Wallet run `51001994513` SUCCESS; RBAC Team run `51001994639` SUCCESS. Cả hai workflow đều hoàn tất trên `4c46b5eebb33e52eda6ec3fead706ba0566e04e5`.
+- Beta Wallet CI bao gồm automated tests, syntax checks, Miniflare/D1 integration, SQLite migration smoke đến 0017 và Beta scope checks. Đây là kiểm thử tự động trong CI, không chứng minh migration đã chạy trên Cloudflare D1.
+- PR đang mở: không có tại lần truy vấn. Main hiện trỏ đúng merge commit nêu trên.
+- Đã rà soát tĩnh lại Worker v2.5.0: scheduled handler gọi cleanup login throttle, SLA evaluation, account/global Wallet Sync scheduler, enrichment, Telegram outbox và Web Push outbox. Mã nguồn không chứa bằng chứng Cron Trigger đã được cấu hình trong Cloudflare Dashboard. Vì scheduler kiểm tra due time theo phút, cần xác minh trigger thực tế chạy mỗi phút hoặc tần suất phù hợp đã được Owner phê duyệt.
+- Các route `/api/center/*` có kiểm tra Pi session tại handler; các nhóm quản trị có kiểm tra role/permission theo route hoặc helper; legacy `/api/admin/*` đi sau cổng `authorize(request, env)` dùng ADMIN_KEY. Đây là rà soát tĩnh theo source, chưa phải penetration test độc lập và chưa đóng toàn bộ ma trận route/role/scope/deny/expiry.
+- D1 migration 0000–0017 đã được CI smoke test; vẫn chưa xác minh schema/migration ledger của D1 Cloudflare thật. QUERY 15 phải trả zero rows và QUERY 16 phải xác nhận đủ năm triggers sau khi migration 0017 được áp dụng lên D1 Beta.
+- Các blocker trước Owner Beta acceptance: (1) backup + preflight D1 Beta; (2) xác minh Cron Trigger và Cloudflare WAF/edge rate limiting; (3) deploy Worker/UI lên môi trường Beta và chạy Pi Browser smoke/recovery; (4) independent Codex/security review trên đúng commit cuối; (5) rà soát runtime/feature behavior và ghi nhận kết quả nghiệm thu.
+- Không deploy Worker, không áp dụng migration D1 thật, không sửa secrets/Cloudflare Dashboard, không tác động Production trong lần cập nhật này. Mọi thao tác Cloudflare và D1 thật vẫn chờ Owner phê duyệt.
+- Pi Node và mục 37–38 của v1.5 tiếp tục DEFERRED; thanh toán Pi/auto subscription activation cũng chưa nằm trong phần entitlement đã hoàn tất.
