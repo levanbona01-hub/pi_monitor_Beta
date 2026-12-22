@@ -96,8 +96,6 @@ test('Permission grants validate wallet scope and reject duplicates', async () =
 });
 
 test('Owner can provision Staff ticket permissions by team and ticket scope and Admin globally', async () => {
-  const staffTeam = { uid: 'target-staff', permission_code: 'tickets.view', effect: 'allow', scope_type: 'team', scope_id: '1' };
-  for (const marker of ['grantEffect', 'grantExpiry', 'grantScopeId', 'updateGrantScopeOptions', 'data-grant-revoke', '/api/center/admin/permission-grants', "'tickets'", 'value="ticket"']) {
   const staffTicket = { uid: 'target-staff', permission_code: 'tickets.manage', effect: 'allow', scope_type: 'ticket', scope_id: '1' };
   assert.equal((await call('owner', { method: 'POST', body: staffTicket, targetRole: 'staff' })).response.status, 201);
   const adminGlobal = { uid: 'target-admin', permission_code: 'tickets.view', effect: 'allow', scope_type: 'global', scope_id: '*' };
@@ -108,7 +106,7 @@ test('Owner can provision Staff ticket permissions by team and ticket scope and 
 
 test('Nexus Owner permission manager exposes effect, expiry, and revoke controls', async () => {
   const html = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
-  for (const marker of ['grantEffect', 'grantExpiry', 'grantScopeId', 'updateGrantScopeOptions', 'data-grant-revoke', '/api/center/admin/permission-grants']) {
+  for (const marker of ['grantEffect', 'grantExpiry', 'grantScopeId', 'updateGrantScopeOptions', 'data-grant-revoke', '/api/center/admin/permission-grants', 'tickets', 'value="ticket"']) {
     assert.ok(html.includes(marker), 'Missing permission manager UI marker: ' + marker);
   }
 });
