@@ -199,6 +199,10 @@ test('Owner can customize per-plan cooldowns and assign an active plan to a Memb
     assert.equal(memberStatus.cooldown_seconds,25);
     assert.equal(memberStatus.automatic_sync_enabled,true);
     assert.equal(memberStatus.can_sync,true);
+    await db.prepare("UPDATE plans SET is_active=0 WHERE plan_code='BASIC'").run();
+    const retainedPlan=await (await api('/api/center/wallet-sync/status')).json();
+    assert.equal(retainedPlan.plan_code,'BASIC'); // Deactivation stops new assignments, not existing Member entitlements.
+    assert.equal(retainedPlan.plan_limits.wallet_limit,3);
   }finally{await mf.dispose()}
 });
 
