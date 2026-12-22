@@ -66,7 +66,7 @@ INSERT OR IGNORE INTO wallet_sync_scheduler_state(id,next_run_at) VALUES(1,CURRE
 
 INSERT OR IGNORE INTO app_settings(setting_key,setting_value) VALUES
   ('wallet_sync_auto_enabled','false'),
-  ('default_sync_interval','300');
+  ('wallet_sync_global_interval_minutes','5');
 
 -- A Wallet may have only one queued/running sync item across all job types.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_sync_job_items_one_active_wallet
