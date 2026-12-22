@@ -2106,9 +2106,11 @@ export default {
       }
       return error('Không tìm thấy API endpoint.',404);
     } catch(e) {
+      const message=String(e?.message||e||'Unknown error');
+      if(/MEMBER_WALLET_LIMIT_EXCEEDED|PLAN_WALLET_LIMIT_BELOW_EXISTING_ASSIGNMENTS|MEMBER_PLAN_WALLET_LIMIT_EXCEEDED/.test(message))return error('Thay đổi vượt giới hạn Wallet của gói dịch vụ. Hãy tải lại danh sách và gỡ bớt quyền truy cập trước khi thử lại.',409);
       const status=Number(e?.status)||500;
-      if(status>=500){console.error('[PiMonitor API] request failed',{method,path:url.pathname,message:String(e?.message||e||'Unknown error').slice(0,500)});return error('Lỗi máy chủ. Vui lòng thử lại sau.',500);}
-      return error(String(e?.message||e||'Yêu cầu không hợp lệ.'),status);
+      if(status>=500){console.error('[PiMonitor API] request failed',{method,path:url.pathname,message:message.slice(0,500)});return error('Lỗi máy chủ. Vui lòng thử lại sau.',500);}
+      return error(message||'Yêu cầu không hợp lệ.',status);
     }
   },
   // Cron Trigger: process one bounded batch per invocation. Errors are surfaced
