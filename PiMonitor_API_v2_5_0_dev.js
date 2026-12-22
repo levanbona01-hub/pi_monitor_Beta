@@ -553,6 +553,7 @@ export default {
         const member=await env.DB.prepare("SELECT plan_code FROM pi_auth_members WHERE uid=? AND status='active'").bind(actor.uid).first();
         if (!member) return error('Tài khoản thành viên không hoạt động.',403);
         const requestedPlanCode=String(member.plan_code||'FREE').trim().toUpperCase()||'FREE';
+        const memberPlanLimits=await getMemberPlanLimits(env,actor.uid),assignedWalletCount=await getMemberWalletAssignmentCount(env,actor.uid);
         const activePlan=requestedPlanCode==='FREE'?null:await env.DB.prepare('SELECT is_active FROM plans WHERE plan_code=?').bind(requestedPlanCode).first();
         const planCode=requestedPlanCode==='FREE'||Number(activePlan?.is_active)===1?requestedPlanCode:'FREE';
         const planSetting=await env.DB.prepare('SELECT cooldown_seconds FROM wallet_sync_plan_settings WHERE plan_code=?').bind(planCode).first();
@@ -568,9 +569,10 @@ export default {
             env.DB.prepare("SELECT id,status,wallet_count,completed_count,failed_count,created_at,started_at,finished_at,detail FROM wallet_sync_jobs WHERE uid=? AND job_type='manual_account' ORDER BY id DESC LIMIT 1").bind(actor.uid).first(),
             env.DB.prepare("SELECT COUNT(*) AS count FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1").bind(actor.uid).first()
           ]);
-          return json({success:true,plan_code:planCode,automatic_sync_enabled:autoEnabled,can_sync:canSync,cooldown_seconds:cooldownSeconds,cooldown_remaining_seconds:Number(state?.cooldown_remaining_seconds||0),last_manual_sync_at:state?.last_manual_sync_at||null,enabled_wallet_count:Number(walletCount?.count||0),job:job||null});
+          return json({success:true,plan_code:planCode,plan_limits:memberPlanLimits,assigned_wallet_count:assignedWalletCount,over_limit_count:Math.max(0,assignedWalletCount-Number(memberPlanLimits?.wallet_limit||0)),automatic_sync_enabled:autoEnabled,can_sync:canSync,cooldown_seconds:cooldownSeconds,cooldown_remaining_seconds:Number(state?.cooldown_remaining_seconds||0),last_manual_sync_at:state?.last_manual_sync_at||null,enabled_wallet_count:Number(walletCount?.count||0),job:job||null});
         }
         if (!canSync) return error('Gói FREE chỉ được làm mới dữ liệu đã lưu khi đồng bộ tự động toàn hệ thống đang bật.',403);
+        if(assignedWalletCount>Number(memberPlanLimits?.wallet_limit||0))return json({success:false,error:'Tài khoản đang có '+assignedWalletCount+' Wallet, vượt giới hạn '+Number(memberPlanLimits?.wallet_limit||0)+' của gói '+planCode+'. Hãy liên hệ Admin để điều chỉnh quyền truy cập trước khi đồng bộ.',plan_limits:memberPlanLimits,assigned_wallet_count:assignedWalletCount},409);
         const wallets=await env.DB.prepare("SELECT w.id FROM pi_member_wallet_access x JOIN wallets w ON w.id=x.wallet_id WHERE x.uid=? AND w.enabled=1 ORDER BY w.id").bind(actor.uid).all();
         const walletIds=(wallets.results||[]).map(x=>Number(x.id)).filter(Number.isSafeInteger);
         if (!walletIds.length) return error('Tài khoản chưa có Wallet nào đang bật theo dõi để đồng bộ.',400);
