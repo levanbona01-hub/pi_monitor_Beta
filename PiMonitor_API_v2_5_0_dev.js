@@ -528,7 +528,7 @@ export default {
         const planSetting=await env.DB.prepare('SELECT cooldown_seconds FROM wallet_sync_plan_settings WHERE plan_code=?').bind(planCode).first();
         const fallbackCooldown={FREE:60,BASIC:30,PREMIUM:15};
         const cooldownSeconds=Math.max(1,Math.min(86400,Number(planSetting?.cooldown_seconds)||fallbackCooldown[planCode]||60));
-        const settings=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','default_sync_interval')").all();
+        const settings=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key='wallet_sync_auto_enabled'").all();
         const settingMap=Object.fromEntries((settings.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
         const autoEnabled=['true','1','yes'].includes(String(settingMap.wallet_sync_auto_enabled||'false').toLowerCase());
         const canSync=!autoEnabled||planCode!=='FREE';
@@ -1502,7 +1502,7 @@ export default {
             app_name:v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=100,
             maintenance_mode:v=>typeof v==='boolean',
             default_history_limit:v=>Number.isSafeInteger(v)&&v>=1&&v<=MAX_LIMIT,
-            default_sync_interval:v=>Number.isSafeInteger(v)&&v>=60&&v<=86400,
+            wallet_sync_global_interval_minutes:v=>Number.isSafeInteger(v)&&v>=1&&v<=1440,
             wallet_sync_auto_enabled:v=>typeof v==='boolean',
             telegram_enabled:v=>typeof v==='boolean',
             push_enabled:v=>typeof v==='boolean',
@@ -2346,11 +2346,11 @@ async function runScheduledWalletSyncControl(env) {
     WHERE id=1 AND (lock_token IS NULL OR locked_until<=CURRENT_TIMESTAMP) RETURNING lock_token`).bind(lockToken).first();
   if(!lease)return;
   try {
-  const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','default_sync_interval')").all();
+  const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('wallet_sync_auto_enabled','wallet_sync_global_interval_minutes')").all();
   const settings=Object.fromEntries((rows.results||[]).map(x=>[x.setting_key,String(x.setting_value)]));
   const enabled=['true','1','yes'].includes(String(settings.wallet_sync_auto_enabled||'false').toLowerCase());
   if (enabled) {
-    const interval=Math.max(60,Math.min(86400,Math.floor(Number(settings.default_sync_interval)||300)));
+    const intervalMinutes=Math.max(1,Math.min(1440,Math.floor(Number(settings.wallet_sync_global_interval_minutes)||5)));\n    const interval=intervalMinutes*60;
     const due=await env.DB.prepare(`UPDATE wallet_sync_scheduler_state
       SET next_run_at=datetime('now','+' || ? || ' seconds'),last_enqueued_at=CURRENT_TIMESTAMP
       WHERE id=1 AND next_run_at<=CURRENT_TIMESTAMP
