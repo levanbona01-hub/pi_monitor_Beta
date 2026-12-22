@@ -98,7 +98,7 @@ async function route(req,env){
   const db=!!env.DB; let dbOk=false;try{if(db){await env.DB.prepare("SELECT 1").first();dbOk=true;}}catch{}
   return json({success:true,app:"Pi Wallet Basic",version:"2026-12-22-owner-key",environment:env.PI_SANDBOX==="false"?"MAINNET":"TESTNET",ready:{database:dbOk,pi_api_key:!!env.PI_API_KEY,owner_key:!!env.OWNER_ADMIN_KEY},optional:{oauth_client_id_configured:!!env.PI_APP_ID}},200);
  }
- if(path==="/api/public-config"&&method==="GET") return json({success:true,app_id:env.PI_APP_ID||"",sandbox:env.PI_SANDBOX!=="false",plans:await publicPlans(env.DB)});
+ if(path==="/api/public-config"&&method==="GET") return json({success:true,app_id:env.PI_APP_ID||"",testnet:env.PI_SANDBOX!=="false",plans:await publicPlans(env.DB)});
  if(path==="/api/auth/pi"&&method==="POST"){
   const b=await body(req);if(!b?.accessToken)return fail("Thiếu Pi access token.");
   const me=await fetch(envBase(env)+"/v2/me",{headers:{Authorization:"Bearer "+b.accessToken}});
