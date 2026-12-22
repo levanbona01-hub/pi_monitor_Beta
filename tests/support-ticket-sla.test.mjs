@@ -78,6 +78,8 @@ test('Owner manages SLA policies, tickets receive deadlines, waiting-member paus
     let row=await db.prepare('SELECT sla_paused_at FROM pi_support_tickets WHERE id=?').bind(ticket.id).first();
     assert.ok(row.sla_paused_at);
     await db.prepare("UPDATE pi_support_tickets SET sla_paused_at=datetime(CURRENT_TIMESTAMP,'-20 minutes') WHERE id=?").bind(ticket.id).run();
+    const policyUpdate=await api('/api/center/admin/ticket-sla-policies/'+policyBody.policy.id,'owner',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({category:'technical',priority:'normal',first_response_target_minutes:60,resolution_target_minutes:1440,pause_on_waiting_member:false,is_active:true})});
+    assert.equal(policyUpdate.status,200);
 
     const resume=await api('/api/center/tickets/'+ticket.id,'owner',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'waiting_staff'})});
     assert.equal(resume.status,200);
