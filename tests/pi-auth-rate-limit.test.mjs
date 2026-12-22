@@ -64,13 +64,16 @@ test('Pi login attempts are throttled per trusted Cloudflare client IP and reset
   }finally{await mf.dispose()}
 });
 
-test('Pi login limiter does not trust caller-supplied X-Forwarded-For when Cloudflare IP is absent',async()=>{
+test('Pi login limiter ignores caller-supplied X-Forwarded-For and uses the trusted edge IP',async()=>{
   const {mf,db}=await fixture();
   try{
-    const response=await mf.dispatchFetch('https://pi-monitor-auth.local/api/auth/pi',{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'198.51.100.9'},body:'{}'});
-    assert.equal(response.status,400);
-    const rows=await db.prepare('SELECT COUNT(*) AS count FROM pi_auth_login_rate_limits').first();
-    assert.equal(Number(rows.count),0);
+    for(const forwarded of ['198.51.100.9','203.0.113.88']){
+      const response=await mf.dispatchFetch('https://pi-monitor-auth.local/api/auth/pi',{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':forwarded},body:'{}'});
+      assert.equal(response.status,400);
+    }
+    const rows=await db.prepare('SELECT COUNT(*) AS count,MAX(attempt_count) AS attempts FROM pi_auth_login_rate_limits').first();
+    assert.equal(Number(rows.count),1);
+    assert.equal(Number(rows.attempts),2);
   }finally{await mf.dispose()}
 });
 
