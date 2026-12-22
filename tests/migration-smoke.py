@@ -48,7 +48,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 13, f"Expected 13 read-only D1 preflight query blocks, found {len(queries)}"
+    assert len(queries) == 14, f"Expected 14 read-only D1 preflight query blocks, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -122,6 +122,8 @@ def main():
     assert "sla_paused_at" in {row[1] for row in db.execute("PRAGMA table_info(pi_support_tickets)")}, "SLA pause timestamp column missing"
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='pi_auth_login_rate_limits'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_pi_auth_login_rate_limits_updated'") == 1
+    rate_limit_preflight = scalar_row(db, queries[13])
+    assert all(value == 'PRESENT' for value in rate_limit_preflight.values()), rate_limit_preflight
     sla_objects = scalar_row(db, queries[11])
     assert len(sla_objects) == 13 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
     ticket_counts = scalar_row(db, queries[12])
