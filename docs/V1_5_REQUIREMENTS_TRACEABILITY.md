@@ -266,15 +266,15 @@ Pi Node và các mục 37–38 của v1.5 tiếp tục DEFERRED theo quyết đ�
 - Các setting `app_name`, `default_sync_interval`, `support_url`, `notification_digest_minutes` vẫn chưa có runtime consumer; không đánh dấu hoàn tất. Không deploy Worker hoặc thay đổi D1 thật.
 
 
-## Wallet Sync — yêu cầu đã xác nhận, triển khai đang chờ
+## Wallet Sync — implementation và automated tests đã hoàn tất trên feature branch
 
 - Refresh chỉ đọc Wallet/history đã lưu trong D1; không gọi Pi API, không tạo job, không ảnh hưởng cooldown. Không tự Refresh/polling mỗi 15 giây trong phiên đăng nhập.
 - Sync là thao tác cấp tài khoản: một lần bấm yêu cầu đồng bộ tất cả Wallet thuộc tài khoản, không có nút Sync riêng từng ví.
-- Owner/Admin bật/tắt Global Automatic Wallet Sync và cấu hình chu kỳ chung.
+- Owner/Admin bật/tắt Global Automatic Wallet Sync và cấu hình chu kỳ chung theo phút (1–1.440 phút; giá trị khởi tạo 5 phút, có thể thay đổi).
 - Khi global sync ON: Free chỉ Refresh; paid có thêm Sync thủ công. Khi OFF: mọi gói có Sync thủ công; không chạy lịch tự động.
 - Cooldown N giây được cấu hình riêng theo từng gói trong Admin, áp dụng theo tài khoản. Mặc định: FREE 60 giây, BASIC 30 giây, PREMIUM 15 giây; Owner/Admin có thể tùy chỉnh từng gói. Server lấy gói hiện hành và enforce cooldown atomic; không áp dụng từng ví.
 - Server-side enforcement bắt buộc: entitlement, cooldown atomic, rate limit, queue/concurrency, idempotency và trạng thái đồng bộ. UI không phải lớp bảo vệ duy nhất.
-- Trạng thái: **IN PROGRESS — CODE + MIGRATION ADDED ON FEATURE BRANCH; CI / REVIEW / ACCEPTANCE PENDING**.
+- Trạng thái: **IMPLEMENTED ON FEATURE BRANCH — EXACT-HEAD CI PASS; INDEPENDENT SECURITY REVIEW / CRON VERIFICATION / OWNER ACCEPTANCE PENDING**.
 - Đã thêm migration `0014_wallet_sync_account_control.sql`: `plan_code` mặc định FREE, cooldown theo gói (FREE 60s/BASIC 30s/PREMIUM 15s), account cooldown state, sync jobs/items, dedupe active wallet và worker lease.
 - Đã thêm API `/api/center/wallet-sync` GET/POST; POST xếp hàng tất cả Wallet đang bật thuộc tài khoản, cooldown atomic theo gói, chặn Free Sync khi global auto ON; member không còn được gọi endpoint sync từng ví.
 - Đã thêm scheduled queue processor tuần tự có worker lease; Admin UI có công tắc global auto, chu kỳ chung và cooldown cho từng gói; Member UI có Refresh đọc dữ liệu đã lưu và Sync cấp tài khoản. Đã bỏ browser polling trạng thái đồng bộ.
