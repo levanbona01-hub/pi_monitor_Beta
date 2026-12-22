@@ -11,8 +11,28 @@ const migrations=[
   'migrations/0003_notification_center.sql',
   'migrations/0004_wallet_sync_progress.sql',
   'migrations/0005_owner_transfer.sql',
-  'migrations/0006_plans_settings.sql'
+  'migrations/0006_plans_settings.sql',
+  'migrations/0007_telegram_delivery.sql','migrations/0008_notification_delivery_settings.sql',
+  'migrations/0009_security_notification_templates.sql','migrations/0010_web_push_delivery.sql',
+  'migrations/0011_support_tickets.sql','migrations/0012_support_ticket_message_idempotency.sql',
+  'migrations/0013_support_ticket_sla.sql','migrations/0014_wallet_sync_account_control.sql',
+  'migrations/0015_support_ticket_sla_pause_resume.sql','migrations/0016_pi_auth_login_rate_limit.sql',
+  'migrations/0017_enforce_member_plan_wallet_limits.sql'
 ];
+function splitSqlStatements(sql){
+  const statements=[];let current='',inTrigger=false;
+  for(const line of sql.split(/\\r?\\n/)){
+    const trimmed=line.trim();
+    if(!inTrigger&&/^CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?TRIGGER\\b/i.test(trimmed))inTrigger=true;
+    current+=line+'\\n';
+    if(trimmed.endsWith(';')&&(!inTrigger||/\\bEND;\\s*$/i.test(trimmed))){
+      const statement=current.trim().replace(/;\\s*$/,'');if(statement)statements.push(statement);
+      current='';inTrigger=false;
+    }
+  }
+  if(current.trim())statements.push(current.trim());
+  return statements;
+}
 
 test('Legacy ADMIN_KEY settings, plan and wallet mutations roll back when their audit insert fails',async()=>{
   const mf=new Miniflare({
@@ -26,7 +46,7 @@ test('Legacy ADMIN_KEY settings, plan and wallet mutations roll back when their 
     const db=await mf.getD1Database('DB');
     for(const migration of migrations){
       const sql=(await readFile(new URL('../'+migration,import.meta.url),'utf8')).replace(/^\s*--.*$/gm,'').trim();
-      for(const statement of sql.split(';').map(part=>part.trim()).filter(Boolean))await db.prepare(statement).run();
+      for(const statement of splitSqlStatements(sql))await db.prepare(statement).run();
     }
     async function api(path,method,body){
       return mf.dispatchFetch('https://pi-monitor-test.local'+path,{
