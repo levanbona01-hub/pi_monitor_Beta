@@ -318,3 +318,17 @@ SELECT
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_auth_login_rate_limits') WHERE name='attempt_count') THEN 'PRESENT' ELSE 'MISSING' END) AS attempt_count,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('pi_auth_login_rate_limits') WHERE name='updated_at') THEN 'PRESENT' ELSE 'MISSING' END) AS updated_at,
   (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_auth_login_rate_limits_updated') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_auth_login_rate_limits_updated;
+
+
+-- QUERY 15: Report Member accounts whose current Wallet assignments exceed their configured plan limit.
+-- Expected result: zero rows. Resolve any listed account by unassigning excess Wallet access before Beta acceptance.
+SELECT m.uid,m.username,COALESCE(m.plan_code,'FREE') AS plan_code,
+       COUNT(a.wallet_id) AS assigned_wallet_count,
+       COALESCE(p.wallet_limit,1) AS wallet_limit
+FROM pi_auth_members m
+LEFT JOIN plans p ON p.plan_code=COALESCE(m.plan_code,'FREE')
+LEFT JOIN pi_member_wallet_access a ON a.uid=m.uid
+WHERE m.role='member'
+GROUP BY m.uid,m.username,m.plan_code,p.wallet_limit
+HAVING COUNT(a.wallet_id)>COALESCE(p.wallet_limit,1)
+ORDER BY assigned_wallet_count DESC,m.username;
