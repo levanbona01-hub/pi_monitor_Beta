@@ -558,6 +558,106 @@ test('Worker wallet/auth/RBAC routes run against an isolated Miniflare D1 databa
     assert.equal(Number(keyAdminPlan.is_public), 1);
     response = await api('/api/center/admin/plans/' + keyAdminPlanId, { method: 'PATCH', adminKey: true, body: { is_active: false, is_public: false } });
     assert.equal(response.status, 200, await response.clone().text());
+    // Exercise the complete Admin Center surface with the ADMIN_KEY actor (uid=null).
+    response = await api('/api/center/admin/members', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).members.some(member => member.uid === 'member-1'));
+    response = await api('/api/center/admin/staff-directory', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-assignments', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/staff-teams', {
+      method: 'POST', adminKey: true, body: { team_code: 'KEYOPS', team_name: 'ADMIN_KEY Operations' }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyTeamId = (await response.json()).team_id;
+    const keyTeam = await db.prepare('SELECT created_by_uid FROM pi_auth_staff_teams WHERE id=?').bind(keyTeamId).first();
+    assert.equal(keyTeam.created_by_uid, null);
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId + '/members', {
+      method: 'POST', adminKey: true, body: { uid: 'staff-1' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId + '/members', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).members.some(member => member.uid === 'staff-1'), true);
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId, {
+      method: 'PATCH', adminKey: true, body: { team_name: 'ADMIN_KEY Operations Updated', is_active: false }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId + '/members', {
+      method: 'DELETE', adminKey: true, body: { uid: 'staff-1' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/staff-teams/' + keyTeamId, { method: 'DELETE', adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/staff-assignments', {
+      method: 'POST', adminKey: true, body: { staff_uid: 'staff-1', member_uid: 'member-1' }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyAssignment = await db.prepare('SELECT assigned_by_uid FROM pi_auth_staff_member_assignments WHERE staff_uid=? AND member_uid=?')
+      .bind('staff-1', 'member-1').first();
+    assert.equal(keyAssignment.assigned_by_uid, null);
+    response = await api('/api/center/admin/staff-assignments/staff-1/member-1', { method: 'DELETE', adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { status: 'suspended' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/members/member-1', {
+      method: 'PATCH', adminKey: true, body: { status: 'active' }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/ticket-sla-policies', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/ticket-sla-policies', {
+      method: 'POST', adminKey: true, body: {
+        category: 'technical', priority: 'normal', first_response_target_minutes: 60,
+        resolution_target_minutes: 480, pause_on_waiting_member: true, is_active: true
+      }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keySlaId = (await response.json()).policy.id;
+    response = await api('/api/center/admin/ticket-sla-policies/' + keySlaId, {
+      method: 'PATCH', adminKey: true, body: {
+        category: 'technical', priority: 'normal', first_response_target_minutes: 90,
+        resolution_target_minutes: 600, pause_on_waiting_member: true, is_active: true
+      }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/ticket-sla-policies/' + keySlaId, { method: 'DELETE', adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await api('/api/center/admin/notification-templates', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/notification-templates', {
+      method: 'POST', adminKey: true, body: {
+        template_key: 'admin_key_test', channel: 'telegram', title_template: 'Test',
+        body_template: 'Wallet {{wallet_name}}', variables: ['wallet_name']
+      }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const keyTemplateId = (await response.json()).template_id;
+    response = await api('/api/center/admin/notification-templates/' + keyTemplateId + '/activate', {
+      method: 'POST', adminKey: true
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/notification-deliveries', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await api('/api/center/admin/notifications/announcements', {
+      method: 'POST', adminKey: true, body: { title: 'Admin key test announcement', body: 'Admin key announcement delivery test.' }
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    response = await api('/api/center/admin/audit', { adminKey: true });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    // Owner-only permission administration remains unavailable to ADMIN_KEY.
+    response = await api('/api/center/admin/permission-grants', { adminKey: true });
+    assert.equal(response.status, 403);
+
     // Owner-only ownership transfer remains protected from ADMIN_KEY.
     response = await api('/api/center/admin/owner-transfer', { method: 'POST', adminKey: true, body: { target_uid: 'member-2' } });
     assert.equal(response.status, 403);
