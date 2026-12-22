@@ -93,15 +93,17 @@ test('Admin needs a valid wallet view grant to read progress', async () => {
   assert.equal((await statusAs('admin', { grants: [] })).status, 403);
 });
 
-test('Sync progress is written at meaningful stages and the UI polls the scoped endpoint', async () => {
+test('Sync progress is persisted by the API while Member Center uses manual Refresh without browser polling', async () => {
   const api = await readFile(new URL('../PiMonitor_API_v2_5_0_dev.js', import.meta.url), 'utf8');
   const ui = await readFile(new URL('../Nexus_Monitor_Centers_v1.html', import.meta.url), 'utf8');
   for (const stage of ["'starting'", "'account'", "'claimables'", "'tokens'", "'history'", "'enrichment'", "'finalizing'", "'completed'"]) {
     assert.ok(api.includes(stage), 'Missing sync stage: ' + stage);
   }
-  assert.ok(ui.includes('/sync-status'));
-  assert.ok(ui.includes('syncProgressMarkup'));
-  assert.ok(ui.includes('setInterval'));
+  assert.ok(api.includes('/sync-status'));
+  assert.ok(ui.includes('data-wallet-refresh'));
+  assert.ok(ui.includes('data-account-sync'));
+  assert.ok(!ui.includes('/sync-status'), 'Member Center must not poll sync progress in the browser');
+  assert.ok(!ui.includes('setInterval('), 'Member Center must not run periodic polling');
   assert.ok(api.includes("started_at=CASE WHEN excluded.stage='starting'"));
   assert.ok(api.includes('Đã tải') && api.includes('history_saved'));
 });
