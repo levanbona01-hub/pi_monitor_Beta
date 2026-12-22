@@ -105,6 +105,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
     assert scalar(db, "SELECT COUNT(*) FROM wallet_sync_plan_settings WHERE (plan_code='FREE' AND cooldown_seconds=60) OR (plan_code='BASIC' AND cooldown_seconds=30) OR (plan_code='PREMIUM' AND cooldown_seconds=15)") == 3
     assert scalar(db, "SELECT COUNT(*) FROM wallet_sync_worker_lock WHERE id=1") == 1
+    assert scalar(db, "SELECT setting_value FROM app_settings WHERE setting_key='wallet_sync_global_interval_minutes'") == '5'
     assert scalar(db, "SELECT COUNT(*) FROM wallet_sync_scheduler_state WHERE id=1") == 1
     assert scalar(db, "SELECT plan_code FROM pi_auth_members WHERE uid='member-1'") == 'FREE'
     assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
