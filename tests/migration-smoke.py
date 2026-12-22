@@ -49,7 +49,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 14, f"Expected 14 read-only D1 preflight query blocks, found {len(queries)}"
+    assert len(queries) == 15, f"Expected 15 read-only D1 preflight query blocks, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -126,6 +126,8 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_member_wallet_limit_insert','trg_plan_wallet_limit_insert','trg_plan_wallet_limit_update','trg_member_plan_wallet_limit_update')") == 4
     rate_limit_preflight = scalar_row(db, queries[13])
     assert all(value == 'PRESENT' for value in rate_limit_preflight.values()), rate_limit_preflight
+    plan_overages = db.execute(queries[14]).fetchall()
+    assert len(plan_overages) == 0, plan_overages
     sla_objects = scalar_row(db, queries[11])
     assert len(sla_objects) == 14 and all(value == "PRESENT" for value in sla_objects.values()), sla_objects
     ticket_counts = scalar_row(db, queries[12])
