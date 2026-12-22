@@ -194,3 +194,33 @@ ORDER BY name;
 
 -- QUERY 6: Foreign-key violations; a healthy database returns zero rows.
 PRAGMA foreign_key_check;
+
+-- QUERY 8: Verify additive Telegram delivery and report objects after migrations 0007–0008.
+-- This query does not inspect, alter, or assume the schema of the legacy telegram_queue.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_links') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_telegram_links,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_link_codes') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_telegram_link_codes,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_templates') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_notification_templates,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_telegram_outbox') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_telegram_outbox,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_settings') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_settings,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_notification_report_snapshots') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_notification_report_snapshots,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_event_preferences') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_event_preferences,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallet_scope') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_wallet_scope,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_notification_wallets') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_notification_wallets,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_telegram_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_telegram_outbox_due,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_notification_report_snapshots_uid_date') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_notification_report_snapshots_uid_date,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_member_notification_wallets_wallet') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_member_notification_wallets_wallet,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS wallet_activity_default_telegram_template,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='notification_batch_minutes_default') THEN 'PRESENT' ELSE 'MISSING' END) AS notification_batch_minutes_default_setting,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='wallet.digest' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS wallet_digest_default_telegram_template,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='security.alert' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS security_alert_default_telegram_template,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM pi_notification_templates WHERE template_key='system.announcement' AND is_active=1) THEN 'PRESENT' ELSE 'MISSING' END) AS system_announcement_default_telegram_template;
+
+-- QUERY 9: Verify Web Push subscription and delivery objects after migration 0010.
+SELECT
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_member_push_settings') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_member_push_settings,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_web_push_subscriptions') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_web_push_subscriptions,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pi_web_push_outbox') THEN 'PRESENT' ELSE 'MISSING' END) AS pi_web_push_outbox,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_subscriptions_uid') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_web_push_subscriptions_uid,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pi_web_push_outbox_due') THEN 'PRESENT' ELSE 'MISSING' END) AS idx_pi_web_push_outbox_due,
+  (SELECT CASE WHEN EXISTS(SELECT 1 FROM app_settings WHERE setting_key='push_enabled') THEN 'PRESENT' ELSE 'MISSING' END) AS push_enabled_setting;

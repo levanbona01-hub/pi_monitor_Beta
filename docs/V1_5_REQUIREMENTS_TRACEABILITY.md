@@ -177,3 +177,23 @@ Every PR that changes product behavior must answer:
 Only the user can approve a scope change that brings section 8, sections 37/38, or other deferred Node work into a development phase. Until then, treat this file as the standing scope instruction for all contributors and automated coding work in this repository.
 
 When this checklist and a later user-approved written scope decision differ, record the newer decision here with date and rationale; do not silently discard history.
+
+
+## 9. Notification Center, delivery and report export — PR #66 integration candidate
+
+**Scope:** in-app notifications, Telegram delivery, Web Push delivery, daily report snapshots and wallet CSV/XLSX export.
+
+- Notification ownership, wallet scope and current member event/channel preferences must be enforced both when displaying notifications and when claiming/delivering Telegram or Web Push jobs. Saved report reads must revalidate the requesting member's current wallet access and report preferences.
+- Telegram uses one-time Pi-session linking, webhook-secret verification, versioned allowlisted templates, a separate idempotent outbox, bounded retries and dead-letter handling. The legacy `telegram_queue` is not modified.
+- Web Push uses validated HTTPS provider endpoints, VAPID configuration, device subscriptions and a bounded retryable outbox. Global Push defaults OFF.
+- CSV/XLSX exports require the relevant report permissions and current Wallet visibility; CSV neutralizes spreadsheet formula injection. Date ranges use IANA timezone boundaries and bounded row/wallet counts.
+- Additive migrations: 0007 Telegram delivery, 0008 notification delivery settings/report snapshots, 0009 security notification templates, 0010 Web Push delivery. Run D1 Query 8 and Query 9 only after the matching migrations; no live D1 migration is evidenced.
+- PR #66 pre-rebase exact head `d6cfdf3844a7a84ead4812c7539cb7d3dfc72103` passed both Beta Wallet and RBAC Team workflows. Its final rebased head must rerun both workflows and complete Code Review plus independent Security Review.
+- Status: **IMPLEMENTED IN OPEN INTEGRATION CANDIDATE — REVIEW / REBASE / OWNER ACCEPTANCE PENDING**. PR #66 remains Draft/Open and is not merged or deployed. PDF export and full browser/target-environment acceptance remain outstanding.
+
+## 10. Admin Audit Log — PR #66 integration candidate
+
+- Provides scoped audit search, filters, validated UTC date ranges and keyset cursor pagination.
+- Audit events cover denied Owner-only and wallet-scoped operations, including legacy Admin-key wallet creation snapshots. Denial writes use a bounded deduplication window; audit mutation paths must remain atomic with the protected operation.
+- Exact-head CI passed on the pre-rebase integration head. Final exact-head review must recheck authorization/default-deny, cross-account confidentiality, sensitive before/after fields, concurrent denial deduplication, filters/cursors and XSS/output escaping.
+- Status: **IMPLEMENTED IN OPEN INTEGRATION CANDIDATE — INDEPENDENT SECURITY REVIEW / OWNER ACCEPTANCE PENDING**.

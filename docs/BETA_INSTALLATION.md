@@ -41,8 +41,8 @@ Before applying migrations to an existing database:
 
 1. Take a D1 backup/export.
 2. Inspect the current schema and confirm the wallet tables exist.
-3. Run the read-only queries in `docs/D1_PREFLIGHT.sql` (Query 1 and Query 2) and save the output as the pre-migration baseline.
-4. Confirm Query 1 reports no missing columns. If any required column is missing, stop and reconcile the existing schema before deploying; `CREATE TABLE IF NOT EXISTS` will not retrofit it.
+3. Run the read-only queries in `docs/D1_PREFLIGHT.sql` (Query 1, Query 1A and Query 2) and save the output as the pre-migration baseline.
+4. Confirm Query 1 and Query 1A report no missing columns. If Query 1A reports an incompatible existing `plans` or `app_settings` table, stop and reconcile it before migration 0006; `CREATE TABLE IF NOT EXISTS` will not retrofit it.
 5. Apply migrations in order:
    - `migrations/0000_wallet_core.sql` (creates missing wallet-core tables; does not alter existing tables)
    - `migrations/0001_pi_auth.sql`
@@ -51,15 +51,21 @@ Before applying migrations to an existing database:
    - `migrations/0004_wallet_sync_progress.sql`
    - `migrations/0005_owner_transfer.sql` (adds the Owner transfer request table; no existing wallet/member rows are deleted)
    - `migrations/0006_plans_settings.sql` (creates the plan catalog and non-secret system settings; no wallet/history rows are modified)
+   - `migrations/0007_telegram_delivery.sql` (adds Telegram link codes, templates and a separate outbox; legacy `telegram_queue` is untouched)
+   - `migrations/0008_notification_delivery_settings.sql` (adds member delivery cadence, event preferences and report snapshots)
+   - `migrations/0009_security_notification_templates.sql` (seeds safe Telegram templates for security alerts and system announcements)
+   - `migrations/0010_web_push_delivery.sql` (adds Push settings, subscriptions and bounded delivery outbox; Push defaults OFF)
 6. Run Query 3 and Query 4 from `docs/D1_PREFLIGHT.sql`; confirm no required Beta columns are missing and existing wallet/history row counts have not decreased.
 7. Run Query 5 and confirm the critical indexes are present.
 8. Run Query 6 (`PRAGMA foreign_key_check`) and confirm it returns no rows.
-9. Verify `/api/health` reports the expected tables.
-10. Keep the backup until the first Beta acceptance test succeeds.
+9. After migrations 0007–0008, run Query 8 and confirm the Telegram delivery, preferences and report objects are present.
+10. After migration 0010, run Query 9 and confirm all Web Push settings, subscription and outbox objects are present. Push remains disabled by default.
+11. Verify `/api/health` reports the expected tables.
+12. Keep the backup until the first Beta acceptance test succeeds.
 
 These migrations are additive. Do not drop/recreate D1, `wallets`, `wallet_history`, `wallet_effects`, balances, claimables, tokens, sync state, sync logs, or Telegram queue tables.
 
-A brand-new empty D1 database can receive migrations 0000–0006; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
+A brand-new empty D1 database can receive migrations 0000–0010; skip the pre-migration Query 1 and Query 2 because the wallet tables do not exist yet, then run Query 3–6 after migrations. The baseline uses `CREATE TABLE/INDEX IF NOT EXISTS`; it will not retrofit columns into a pre-existing table. If an older table exists with a different shape, stop and reconcile that schema before deploying the Worker.
 
 ## 4. Pi Developer configuration
 
@@ -131,3 +137,8 @@ The Worker also creates/updates the additive `wallet_history_enrich_state` helpe
 - Most route/unit tests use mocked D1. `tests/d1-integration.test.mjs` also runs the Worker against an isolated Miniflare D1 database, and the migration smoke test uses SQLite to verify idempotence/data preservation. These are not tests against the user's live Cloudflare D1 instance and are not full browser end-to-end tests.
 - Automated test status is commit-specific. Before installation, inspect the Beta Wallet and RBAC GitHub Actions runs for the exact source commit being considered. A historical test count or a green workflow on an unmerged PR is not evidence that the deployed Worker or live D1 has been accepted.
 - Do not deploy production Worker code or apply live D1 changes until backup, schema validation, and rollback/forward-fix steps are ready.
+
+
+## Notification delivery and report migrations — gated candidate
+
+Migrations 0007–0010 are additive and are part of the open Notification Center integration candidate, not a claim that the user's live D1 has been upgraded. Apply them only after backup and the read-only preflight above, and only under an explicitly authorized release. The Telegram outbox is separate from the legacy `telegram_queue`; Web Push is disabled by default until explicitly configured and accepted.

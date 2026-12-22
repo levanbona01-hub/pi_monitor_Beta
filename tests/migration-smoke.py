@@ -10,6 +10,10 @@ MIGRATIONS = [
     "migrations/0004_wallet_sync_progress.sql",
     "migrations/0005_owner_transfer.sql",
     "migrations/0006_plans_settings.sql",
+    "migrations/0007_telegram_delivery.sql",
+    "migrations/0008_notification_delivery_settings.sql",
+    "migrations/0009_security_notification_templates.sql",
+    "migrations/0010_web_push_delivery.sql",
 ]
 
 def apply_one(db, relative):
@@ -36,7 +40,7 @@ def preflight_queries(db):
         sql = chr(10).join(line for line in body.splitlines() if not line.strip().startswith("--")).strip()
         if sql:
             queries.append(sql)
-    assert len(queries) == 7, f"Expected 7 read-only D1 preflight queries, found {len(queries)}"
+    assert len(queries) == 9, f"Expected 9 read-only D1 preflight queries, found {len(queries)}"
     for number, query in enumerate(queries, start=1):
         assert "UNION ALL" not in query.upper(), f"Preflight QUERY {number} must not use compound SELECT"
     return queries
@@ -56,6 +60,9 @@ def main():
     wallet_id = scalar(db, "SELECT id FROM wallets WHERE address=?", (address,))
     db.execute("INSERT INTO wallet_history(wallet_id,effect_id,asset_amount) VALUES(?,?,?)", (wallet_id, "effect-1", 12.5))
     db.execute("INSERT INTO wallet_sync_state(wallet_id) VALUES(?)", (wallet_id,))
+    # Simulate an existing legacy Telegram queue with an unknown legacy schema.
+    db.execute("CREATE TABLE telegram_queue (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+    db.execute("INSERT INTO telegram_queue(payload) VALUES('legacy-payload-preserved')")
     db.commit()
 
     queries = preflight_queries(db)
@@ -89,6 +96,12 @@ def main():
         "idx_pi_owner_transfer_one_pending_per_owner", "idx_plans_code", "idx_plans_visibility", "idx_app_settings_key"
     }
     assert not list(db.execute(queries[6])), "D1 preflight foreign-key check found violations"
+    assert scalar(db, "SELECT COUNT(*) FROM telegram_queue WHERE payload='legacy-payload-preserved'") == 1
+    assert scalar(db, "SELECT COUNT(*) FROM pi_notification_templates WHERE template_key='wallet.activity' AND is_active=1") == 1
+    telegram_objects = scalar_row(db, queries[7])
+    assert len(telegram_objects) == 17 and all(value == "PRESENT" for value in telegram_objects.values()), telegram_objects
+    push_objects = scalar_row(db, queries[8])
+    assert len(push_objects) == 6 and all(value == "PRESENT" for value in push_objects.values()), push_objects
 
     # Reapplying all migrations must be idempotent and must not erase existing wallet/history data.
     apply_all(db)
@@ -96,7 +109,7 @@ def main():
     assert scalar(db, "SELECT COUNT(*) FROM wallet_history WHERE wallet_id=? AND effect_id='effect-1'", (wallet_id,)) == 1
     assert scalar(db, "SELECT COUNT(*) FROM pi_member_wallet_access WHERE uid='member-1' AND wallet_id=?", (wallet_id,)) == 1
     assert not list(db.execute("PRAGMA foreign_key_check")), "Foreign key violations found"
-    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0006, indexes, foreign keys, and wallet/history preservation.")
+    print("Migration smoke test passed: wallet preflight, Beta schema preflight, migrations 0000-0010, indexes, foreign keys, and wallet/history preservation.")
 
 if __name__ == "__main__":
     main()
