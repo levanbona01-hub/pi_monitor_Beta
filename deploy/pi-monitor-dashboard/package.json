@@ -1,0 +1,13 @@
+{
+  "name": "nexus-monitor-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Nexus Monitor dashboard Cloudflare Worker",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
